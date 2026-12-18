@@ -4,6 +4,12 @@ function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+const PA_ANNOUNCEMENTS: readonly string[] = [
+  'Ladies and gentlemen, welcome to Canal City Hakata. The Dancing Water Fountain Show is about to begin. Please gather around the Sun Plaza Stage and enjoy the performance.',
+  'Attention please. The Sun Plaza fountain show is starting shortly. Please step up to the canal railing and enjoy the music and water lights.',
+  'Welcome to Canal City Hakata. Our Aqua Panorama and Dancing Water Show is about to start. Get ready for the show!',
+];
+
 export interface AudioFileStatus {
   loaded: boolean;
   playing: boolean;
@@ -46,6 +52,12 @@ export class AudioEngine {
   private nextNoteIndex = 0;
   private nextDrumIndex = 0;
   private virtualBeatEnergy = { bass: 0, mid: 0, high: 0 };
+
+  // Pre-show PA voice announcement state
+  private paCursor = 0;
+  private paSpeaking = false;
+  private paFallbackTimer: number | null = null;
+  private paOnEndCallback: (() => void) | null = null;
 
   // FFT Beat Onset Detection
   private prevBassEnergy = 0;
@@ -158,6 +170,9 @@ export class AudioEngine {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted) {
+      this.stopAnnouncement();
+    }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(
         muted ? 0 : this.masterVolume,
@@ -336,6 +351,144 @@ export class AudioEngine {
       nSrc.start(now);
       nSrc.stop(now + 0.6);
     }
+  }
+
+  /**
+   * Warm 4-note Canal City atrium chime played softly beneath pre-show PA voice announcements.
+   */
+  playAnnouncementChime(): void {
+    if (!this.ctx || !this.compressor || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 830.61, 987.77, 1318.51]; // E5, G#5, B5, E6
+    const offsets = [0, 0.16, 0.32, 0.5];
+
+    for (let i = 0; i < notes.length; i++) {
+      const t0 = now + offsets[i];
+      const freq = notes[i];
+
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.11, t0 + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.85);
+      osc.connect(g);
+      g.connect(this.compressor);
+      if (this.reverbSend) g.connect(this.reverbSend);
+      osc.start(t0);
+      osc.stop(t0 + 0.88);
+
+      const overtone = this.ctx.createOscillator();
+      const og = this.ctx.createGain();
+      overtone.type = 'triangle';
+      overtone.frequency.setValueAtTime(freq * 2, t0);
+      og.gain.setValueAtTime(0.0001, t0);
+      og.gain.linearRampToValueAtTime(0.032, t0 + 0.02);
+      og.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.55);
+      overtone.connect(og);
+      og.connect(this.compressor);
+      if (this.reverbSend) og.connect(this.reverbSend);
+      overtone.start(t0);
+      overtone.stop(t0 + 0.58);
+    }
+  }
+
+  isAnnouncementPlaying(): boolean {
+    return this.paSpeaking;
+  }
+
+  stopAnnouncement(): void {
+    if (this.paFallbackTimer !== null) {
+      window.clearTimeout(this.paFallbackTimer);
+      this.paFallbackTimer = null;
+    }
+    const wasSpeaking = this.paSpeaking;
+    const cb = this.paOnEndCallback;
+    this.paSpeaking = false;
+    this.paOnEndCallback = null;
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore browser cancel quirks
+      }
+    }
+
+    if (wasSpeaking && cb) {
+      cb();
+    }
+  }
+
+  playShowStartAnnouncement(onEnd?: () => void): {
+    text: string;
+    muted: boolean;
+    speechSupported: boolean;
+  } {
+    this.ensureStarted();
+    this.stopAnnouncement();
+
+    const text = PA_ANNOUNCEMENTS[this.paCursor % PA_ANNOUNCEMENTS.length];
+    this.paCursor++;
+    this.paOnEndCallback = onEnd ?? null;
+    this.paSpeaking = true;
+
+    const speechSupported =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof SpeechSynthesisUtterance !== 'undefined';
+
+    let finished = false;
+    const finish = () => {
+      if (finished || !this.paSpeaking) return;
+      finished = true;
+      if (this.paFallbackTimer !== null) {
+        window.clearTimeout(this.paFallbackTimer);
+        this.paFallbackTimer = null;
+      }
+      this.paSpeaking = false;
+      const cb = this.paOnEndCallback;
+      this.paOnEndCallback = null;
+      cb?.();
+    };
+
+    if (!this.muted) {
+      this.playAnnouncementChime();
+      if (speechSupported) {
+        try {
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'en-US';
+          utter.rate = 0.96;
+          utter.pitch = 1.04;
+          utter.volume = Math.max(0.25, Math.min(1, this.masterVolume));
+
+          const voices = window.speechSynthesis.getVoices();
+          const preferred =
+            voices.find(
+              (v) =>
+                v.lang.toLowerCase().startsWith('en-us') &&
+                /natural|samantha|aria|google|jenny/i.test(v.name)
+            ) ||
+            voices.find((v) => v.lang.toLowerCase().startsWith('en-us')) ||
+            voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+          if (preferred) utter.voice = preferred;
+
+          utter.onend = () => finish();
+          utter.onerror = () => finish();
+          window.speechSynthesis.speak(utter);
+        } catch {
+          // Fallback timer clears announcing state if TTS is blocked or unsupported
+        }
+      }
+    }
+
+    this.paFallbackTimer = window.setTimeout(
+      finish,
+      this.muted || !speechSupported ? 5500 : 12000
+    );
+
+    return { text, muted: this.muted, speechSupported };
   }
 
   playHitFeedback(judgment: HitJudgment): void {

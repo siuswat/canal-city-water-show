@@ -68,6 +68,14 @@ export class ConsoleUI {
 
   // Real Music & YouTube Sync Dock elements
   private screenBtn!: HTMLButtonElement;
+  private paAnnounceBtn!: HTMLButtonElement;
+  private paToastEl!: HTMLElement;
+  private paToastTextEl!: HTMLElement;
+  private paToastCloseBtn!: HTMLButtonElement;
+  private paHideTimer: number | null = null;
+  private paPendingAutoHide = false;
+  private paReturnFocusEl: HTMLElement | null = null;
+
   private musicBtn!: HTMLButtonElement;
   private musicDockEl!: HTMLElement;
   private dockSizeBtn!: HTMLButtonElement;
@@ -169,6 +177,10 @@ export class ConsoleUI {
     this.strobeBtn = document.getElementById('strobe-btn') as HTMLButtonElement;
 
     this.screenBtn = document.getElementById('screen-btn') as HTMLButtonElement;
+    this.paAnnounceBtn = document.getElementById('pa-announce-btn') as HTMLButtonElement;
+    this.paToastEl = document.getElementById('pa-toast')!;
+    this.paToastTextEl = document.getElementById('pa-toast-text')!;
+    this.paToastCloseBtn = document.getElementById('pa-toast-close') as HTMLButtonElement;
     this.musicBtn = document.getElementById('music-btn') as HTMLButtonElement;
     this.musicDockEl = document.getElementById('music-dock')!;
     this.dockSizeBtn = document.getElementById('dock-size-btn') as HTMLButtonElement;
@@ -526,6 +538,36 @@ export class ConsoleUI {
       this.announce(next === 'off' ? 'Background screen turned off' : 'Background screen set to soft ambient');
     });
 
+    // Top-right pre-show PA voice announcement button & toast dismissal
+    this.paAnnounceBtn.addEventListener('click', () => {
+      this.triggerShowStartAnnouncement();
+    });
+
+    this.paToastCloseBtn.addEventListener('click', () => {
+      this.audio.stopAnnouncement();
+      this.setPaButtonState(false);
+      this.hidePaToast(true);
+    });
+
+    this.paToastEl.addEventListener('focusout', () => {
+      queueMicrotask(() => {
+        if (!this.paToastEl.contains(document.activeElement) && this.paPendingAutoHide) {
+          this.hidePaToast(false);
+        }
+      });
+    });
+
+    this.paToastEl.addEventListener('toggle', (e) => {
+      const te = e as Event & { newState?: string };
+      if (te.newState === 'closed') {
+        if (this.paHideTimer !== null) {
+          window.clearTimeout(this.paHideTimer);
+          this.paHideTimer = null;
+        }
+        this.paPendingAutoHide = false;
+      }
+    });
+
     // Mute toggle
     this.muteBtn.addEventListener('click', () => {
       this.toggleMuteUI();
@@ -752,6 +794,8 @@ export class ConsoleUI {
         this.setDeckVisible(!this.deckVisible);
       } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
         this.toggleMuteUI();
+      } else if ((e.key === 'a' || e.key === 'A') && !e.repeat) {
+        this.triggerShowStartAnnouncement();
       }
     });
 
@@ -1004,7 +1048,113 @@ export class ConsoleUI {
     this.yt.setMuted(nextMuted);
     this.muteBtn.setAttribute('aria-pressed', String(nextMuted));
     this.muteBtn.textContent = nextMuted ? 'Muted' : 'Sound On';
+    if (nextMuted) {
+      this.setPaButtonState(false);
+    }
     this.announce(nextMuted ? 'Audio muted' : 'Audio unmuted');
+  }
+
+  private setPaButtonState(active: boolean): void {
+    this.paAnnounceBtn.setAttribute('aria-pressed', String(active));
+    const labelEl = this.paAnnounceBtn.querySelector('.pa-label');
+    if (labelEl) {
+      labelEl.textContent = active ? 'Announcing…' : 'Show Start PA';
+    }
+  }
+
+  private triggerShowStartAnnouncement(): void {
+    if (this.audio.isAnnouncementPlaying()) {
+      this.audio.stopAnnouncement();
+      this.setPaButtonState(false);
+      this.hidePaToast(false);
+      this.announce('Pre-show announcement stopped');
+      return;
+    }
+
+    this.paReturnFocusEl =
+      document.activeElement instanceof HTMLElement ? document.activeElement : this.paAnnounceBtn;
+
+    const res = this.audio.playShowStartAnnouncement(() => {
+      this.onAnnouncementFinished();
+    });
+
+    this.setPaButtonState(true);
+    this.env.panorama.setBanner('SHOW STARTING SOON', 'Canal City Hakata · Sun Plaza Stage', 6.5);
+
+    const visibleText = res.muted
+      ? `${res.text} (Audio muted — click Sound On to hear voice)`
+      : res.text;
+
+    if (!document.querySelector('dialog[open]')) {
+      this.showPaToast(visibleText);
+    }
+
+    const ariaDoc = document as Document & { ariaNotify?: (msg: string) => void };
+    if (typeof ariaDoc.ariaNotify === 'function') {
+      ariaDoc.ariaNotify(visibleText);
+    } else {
+      this.announce(visibleText);
+    }
+  }
+
+  private showPaToast(text: string): void {
+    if (this.paHideTimer !== null) {
+      window.clearTimeout(this.paHideTimer);
+      this.paHideTimer = null;
+    }
+    this.paPendingAutoHide = false;
+    this.paToastTextEl.textContent = text;
+
+    if (typeof this.paToastEl.showPopover === 'function') {
+      if (!this.paToastEl.matches(':popover-open')) {
+        try {
+          this.paToastEl.showPopover();
+        } catch {
+          this.paToastEl.classList.add('is-open');
+        }
+      }
+    } else {
+      this.paToastEl.classList.add('is-open');
+    }
+  }
+
+  private hidePaToast(restoreFocus: boolean): void {
+    if (this.paHideTimer !== null) {
+      window.clearTimeout(this.paHideTimer);
+      this.paHideTimer = null;
+    }
+    this.paPendingAutoHide = false;
+    const hadFocus = this.paToastEl.contains(document.activeElement);
+
+    if (typeof this.paToastEl.hidePopover === 'function') {
+      if (this.paToastEl.matches(':popover-open')) {
+        try {
+          this.paToastEl.hidePopover();
+        } catch {
+          // Ignore already-closed errors
+        }
+      }
+    }
+    this.paToastEl.classList.remove('is-open');
+
+    if ((restoreFocus || hadFocus) && this.paReturnFocusEl?.isConnected) {
+      this.paReturnFocusEl.focus();
+    }
+  }
+
+  private onAnnouncementFinished(): void {
+    this.setPaButtonState(false);
+    if (this.paHideTimer !== null) {
+      window.clearTimeout(this.paHideTimer);
+    }
+    this.paHideTimer = window.setTimeout(() => {
+      this.paHideTimer = null;
+      if (this.paToastEl.contains(document.activeElement)) {
+        this.paPendingAutoHide = true;
+      } else {
+        this.hidePaToast(false);
+      }
+    }, 1400);
   }
 
   syncCameraButtons(preset: CameraPreset): void {
