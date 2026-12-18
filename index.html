@@ -130,6 +130,26 @@
               <button
                 type="button"
                 class="tb-btn"
+                id="deck-toggle-btn"
+                aria-pressed="true"
+                aria-controls="control-deck"
+                title="Show or Hide Bottom Pad Deck (H)"
+              >
+                Pads: On
+              </button>
+              <button
+                type="button"
+                class="tb-btn"
+                id="drawer-toggle-btn"
+                aria-expanded="false"
+                aria-controls="mixer-drawer"
+                title="Open Fountain Mixer & Choreography Drawer"
+              >
+                Mixer
+              </button>
+              <button
+                type="button"
+                class="tb-btn"
                 id="music-btn"
                 aria-pressed="false"
                 aria-expanded="false"
@@ -223,7 +243,7 @@
         <div class="bottom-deck-wrap">
           <!-- 60fps Beat Cue Highway (Visible in Show Director mode) -->
           <div class="cue-highway-wrap" id="cue-highway-wrap" hidden>
-            <canvas id="cue-highway" width="960" height="156" aria-label="Rhythm cue highway"></canvas>
+            <canvas id="cue-highway" width="960" height="82" aria-label="Rhythm cue highway"></canvas>
           </div>
 
           <!-- Collapsible Live Mixer & Choreography Drawer -->
@@ -347,22 +367,7 @@
           </section>
 
           <!-- Primary Bottom Fountain Control Deck -->
-          <footer class="control-deck">
-            <div class="deck-header">
-              <span class="deck-hint">
-                Press <kbd>1</kbd>–<kbd>8</kbd> &amp; <kbd>Space</kbd> or click/drag the canal water · Scroll to zoom · Drag sky to orbit
-              </span>
-              <button
-                type="button"
-                class="drawer-toggle-btn"
-                id="drawer-toggle-btn"
-                aria-expanded="false"
-                aria-controls="mixer-drawer"
-              >
-                Mixer &amp; Choreography
-              </button>
-            </div>
-
+          <footer class="control-deck" id="control-deck">
             <div class="pads-row" id="pads-row"></div>
           </footer>
         </div>
@@ -439,7 +444,7 @@
               <li><kbd>1</kbd>–<kbd>8</kbd> Fire all 8 nozzle banks (1: Punch Shooters, 2: Fan Nozzles, 3: Straight Matrix, 4: Swing Whips, 5: Bouquet Rings, 6: Super Geyser, 7: Water Screen, 8: Side Long Arches)</li>
               <li><kbd>Space</kbd> Trigger Synchronized Climax Surge (25m Punch Volley + 35m Side Arches)</li>
               <li><kbd>Q</kbd> / <kbd>E</kbd> Steer Swing Whips left &amp; right in Manual mode</li>
-              <li><kbd>V</kbd> Cycle Camera Views · <kbd>M</kbd> Mute Audio · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
+              <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
               <li><strong>Click Basin Water</strong> Pulse nearest nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Conduct jets live</li>
             </ul>
           </div>

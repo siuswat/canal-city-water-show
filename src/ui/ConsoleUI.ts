@@ -57,6 +57,8 @@ export class ConsoleUI {
   private cueCanvas!: HTMLCanvasElement;
   private cueCtx!: CanvasRenderingContext2D;
 
+  private controlDeckEl!: HTMLElement;
+  private deckToggleBtn!: HTMLButtonElement;
   private mixerDrawerEl!: HTMLElement;
   private drawerToggleBtn!: HTMLButtonElement;
   private muteBtn!: HTMLButtonElement;
@@ -99,6 +101,7 @@ export class ConsoleUI {
   private currentYtId = SHOWS[0].youtubeId;
   private ytBufferingStallSec = 0;
   private isDockCompact = false;
+  private deckVisible = true;
   private climaxFlashTimer = 0;
   private activeQKey = false;
   private activeEKey = false;
@@ -156,6 +159,8 @@ export class ConsoleUI {
     this.cueCanvas = document.getElementById('cue-highway') as HTMLCanvasElement;
     this.cueCtx = this.cueCanvas.getContext('2d')!;
 
+    this.controlDeckEl = document.getElementById('control-deck')!;
+    this.deckToggleBtn = document.getElementById('deck-toggle-btn') as HTMLButtonElement;
     this.mixerDrawerEl = document.getElementById('mixer-drawer')!;
     this.drawerToggleBtn = document.getElementById('drawer-toggle-btn') as HTMLButtonElement;
     this.muteBtn = document.getElementById('mute-btn') as HTMLButtonElement;
@@ -241,8 +246,9 @@ export class ConsoleUI {
       this.ytPresetsEl.appendChild(btn);
     });
 
-    // Build 8 Tactile Fountain Pads + Space Climax Pad (9 total)
+    // Build 8 Compact Fountain Pads + Space Climax Pad (9 total)
     const padsRow = document.getElementById('pads-row')!;
+    const compactNames = ['Punch', 'Fans', 'Matrix', 'Swing', 'Ring', 'Geyser', 'Screen', 'Arches'];
     for (let i = 0; i < FOUNTAIN_BANKS.length; i++) {
       const spec = FOUNTAIN_BANKS[i];
       const pad = document.createElement('button');
@@ -250,13 +256,13 @@ export class ConsoleUI {
       pad.className = 'fountain-pad';
       pad.dataset.bank = spec.id;
       pad.style.setProperty('--pad-color', spec.defaultColor);
+      pad.title = `${spec.name} (${spec.count} nozzles, key ${spec.key})`;
       pad.setAttribute('aria-label', `${spec.name} (${spec.count} nozzles, key ${spec.key})`);
       pad.innerHTML = `
         <div class="pad-top">
           <span class="pad-key">${spec.key}</span>
-          <span class="pad-count">${spec.count}×</span>
+          <span class="pad-name">${compactNames[i] ?? spec.shortName}</span>
         </div>
-        <div class="pad-name">${spec.shortName}</div>
         <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
       `;
 
@@ -283,14 +289,13 @@ export class ConsoleUI {
     this.climaxPad = document.createElement('button');
     this.climaxPad.type = 'button';
     this.climaxPad.className = 'climax-pad';
+    this.climaxPad.title = 'Climax Surge (All 85 nozzles: 25m Punch + 35m Arches, Spacebar)';
     this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
     this.climaxPad.innerHTML = `
       <div class="pad-top">
         <span class="pad-key">SPACE</span>
-        <span class="pad-count">ALL 85</span>
+        <span class="pad-name">Surge</span>
       </div>
-      <div class="pad-name">Climax Surge</div>
-      <div class="climax-sub">25m Punch + 35m Arches</div>
       <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
     `;
     this.climaxMeterFill = this.climaxPad.querySelector('.pad-meter-fill') as HTMLDivElement;
@@ -526,6 +531,11 @@ export class ConsoleUI {
       this.toggleMuteUI();
     });
 
+    // Bottom deck visibility toggle (Pads: On/Off)
+    this.deckToggleBtn.addEventListener('click', () => {
+      this.setDeckVisible(!this.deckVisible);
+    });
+
     // Mixer drawer toggle
     this.drawerToggleBtn.addEventListener('click', () => {
       const open = this.mixerDrawerEl.hasAttribute('hidden');
@@ -738,6 +748,8 @@ export class ConsoleUI {
         this.activeEKey = true;
       } else if ((e.key === 'v' || e.key === 'V') && !e.repeat) {
         this.callbacks.onCycleCamera();
+      } else if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
+        this.setDeckVisible(!this.deckVisible);
       } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
         this.toggleMuteUI();
       }
@@ -903,14 +915,23 @@ export class ConsoleUI {
     }
   }
 
+  private setDeckVisible(visible: boolean): void {
+    this.deckVisible = visible;
+    this.controlDeckEl.toggleAttribute('hidden', !visible);
+    if (!visible) {
+      this.mixerDrawerEl.setAttribute('hidden', '');
+      this.drawerToggleBtn.setAttribute('aria-expanded', 'false');
+    }
+    this.deckToggleBtn.setAttribute('aria-pressed', String(visible));
+    this.deckToggleBtn.textContent = visible ? 'Pads: On' : 'Pads: Off';
+    this.announce(visible ? 'Bottom fountain pads shown' : 'Bottom fountain pads hidden for unobstructed view');
+  }
+
   private startFromWelcome(mode: GameMode): void {
     this.showSelectEl.value = this.selectedWelcomeShowId;
     this.director.startMode(mode, this.selectedWelcomeShowId);
     this.refreshModeLayout();
-    if (mode === 'sandbox') {
-      this.mixerDrawerEl.removeAttribute('hidden');
-      this.drawerToggleBtn.setAttribute('aria-expanded', 'true');
-    } else {
+    if (mode !== 'sandbox') {
       this.syncShowMusic(this.director.getShow(), true);
     }
     this.syncControllerPills();
@@ -1242,18 +1263,18 @@ export class ConsoleUI {
       active: this.climaxFlashTimer > 0,
     });
 
-    const headerH = 20;
-    const trackTop = headerH + 2;
-    const hitY = h - 22;
+    const headerH = 15;
+    const trackTop = 16;
+    const hitY = h - 13;
     const secPerBeat = 60 / bpm;
-    const lookAheadSec = 2.5;
+    const lookAheadSec = 1.9;
     const pixelsPerSec = (hitY - trackTop) / lookAheadSec;
 
     // Active column glow
     for (const lb of laneBounds) {
       if (!lb.active) continue;
       ctx.fillStyle = lb.color;
-      ctx.globalAlpha = 0.085;
+      ctx.globalAlpha = 0.08;
       ctx.fillRect(lb.x, headerH, lb.w, h - headerH);
       ctx.globalAlpha = 1;
     }
@@ -1270,7 +1291,7 @@ export class ConsoleUI {
     }
 
     // Top Lane Headers
-    ctx.fillStyle = 'rgba(5, 10, 18, 0.78)';
+    ctx.fillStyle = 'rgba(5, 10, 18, 0.44)';
     ctx.fillRect(0, 0, w, headerH);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
     ctx.beginPath();
@@ -1278,7 +1299,7 @@ export class ConsoleUI {
     ctx.lineTo(w, headerH);
     ctx.stroke();
 
-    ctx.font = '700 9.5px "JetBrains Mono", monospace';
+    ctx.font = '700 8.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const lb of laneBounds) {
@@ -1304,30 +1325,30 @@ export class ConsoleUI {
 
     // Receptor Hit Line & glowing active lane targets
     ctx.strokeStyle = 'rgba(56, 212, 232, 0.55)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, hitY);
     ctx.lineTo(w, hitY);
     ctx.stroke();
 
     for (const lb of laneBounds) {
-      const rx = lb.x + 6;
-      const rw = Math.max(12, lb.w - 12);
+      const rx = lb.x + 5;
+      const rw = Math.max(12, lb.w - 10);
       ctx.beginPath();
-      ctx.roundRect(rx, hitY - 8, rw, 16, 5);
+      ctx.roundRect(rx, hitY - 6, rw, 12, 4);
       if (lb.active) {
         ctx.fillStyle = lb.color;
         ctx.globalAlpha = 0.34;
         ctx.fill();
         ctx.globalAlpha = 1;
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2;
         ctx.stroke();
       } else {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
         ctx.fill();
         ctx.strokeStyle = lb.color;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.3;
         ctx.stroke();
       }
     }
@@ -1356,15 +1377,15 @@ export class ConsoleUI {
         }
       }
 
-      // 16px Cue capsule with descriptive movement label
-      const padH = cue.type === 'climax' ? 18 : 16;
+      // 14px Cue capsule with descriptive movement label
+      const padH = cue.type === 'climax' ? 15 : 14;
       const pillW = Math.max(16, lb.w - 10);
       const pillX = lb.x + (lb.w - pillW) * 0.5;
-      const pillY = Math.max(trackTop + 1, Math.min(h - padH - 3, y - padH / 2));
+      const pillY = Math.max(trackTop + 1, Math.min(h - padH - 2, y - padH / 2));
 
       ctx.fillStyle = lb.color;
       ctx.beginPath();
-      ctx.roundRect(pillX, pillY, pillW, padH, 6);
+      ctx.roundRect(pillX, pillY, pillW, padH, 5);
       ctx.fill();
       ctx.strokeStyle = 'rgba(4, 8, 16, 0.72)';
       ctx.lineWidth = 1;
@@ -1372,7 +1393,7 @@ export class ConsoleUI {
 
       const pillText = cue.label ?? (cue.type === 'climax' ? 'SPACE · SURGE' : lb.keyLabel);
       ctx.fillStyle = '#070d16';
-      ctx.font = '700 9.5px "JetBrains Mono", monospace';
+      ctx.font = '700 8.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(pillText, lb.x + lb.w / 2, pillY + padH / 2 + 0.5, Math.max(12, pillW - 6));
@@ -1383,7 +1404,7 @@ export class ConsoleUI {
     for (const c of this.director.getCallouts()) {
       const age = (nowMs - c.timestamp) / 850;
       const lb = laneBounds[Math.min(8, Math.max(0, c.laneIndex))];
-      const y = Math.max(trackTop + 8, hitY - 18 - age * 34);
+      const y = Math.max(trackTop + 7, hitY - 12 - age * 22);
       ctx.globalAlpha = Math.max(0, 1 - age);
       ctx.fillStyle =
         c.judgment === 'perfect'
@@ -1393,7 +1414,7 @@ export class ConsoleUI {
           : c.judgment === 'good'
           ? '#35e0a1'
           : '#ff7b6b';
-      ctx.font = '700 12px "Outfit", sans-serif';
+      ctx.font = '700 11px "Outfit", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(c.text, lb.x + lb.w / 2, y);
       ctx.globalAlpha = 1;
@@ -1404,19 +1425,19 @@ export class ConsoleUI {
       const waitMsg = this.yt.hasUserPlayedOnce()
         ? '❚❚ YouTube Paused — Click ▶ in video to resume Director cues'
         : '▶ Click Play in YouTube video (or press 1–8 / Offline Synth) to start beat cues';
-      ctx.font = '600 11.5px "Outfit", sans-serif';
+      ctx.font = '600 10.5px "Outfit", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const boxW = Math.min(w - 24, ctx.measureText(waitMsg).width + 32);
-      const boxH = 28;
+      const boxW = Math.min(w - 24, ctx.measureText(waitMsg).width + 28);
+      const boxH = 22;
       const boxX = (w - boxW) * 0.5;
       const boxY = headerH + (hitY - headerH) * 0.42 - boxH * 0.5;
-      ctx.fillStyle = 'rgba(6, 12, 22, 0.86)';
+      ctx.fillStyle = 'rgba(6, 12, 22, 0.72)';
       ctx.beginPath();
-      ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+      ctx.roundRect(boxX, boxY, boxW, boxH, 7);
       ctx.fill();
       ctx.strokeStyle = 'rgba(56, 212, 232, 0.6)';
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1;
       ctx.stroke();
       ctx.fillStyle = '#e8f4fc';
       ctx.fillText(waitMsg, w * 0.5, boxY + boxH * 0.5 + 0.5, boxW - 16);
