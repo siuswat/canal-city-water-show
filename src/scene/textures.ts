@@ -231,7 +231,7 @@ export class AquaPanoramaRenderer {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.magFilter = THREE.LinearFilter;
-    this.renderFrame(0, 0, { bass: 0.2, mid: 0.2, high: 0.1, overall: 0.2 }, ['#38d4e8', '#f0ba59', '#e5784f'], 0, 0.35);
+    this.renderFrame(0, 0, { bass: 0.2, mid: 0.2, high: 0.1, overall: 0.2, bassOnset: false }, ['#38d4e8', '#f0ba59', '#e5784f'], 0, 0.35);
   }
 
   setTheme(theme: ProjectionTheme): void {

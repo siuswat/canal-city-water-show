@@ -2,20 +2,23 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { FountainEngine } from '../fountain/FountainEngine';
 import { CanalCityEnvironment } from '../scene/CanalCityEnvironment';
 import {
+  AudioEnergy,
   BANK_ORDER,
   BankId,
   ChaseMode,
   CueEvent,
+  FanStyle,
   FormationId,
   GameMode,
   HitJudgment,
   JudgmentCallout,
-  OarsmenMode,
   PaletteId,
   ProjectionTheme,
+  PunchPattern,
   RecordedEvent,
   ShowDefinition,
   ShowResults,
+  SwingMode,
 } from '../types/fountain';
 import { getShowById, SHOWS } from './shows';
 
@@ -42,6 +45,7 @@ export interface DirectorHUDState {
   isRecording: boolean;
   isReplaying: boolean;
   hasRecording: boolean;
+  autoDanceEnabled: boolean;
 }
 
 export class ShowDirector {
@@ -54,6 +58,7 @@ export class ShowDirector {
   private show: ShowDefinition = SHOWS[0];
   private isShowRunning = false;
   private idleMode = true;
+  private autoDanceEnabled = true;
 
   // Rhythm state
   private cues: ActiveCueState[] = [];
@@ -96,7 +101,6 @@ export class ShowDirector {
     this.env = env;
     this.onShowComplete = onShowComplete;
 
-    // Start gently in tranquil Aqua Tree idle illumination
     this.applyIdleAquaTree();
   }
 
@@ -117,6 +121,14 @@ export class ShowDirector {
 
   isRunning(): boolean {
     return this.isShowRunning;
+  }
+
+  setAutoDanceEnabled(enabled: boolean): void {
+    this.autoDanceEnabled = enabled;
+  }
+
+  isAutoDanceEnabled(): boolean {
+    return this.autoDanceEnabled;
   }
 
   setTriggerLatchMode(latch: boolean): void {
@@ -158,11 +170,10 @@ export class ShowDirector {
       this.audio.stopShow();
       this.isShowRunning = false;
       this.fountain.applyFormation('stop');
-      this.env.panorama.setBanner('LIVE CONSOLE', '81 Nozzles Ready — Conduct Your Own Show', 2.4);
+      this.env.panorama.setBanner('LIVE CONSOLE', '81 Canal City Nozzles Ready', 2.4);
       return;
     }
 
-    // Initialize Director or Showcase run
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
@@ -215,7 +226,6 @@ export class ShowDirector {
     }
 
     if (this.mode === 'showcase') {
-      // Allow interactive overlay firing even while watching showcase
       this.heldBanks[idx] = true;
       this.playBankSfx(bank);
       this.fountain.setBankTarget(bank, 1.0);
@@ -260,7 +270,7 @@ export class ShowDirector {
     this.audio.ensureStarted();
     this.idleMode = false;
     this.fountain.triggerClimaxSurge();
-    this.audio.playShooterBoom(1.25);
+    this.audio.playPunchCannon(1.3, 8);
 
     if (this.mode === 'sandbox') {
       this.recordEvent({ kind: 'climax' });
@@ -285,21 +295,23 @@ export class ShowDirector {
       this.heldBanks.fill(false);
       this.latchedBanks.fill(false);
     } else if (this.mode === 'sandbox' && this.triggerLatchMode) {
-      // Sync latch pills visually with formation defaults
       const map: Record<Exclude<FormationId, 'stop'>, boolean[]> = {
         finale: [true, true, true, true, true, true, true],
-        peacock: [true, true, true, true, true, false, true],
-        domino: [true, true, true, true, true, true, false],
-        aquatree: [true, true, false, true, true, true, true],
+        'fan-punch': [true, true, true, false, true, false, true],
+        'whip-cross': [false, true, true, true, true, true, false],
+        aquatree: [false, true, true, false, true, true, true],
       };
       this.latchedBanks = [...map[formation]];
     }
     this.fountain.applyFormation(formation);
     if (formation === 'finale') {
-      this.audio.playShooterBoom(1.2);
-      this.audio.playCrowdCheer(0.9);
+      this.audio.playPunchCannon(1.25, 8);
+      this.audio.playCrowdCheer(0.85);
+    } else if (formation === 'fan-punch') {
+      this.audio.playPunchCannon(1.1, 6);
+      this.audio.playFanWhoosh();
     } else if (formation !== 'stop') {
-      this.audio.playMiniSnap();
+      this.audio.playMatrixSnap();
     }
     if (this.mode === 'sandbox') {
       this.recordEvent({ kind: 'formation', strValue: formation });
@@ -313,10 +325,24 @@ export class ShowDirector {
     }
   }
 
-  setOarsmenMode(mode: OarsmenMode): void {
-    this.fountain.setOarsmenMode(mode);
+  setFanStyle(style: FanStyle): void {
+    this.fountain.setFanStyle(style);
     if (this.mode === 'sandbox') {
-      this.recordEvent({ kind: 'oarsmenMode', strValue: mode });
+      this.recordEvent({ kind: 'fanStyle', strValue: style });
+    }
+  }
+
+  setPunchPattern(pattern: PunchPattern): void {
+    this.fountain.setPunchPattern(pattern);
+    if (this.mode === 'sandbox') {
+      this.recordEvent({ kind: 'punchPattern', strValue: pattern });
+    }
+  }
+
+  setSwingMode(mode: SwingMode): void {
+    this.fountain.setSwingMode(mode);
+    if (this.mode === 'sandbox') {
+      this.recordEvent({ kind: 'swingMode', strValue: mode });
     }
   }
 
@@ -388,8 +414,9 @@ export class ShowDirector {
   }
 
   private playBankSfx(bank: BankId): void {
-    if (bank === 'shooters') this.audio.playShooterBoom(1.0);
-    else if (bank === 'mini' || bank === 'arches') this.audio.playMiniSnap();
+    if (bank === 'punch') this.audio.playPunchCannon(1.05, 4);
+    else if (bank === 'fan') this.audio.playFanWhoosh();
+    else if (bank === 'matrix' || bank === 'swing') this.audio.playMatrixSnap();
   }
 
   private evaluateCueHit(target: BankId | 'climax', laneIndex: number): void {
@@ -447,12 +474,7 @@ export class ShowDirector {
       this.audio.playCrowdCheer(0.65);
     }
 
-    const label =
-      judgment === 'perfect'
-        ? 'PERFECT!'
-        : judgment === 'great'
-        ? 'GREAT!'
-        : 'GOOD';
+    const label = judgment === 'perfect' ? 'PERFECT!' : judgment === 'great' ? 'GREAT!' : 'GOOD';
     this.pushCallout(judgment, label, laneIndex);
   }
 
@@ -469,51 +491,70 @@ export class ShowDirector {
     }
   }
 
-  update(dt: number, elapsedTime: number): void {
-    // Handle recorded playback in Sandbox
-    if (this.mode === 'sandbox' && this.isReplaying) {
-      const t = performance.now() / 1000 - this.replayStartTime;
-      while (
-        this.replayCursor < this.recordedEvents.length &&
-        this.recordedEvents[this.replayCursor].timeOffset <= t
-      ) {
-        const evt = this.recordedEvents[this.replayCursor++];
-        if (evt.kind === 'bank' && evt.bank) {
-          this.fountain.setBankTarget(evt.bank, evt.value ?? 0);
-          if ((evt.value ?? 0) > 0.3) this.playBankSfx(evt.bank);
-        } else if (evt.kind === 'climax') {
-          this.fountain.triggerClimaxSurge();
-          this.audio.playShooterBoom(1.2);
-        } else if (evt.kind === 'formation' && evt.strValue) {
-          this.fountain.applyFormation(evt.strValue as FormationId);
-        } else if (evt.kind === 'palette' && evt.strValue) {
-          this.fountain.setPalette(evt.strValue as PaletteId);
-        } else if (evt.kind === 'oarsmenMode' && evt.strValue) {
-          this.fountain.setOarsmenMode(evt.strValue as OarsmenMode);
-        } else if (evt.kind === 'chaseMode' && evt.strValue) {
-          this.fountain.setChaseMode(evt.strValue as ChaseMode);
-        } else if (evt.kind === 'aim' && evt.value !== undefined) {
-          this.fountain.setManualAim(evt.value);
+  update(dt: number, elapsedTime: number, energy: AudioEnergy): void {
+    // Handle recorded playback OR Custom Audio File FFT Auto-Dance in Sandbox
+    if (this.mode === 'sandbox') {
+      if (this.isReplaying) {
+        const t = performance.now() / 1000 - this.replayStartTime;
+        while (
+          this.replayCursor < this.recordedEvents.length &&
+          this.recordedEvents[this.replayCursor].timeOffset <= t
+        ) {
+          const evt = this.recordedEvents[this.replayCursor++];
+          if (evt.kind === 'bank' && evt.bank) {
+            this.fountain.setBankTarget(evt.bank, evt.value ?? 0);
+            if ((evt.value ?? 0) > 0.3) this.playBankSfx(evt.bank);
+          } else if (evt.kind === 'climax') {
+            this.fountain.triggerClimaxSurge();
+            this.audio.playPunchCannon(1.2, 8);
+          } else if (evt.kind === 'formation' && evt.strValue) {
+            this.fountain.applyFormation(evt.strValue as FormationId);
+          } else if (evt.kind === 'palette' && evt.strValue) {
+            this.fountain.setPalette(evt.strValue as PaletteId);
+          } else if (evt.kind === 'fanStyle' && evt.strValue) {
+            this.fountain.setFanStyle(evt.strValue as FanStyle);
+          } else if (evt.kind === 'punchPattern' && evt.strValue) {
+            this.fountain.setPunchPattern(evt.strValue as PunchPattern);
+          } else if (evt.kind === 'swingMode' && evt.strValue) {
+            this.fountain.setSwingMode(evt.strValue as SwingMode);
+          } else if (evt.kind === 'chaseMode' && evt.strValue) {
+            this.fountain.setChaseMode(evt.strValue as ChaseMode);
+          } else if (evt.kind === 'aim' && evt.value !== undefined) {
+            this.fountain.setManualAim(evt.value);
+          }
         }
-      }
-      if (this.replayCursor >= this.recordedEvents.length) {
-        this.isReplaying = false;
+        if (this.replayCursor >= this.recordedEvents.length) {
+          this.isReplaying = false;
+        }
+      } else if (this.autoDanceEnabled && this.audio.getAudioFileStatus().playing) {
+        // Real-time FFT Auto-Dance for uploaded MP3/WAV tracks
+        if (energy.bassOnset && !this.heldBanks[0]) {
+          this.fountain.firePunch(this.fountain.getPunchPattern(), Math.min(1.2, 0.75 + energy.bass * 0.5));
+          this.audio.playPunchCannon(0.85, 4);
+        }
+        if (!this.heldBanks[1]) this.fountain.setBankTarget('fan', Math.min(1, 0.25 + energy.mid * 0.95));
+        if (!this.heldBanks[2]) this.fountain.setBankTarget('matrix', Math.min(1, 0.2 + energy.high * 1.1));
+        if (!this.heldBanks[3]) this.fountain.setBankTarget('swing', Math.min(1, 0.3 + energy.mid * 0.85));
+        if (!this.heldBanks[4]) this.fountain.setBankTarget('ring', Math.min(1, energy.overall * 1.1));
+        if (!this.heldBanks[5]) this.fountain.setBankTarget('geyser', Math.min(1, energy.bass * 0.95));
+        if (!this.heldBanks[6]) this.fountain.setBankTarget('screen', Math.min(1, 0.4 + energy.overall * 0.6));
       }
     }
 
     // Gentle breathing variation during idle Aqua Tree welcome scene
     if (this.idleMode) {
-      const breathe = 0.72 + Math.sin(elapsedTime * 0.9) * 0.18;
-      this.fountain.setBankTarget('crown', breathe);
-      this.fountain.setBankTarget('screen', 0.65 + Math.cos(elapsedTime * 0.6) * 0.15);
-      this.fountain.setBankTarget('arches', 0.55);
+      const breathe = 0.68 + Math.sin(elapsedTime * 0.9) * 0.16;
+      this.fountain.setBankTarget('fan', 0.62);
+      this.fountain.setBankTarget('matrix', breathe * 0.75);
+      this.fountain.setBankTarget('ring', breathe);
+      this.fountain.setBankTarget('geyser', 0.65);
+      this.fountain.setBankTarget('screen', 0.68);
     }
 
     if (this.isShowRunning) {
       const currentBeat = this.audio.getCurrentBeat();
       const secPerBeat = 60 / this.show.bpm;
 
-      // Apply show choreography sections (palette, projection, patterns, and full banks in Showcase)
       for (let i = 0; i < this.show.choreography.length; i++) {
         const ch = this.show.choreography[i];
         if (currentBeat >= ch.beat && currentBeat < ch.beat + ch.durationBeats) {
@@ -521,7 +562,9 @@ export class ShowDirector {
             this.lastChoreoIdx = i;
             if (ch.palette) this.fountain.setPalette(ch.palette);
             if (ch.projection) this.env.panorama.setTheme(ch.projection);
-            if (ch.oarsmenMode) this.fountain.setOarsmenMode(ch.oarsmenMode);
+            if (ch.fanStyle) this.fountain.setFanStyle(ch.fanStyle);
+            if (ch.punchPattern) this.fountain.setPunchPattern(ch.punchPattern);
+            if (ch.swingMode) this.fountain.setSwingMode(ch.swingMode);
             if (ch.chaseMode) this.fountain.setChaseMode(ch.chaseMode);
             if (ch.strobe !== undefined) this.fountain.setStrobe(ch.strobe);
             if (ch.bannerTitle) {
@@ -529,21 +572,25 @@ export class ShowDirector {
             }
             if (this.mode === 'showcase' && ch.climax) {
               this.fountain.triggerClimaxSurge();
-              this.audio.playShooterBoom(1.1);
+              this.audio.playPunchCannon(1.15, 6);
             }
           }
 
           if (this.mode === 'showcase') {
             for (const bId of BANK_ORDER) {
-              if (!this.heldBanks[BANK_ORDER.indexOf(bId)]) {
+              const idx = BANK_ORDER.indexOf(bId);
+              if (!this.heldBanks[idx] && bId !== 'punch') {
                 this.fountain.setBankTarget(bId, ch.banks[bId] ?? 0);
               }
             }
             const wholeBeat = Math.floor(currentBeat);
             if (wholeBeat !== this.lastShowcaseBeat) {
               this.lastShowcaseBeat = wholeBeat;
-              if (ch.banks.shooters && ch.banks.shooters > 0.7 && wholeBeat % 4 === 0) {
-                this.audio.playShooterBoom(0.85);
+              const beatInBar = wholeBeat % this.show.timeSignature;
+              const punchTriggers = ch.punchOnBeats ?? [0];
+              if (ch.banks.punch && ch.banks.punch > 0.5 && punchTriggers.includes(beatInBar)) {
+                this.fountain.firePunch(ch.punchPattern ?? 'alternate', ch.banks.punch);
+                this.audio.playPunchCannon(0.95, 4);
                 this.env.panorama.triggerBurst(
                   0.2 + ((wholeBeat % 16) / 16) * 0.6,
                   this.fountain.getPalette().colors[wholeBeat % 3],
@@ -552,8 +599,7 @@ export class ShowDirector {
               }
             }
           } else if (this.mode === 'director') {
-            // Subtle ambient mist & background accent behind player's active controls
-            const bgScreen = ch.banks.screen ? ch.banks.screen * 0.42 : 0.25;
+            const bgScreen = ch.banks.screen ? ch.banks.screen * 0.45 : 0.25;
             if (!this.heldBanks[6]) {
               this.fountain.setBankTarget('screen', bgScreen);
             }
@@ -562,7 +608,6 @@ export class ShowDirector {
         }
       }
 
-      // Director mode cue misses & hold sustain scoring
       if (this.mode === 'director') {
         for (const cue of this.cues) {
           if (cue.holding) {
@@ -594,13 +639,11 @@ export class ShowDirector {
         this.hype = Math.min(0.95, this.hype + dt * 0.02);
       }
 
-      // Check Show Completion
       if (currentBeat >= this.show.totalBeats + 2) {
         this.finishShow();
       }
     }
 
-    // Prune expired callouts (> 850ms)
     const nowMs = performance.now();
     this.callouts = this.callouts.filter((c) => nowMs - c.timestamp < 850);
   }
@@ -676,6 +719,7 @@ export class ShowDirector {
       isRecording: this.isRecording,
       isReplaying: this.isReplaying,
       hasRecording: this.recordedEvents.length > 0,
+      autoDanceEnabled: this.autoDanceEnabled,
     };
   }
 }

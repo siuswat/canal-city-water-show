@@ -8,14 +8,18 @@ import {
   CameraPreset,
   ChaseMode,
   COLOR_PALETTES,
+  FanStyle,
   FormationId,
   FOUNTAIN_BANKS,
   GameMode,
-  OarsmenMode,
+  MusicSourceMode,
   PaletteId,
   ProjectionTheme,
+  PunchPattern,
   ShowResults,
+  SwingMode,
   TimeOfDay,
+  YOUTUBE_PRESETS,
 } from '../types/fountain';
 
 export interface ConsoleCallbacks {
@@ -56,6 +60,25 @@ export class ConsoleUI {
   private playRecBtn!: HTMLButtonElement;
   private strobeBtn!: HTMLButtonElement;
 
+  // Music & YouTube Sync Dock elements
+  private musicBtn!: HTMLButtonElement;
+  private musicDockEl!: HTMLElement;
+  private closeMusicDockBtn!: HTMLButtonElement;
+  private paneBuiltinEl!: HTMLElement;
+  private paneYoutubeEl!: HTMLElement;
+  private paneAudioFileEl!: HTMLElement;
+  private ytPresetsEl!: HTMLElement;
+  private ytUrlInput!: HTMLInputElement;
+  private ytLoadBtn!: HTMLButtonElement;
+  private ytIframe!: HTMLIFrameElement;
+  private audioFileInput!: HTMLInputElement;
+  private mp3PlayBtn!: HTMLButtonElement;
+  private mp3PauseBtn!: HTMLButtonElement;
+  private mp3StopBtn!: HTMLButtonElement;
+  private autoDanceBtn!: HTMLButtonElement;
+  private mp3NameEl!: HTMLElement;
+  private mp3TimeEl!: HTMLElement;
+
   private welcomeDialog!: HTMLDialogElement;
   private resultsDialog!: HTMLDialogElement;
   private guideDialog!: HTMLDialogElement;
@@ -66,6 +89,8 @@ export class ConsoleUI {
   private sliderVolume!: HTMLInputElement;
 
   private selectedWelcomeShowId = SHOWS[0].id;
+  private currentMusicSource: MusicSourceMode = 'builtin';
+  private currentYtId = YOUTUBE_PRESETS[0].id;
   private climaxFlashTimer = 0;
   private activeQKey = false;
   private activeEKey = false;
@@ -115,6 +140,24 @@ export class ConsoleUI {
     this.playRecBtn = document.getElementById('play-rec-btn') as HTMLButtonElement;
     this.strobeBtn = document.getElementById('strobe-btn') as HTMLButtonElement;
 
+    this.musicBtn = document.getElementById('music-btn') as HTMLButtonElement;
+    this.musicDockEl = document.getElementById('music-dock')!;
+    this.closeMusicDockBtn = document.getElementById('close-music-dock-btn') as HTMLButtonElement;
+    this.paneBuiltinEl = document.getElementById('pane-builtin')!;
+    this.paneYoutubeEl = document.getElementById('pane-youtube')!;
+    this.paneAudioFileEl = document.getElementById('pane-audiofile')!;
+    this.ytPresetsEl = document.getElementById('yt-presets')!;
+    this.ytUrlInput = document.getElementById('yt-url-input') as HTMLInputElement;
+    this.ytLoadBtn = document.getElementById('yt-load-btn') as HTMLButtonElement;
+    this.ytIframe = document.getElementById('yt-iframe') as HTMLIFrameElement;
+    this.audioFileInput = document.getElementById('audio-file-input') as HTMLInputElement;
+    this.mp3PlayBtn = document.getElementById('mp3-play-btn') as HTMLButtonElement;
+    this.mp3PauseBtn = document.getElementById('mp3-pause-btn') as HTMLButtonElement;
+    this.mp3StopBtn = document.getElementById('mp3-stop-btn') as HTMLButtonElement;
+    this.autoDanceBtn = document.getElementById('auto-dance-btn') as HTMLButtonElement;
+    this.mp3NameEl = document.getElementById('mp3-name')!;
+    this.mp3TimeEl = document.getElementById('mp3-time')!;
+
     this.welcomeDialog = document.getElementById('welcome-dialog') as HTMLDialogElement;
     this.resultsDialog = document.getElementById('results-dialog') as HTMLDialogElement;
     this.guideDialog = document.getElementById('guide-dialog') as HTMLDialogElement;
@@ -156,6 +199,22 @@ export class ConsoleUI {
       });
       welcomeShowsEl.appendChild(card);
     }
+
+    // Build YouTube preset buttons inside Music Sync dock
+    YOUTUBE_PRESETS.forEach((preset, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill-btn';
+      btn.dataset.ytId = preset.id;
+      btn.title = preset.title;
+      btn.textContent = preset.label;
+      btn.setAttribute('aria-pressed', String(idx === 0));
+      btn.addEventListener('click', () => {
+        this.loadYouTubeVideo(preset.id);
+        this.switchMusicSource('youtube');
+      });
+      this.ytPresetsEl.appendChild(btn);
+    });
 
     // Build 7 Tactile Fountain Pads + Space Climax Pad
     const padsRow = document.getElementById('pads-row')!;
@@ -205,7 +264,7 @@ export class ConsoleUI {
         <span class="pad-count">ALL 81</span>
       </div>
       <div class="pad-name">Climax Surge</div>
-      <div class="climax-sub">24m Cannon Volley</div>
+      <div class="climax-sub">25m Punch Cannon Volley</div>
       <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
     `;
     this.climaxMeterFill = this.climaxPad.querySelector('.pad-meter-fill') as HTMLDivElement;
@@ -325,6 +384,7 @@ export class ConsoleUI {
       const mode = this.director.getMode();
       this.director.startMode(mode === 'sandbox' ? 'director' : mode, id);
       this.refreshModeLayout();
+      this.syncControllerPills();
       this.announce(`Started show ${this.director.getShow().title}`);
     });
 
@@ -353,6 +413,76 @@ export class ConsoleUI {
       });
     });
 
+    // Music / YouTube dock toggle
+    this.musicBtn.addEventListener('click', () => {
+      const open = this.musicDockEl.hasAttribute('hidden');
+      this.setMusicDockOpen(open);
+    });
+    this.closeMusicDockBtn.addEventListener('click', () => {
+      this.setMusicDockOpen(false);
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-music-src]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const src = btn.dataset.musicSrc as MusicSourceMode;
+        this.switchMusicSource(src);
+      });
+    });
+
+    const handleYtInput = () => {
+      const id = this.extractYouTubeId(this.ytUrlInput.value);
+      if (id) {
+        this.loadYouTubeVideo(id);
+        this.switchMusicSource('youtube');
+      } else {
+        this.announce('Invalid YouTube URL or 11-character video ID');
+      }
+    };
+    this.ytLoadBtn.addEventListener('click', handleYtInput);
+    this.ytUrlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleYtInput();
+      }
+    });
+
+    // Custom MP3 / WAV uploader & transport
+    this.audioFileInput.addEventListener('change', () => {
+      const file = this.audioFileInput.files?.[0];
+      if (!file) return;
+      this.audio.loadAudioFile(file);
+      this.switchMusicSource('audiofile');
+      this.audio.playAudioFile();
+      this.syncAudioFileButtons();
+      this.announce(`Loaded audio file ${file.name}`);
+    });
+
+    this.mp3PlayBtn.addEventListener('click', () => {
+      if (this.mp3PlayBtn.getAttribute('aria-disabled') === 'true') return;
+      this.switchMusicSource('audiofile');
+      this.audio.playAudioFile();
+      this.syncAudioFileButtons();
+    });
+
+    this.mp3PauseBtn.addEventListener('click', () => {
+      if (this.mp3PauseBtn.getAttribute('aria-disabled') === 'true') return;
+      this.audio.pauseAudioFile();
+      this.syncAudioFileButtons();
+    });
+
+    this.mp3StopBtn.addEventListener('click', () => {
+      if (this.mp3StopBtn.getAttribute('aria-disabled') === 'true') return;
+      this.audio.stopAudioFile();
+      this.syncAudioFileButtons();
+    });
+
+    this.autoDanceBtn.addEventListener('click', () => {
+      const next = !this.director.isAutoDanceEnabled();
+      this.director.setAutoDanceEnabled(next);
+      this.autoDanceBtn.setAttribute('aria-pressed', String(next));
+      this.announce(next ? 'Auto-dance beat sync enabled' : 'Auto-dance beat sync disabled');
+    });
+
     // Mute toggle
     this.muteBtn.addEventListener('click', () => {
       this.toggleMuteUI();
@@ -377,9 +507,9 @@ export class ConsoleUI {
     this.bindSlider(this.sliderAim, (val) => {
       const norm = val / 100;
       this.director.setManualAim(norm);
-      if (this.fountain.getOarsmenMode() !== 'manual') {
-        this.director.setOarsmenMode('manual');
-        this.syncOarsmenButtons('manual');
+      if (this.fountain.getSwingMode() !== 'manual') {
+        this.director.setSwingMode('manual');
+        this.syncSwingButtons('manual');
       }
       const deg = Math.round(norm * 45);
       document.getElementById('out-aim')!.textContent = `${deg}°`;
@@ -413,16 +543,37 @@ export class ConsoleUI {
       });
     });
 
-    // Oarsmen mode pills
-    document.querySelectorAll<HTMLButtonElement>('[data-oars]').forEach((btn) => {
+    // Fan nozzle style pills (V-Sheet, Peacock, Dual)
+    document.querySelectorAll<HTMLButtonElement>('[data-fan]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const m = btn.dataset.oars as OarsmenMode;
-        this.director.setOarsmenMode(m);
-        this.syncOarsmenButtons(m);
+        const style = btn.dataset.fan as FanStyle;
+        this.director.setFanStyle(style);
+        this.syncFanButtons(style);
+        this.announce(`Fan nozzles switched to ${btn.textContent?.trim()}`);
       });
     });
 
-    // Chase mode pills
+    // Punch shooter pattern pills
+    document.querySelectorAll<HTMLButtonElement>('[data-punch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pattern = btn.dataset.punch as PunchPattern;
+        this.director.setPunchPattern(pattern);
+        this.syncPunchButtons(pattern);
+        this.announce(`Punch shooter pattern set to ${btn.textContent?.trim()}`);
+      });
+    });
+
+    // Swing Whip mode pills
+    document.querySelectorAll<HTMLButtonElement>('[data-swing]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = btn.dataset.swing as SwingMode;
+        this.director.setSwingMode(m);
+        this.syncSwingButtons(m);
+        this.announce(`Swing whips set to ${btn.textContent?.trim()}`);
+      });
+    });
+
+    // Straight Matrix Chase mode pills
     document.querySelectorAll<HTMLButtonElement>('[data-chase]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const m = btn.dataset.chase as ChaseMode;
@@ -455,6 +606,7 @@ export class ConsoleUI {
           this.switchMode('sandbox');
         }
         this.director.applyFormation(f);
+        this.syncControllerPills();
         this.announce(`Applied ${btn.textContent?.trim()} formation`);
       });
     });
@@ -496,6 +648,7 @@ export class ConsoleUI {
       this.resultsDialog.close('replay');
       this.director.startMode('director', this.director.getShow().id);
       this.refreshModeLayout();
+      this.syncControllerPills();
     });
     document.getElementById('res-next-btn')!.addEventListener('click', () => {
       this.resultsDialog.close('next');
@@ -504,6 +657,7 @@ export class ConsoleUI {
       this.showSelectEl.value = nextShow.id;
       this.director.startMode('director', nextShow.id);
       this.refreshModeLayout();
+      this.syncControllerPills();
     });
     document.getElementById('res-sandbox-btn')!.addEventListener('click', () => {
       this.resultsDialog.close('sandbox');
@@ -547,6 +701,96 @@ export class ConsoleUI {
     });
   }
 
+  private setMusicDockOpen(open: boolean): void {
+    if (open) {
+      this.musicDockEl.removeAttribute('hidden');
+    } else {
+      this.musicDockEl.setAttribute('hidden', '');
+    }
+    this.musicBtn.setAttribute('aria-pressed', String(open));
+    this.musicBtn.setAttribute('aria-expanded', String(open));
+    this.announce(open ? 'Music and YouTube Sync dock opened' : 'Music and YouTube Sync dock closed');
+  }
+
+  private switchMusicSource(src: MusicSourceMode): void {
+    this.currentMusicSource = src;
+    document.querySelectorAll<HTMLButtonElement>('[data-music-src]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.musicSrc === src));
+    });
+
+    this.paneBuiltinEl.toggleAttribute('hidden', src !== 'builtin');
+    this.paneYoutubeEl.toggleAttribute('hidden', src !== 'youtube');
+    this.paneAudioFileEl.toggleAttribute('hidden', src !== 'audiofile');
+
+    if (src === 'builtin') {
+      this.ytIframe.removeAttribute('src');
+      this.audio.pauseAudioFile();
+      this.audio.setSynthSilenced(false);
+    } else if (src === 'youtube') {
+      this.audio.pauseAudioFile();
+      this.audio.setSynthSilenced(true);
+      if (!this.ytIframe.getAttribute('src')) {
+        this.loadYouTubeVideo(this.currentYtId);
+      }
+    } else {
+      this.ytIframe.removeAttribute('src');
+      this.audio.setSynthSilenced(true);
+      this.syncAudioFileButtons();
+    }
+
+    this.announce(`Music source set to ${src}`);
+  }
+
+  private loadYouTubeVideo(videoId: string): void {
+    this.currentYtId = videoId;
+    this.ytIframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`;
+    document.querySelectorAll<HTMLButtonElement>('[data-yt-id]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.ytId === videoId));
+    });
+    this.ytUrlInput.value = `https://www.youtube.com/watch?v=${videoId}`;
+    this.announce(`Loaded YouTube video ${videoId}`);
+  }
+
+  private extractYouTubeId(raw: string): string | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return trimmed;
+    try {
+      const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      const u = new URL(normalized);
+      const v = u.searchParams.get('v');
+      if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+      if (u.hostname.includes('youtu.be')) {
+        const seg = u.pathname.split('/').filter(Boolean)[0];
+        if (seg && /^[A-Za-z0-9_-]{11}$/.test(seg)) return seg;
+      }
+      const match = u.pathname.match(/\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
+      if (match) return match[1];
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  private formatAudioTime(sec: number): string {
+    if (!Number.isFinite(sec) || sec < 0) return '0:00';
+    const total = Math.floor(sec);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  private syncAudioFileButtons(): void {
+    const st = this.audio.getAudioFileStatus();
+    this.mp3NameEl.textContent = st.loaded ? st.name : 'No audio loaded';
+    this.mp3TimeEl.textContent = `${this.formatAudioTime(st.currentTime)} / ${this.formatAudioTime(st.duration)}`;
+    this.mp3PlayBtn.setAttribute('aria-disabled', String(!st.loaded));
+    this.mp3PauseBtn.setAttribute('aria-disabled', String(!st.loaded || !st.playing));
+    this.mp3StopBtn.setAttribute('aria-disabled', String(!st.loaded));
+    this.mp3PlayBtn.setAttribute('aria-pressed', String(st.loaded && st.playing));
+    this.autoDanceBtn.setAttribute('aria-pressed', String(this.director.isAutoDanceEnabled()));
+  }
+
   private bindSlider(slider: HTMLInputElement, onInput: (val: number) => void): void {
     const sync = () => {
       slider.style.setProperty('--attr-min', slider.min || '0');
@@ -576,18 +820,24 @@ export class ConsoleUI {
       this.mixerDrawerEl.removeAttribute('hidden');
       this.drawerToggleBtn.setAttribute('aria-expanded', 'true');
     }
-    this.syncPaletteButtons(this.fountain.getPalette().id);
-    this.syncPanoramaButtons(this.env.panorama.getTheme());
+    this.syncControllerPills();
   }
 
   switchMode(mode: GameMode): void {
     this.director.startMode(mode, this.showSelectEl.value);
     this.refreshModeLayout();
+    this.syncControllerPills();
+    this.announce(`Switched to ${mode} mode`);
+  }
+
+  private syncControllerPills(): void {
     this.syncPaletteButtons(this.fountain.getPalette().id);
     this.syncPanoramaButtons(this.env.panorama.getTheme());
-    this.syncOarsmenButtons(this.fountain.getOarsmenMode());
+    this.syncFanButtons(this.fountain.getFanStyle());
+    this.syncPunchButtons(this.fountain.getPunchPattern());
+    this.syncSwingButtons(this.fountain.getSwingMode());
     this.syncChaseButtons(this.fountain.getChaseMode());
-    this.announce(`Switched to ${mode} mode`);
+    this.strobeBtn.setAttribute('aria-pressed', String(this.fountain.getStrobe()));
   }
 
   private refreshModeLayout(): void {
@@ -651,9 +901,21 @@ export class ConsoleUI {
     });
   }
 
-  private syncOarsmenButtons(mode: OarsmenMode): void {
-    document.querySelectorAll<HTMLButtonElement>('[data-oars]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b.dataset.oars === mode));
+  private syncFanButtons(style: FanStyle): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-fan]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.fan === style));
+    });
+  }
+
+  private syncPunchButtons(pattern: PunchPattern): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-punch]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.punch === pattern));
+    });
+  }
+
+  private syncSwingButtons(mode: SwingMode): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-swing]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.swing === mode));
     });
   }
 
@@ -688,13 +950,13 @@ export class ConsoleUI {
   }
 
   update(dt: number): void {
-    // Handle Q / E smooth manual Oarsmen aim steering
+    // Handle Q / E smooth manual Swing Whip aim steering
     if (this.activeQKey || this.activeEKey) {
       const dir = (this.activeEKey ? 1 : 0) - (this.activeQKey ? 1 : 0);
       if (dir !== 0) {
-        if (this.fountain.getOarsmenMode() !== 'manual') {
-          this.director.setOarsmenMode('manual');
-          this.syncOarsmenButtons('manual');
+        if (this.fountain.getSwingMode() !== 'manual') {
+          this.director.setSwingMode('manual');
+          this.syncSwingButtons('manual');
         }
         const nextAim = Math.max(-1, Math.min(1, this.fountain.getManualAim() + dir * dt * 1.45));
         this.director.setManualAim(nextAim);
@@ -707,6 +969,10 @@ export class ConsoleUI {
 
     if (this.climaxFlashTimer > 0) {
       this.climaxFlashTimer = Math.max(0, this.climaxFlashTimer - dt);
+    }
+
+    if (this.currentMusicSource === 'audiofile' || !this.musicDockEl.hasAttribute('hidden')) {
+      this.syncAudioFileButtons();
     }
 
     const hud = this.director.getHUDState();

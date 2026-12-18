@@ -11,13 +11,13 @@ export class WaterSurface {
   private currentTime = 0;
 
   private readonly bankPositions: THREE.Vector3[] = [
-    new THREE.Vector3(0, 0, -2.0),     // shooters
-    new THREE.Vector3(0, 0, 2.8),      // mini
-    new THREE.Vector3(0, 0, 0.2),      // oarsmen
-    new THREE.Vector3(0, 0, -0.5),     // crown
-    new THREE.Vector3(0, 0, 0.0),      // arches
-    new THREE.Vector3(0, 0, -3.5),     // spinners
-    new THREE.Vector3(0, 0, -6.5),     // screen
+    new THREE.Vector3(0, 0, -0.7),     // punch shooters
+    new THREE.Vector3(0, 0, 3.8),      // fan nozzles
+    new THREE.Vector3(0, 0, -0.5),     // straight matrix
+    new THREE.Vector3(0, 0, 2.2),      // swing whips
+    new THREE.Vector3(0, 0, -3.4),     // bouquet rings
+    new THREE.Vector3(0, 0, -3.3),     // super geyser
+    new THREE.Vector3(0, 0, -6.5),     // water screen
   ];
   private readonly bankColors: THREE.Color[] = Array.from(
     { length: BANK_COUNT },
@@ -135,9 +135,9 @@ export class WaterSurface {
           float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.6);
           fresnel = clamp(fresnel * 0.85 + 0.14, 0.0, 1.0);
 
-          // Deep canal water base color modulated by day/night
-          vec3 deepNight = vec3(0.015, 0.042, 0.072);
-          vec3 deepDay = vec3(0.038, 0.16, 0.24);
+          // Shallow turquoise-slate canal water base color modulated by day/night
+          vec3 deepNight = vec3(0.015, 0.052, 0.088);
+          vec3 deepDay = vec3(0.055, 0.24, 0.31);
           vec3 waterBase = mix(deepNight, deepDay, uDayFactor);
 
           // Reflected sky + architectural warm glow from flanking canyon
@@ -167,8 +167,8 @@ export class WaterSurface {
             float inten = uBankIntensity[i];
             if (inten > 0.01) {
               vec2 diff = vWorldPos.xz - uBankPos[i].xz;
-              // Wider spread along X for mini/screen banks
-              float scaleX = (i == 1 || i == 6) ? 0.055 : 0.11;
+              // Wider spread along X for fan/matrix/screen banks
+              float scaleX = (i == 1 || i == 2 || i == 6) ? 0.048 : 0.095;
               float distSq = diff.x * diff.x * scaleX + diff.y * diff.y * 0.18;
               float pool = exp(-distSq * 0.72) * inten;
               float caustic = 0.72 + 0.28 * sin(wData.z * 28.0 + float(i) * 1.7 + uTime * 3.0);
@@ -180,8 +180,8 @@ export class WaterSurface {
           float crest = smoothstep(0.04, 0.12, abs(wData.x) + abs(wData.y));
           color += vec3(0.65, 0.88, 0.98) * crest * 0.14;
 
-          // Edge transparency fade near underwater floor
-          float alpha = mix(0.86, 0.76, uDayFactor);
+          // Keep shallow canal clear enough to see submerged white circular nozzle rings
+          float alpha = mix(0.76, 0.56, uDayFactor);
           gl_FragColor = vec4(color, alpha);
         }
       `,

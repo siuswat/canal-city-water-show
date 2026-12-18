@@ -174,11 +174,11 @@ export class CanalCityEnvironment {
     const stoneTex = createStuccoTexture('#2a2d36', '#454a57');
     stoneTex.repeat.set(8, 2);
 
-    // Underwater basin dark slate floor
+    // Shallow turquoise-teal basin floor matching Canal City Hakata's canal bed
     const floorMat = new THREE.MeshStandardMaterial({
-      color: '#11161f',
-      roughness: 0.88,
-      metalness: 0.12,
+      color: '#174854',
+      roughness: 0.85,
+      metalness: 0.08,
     });
     const basinFloor = new THREE.Mesh(new THREE.PlaneGeometry(98, 28), floorMat);
     basinFloor.rotation.x = -Math.PI / 2;
@@ -380,12 +380,12 @@ export class CanalCityEnvironment {
   }
 
   private buildJerdeCanyonWings(): void {
-    // Authentic Jon Jerde layered stratified canyon palette
+    // Authentic Canal City Hakata crimson-terracotta, dark teal, and ochre canyon palette
     const tierPalette = [
-      { base: '#b54c33', accent: '#e07a52', cove: '#ffbe6b' }, // B1F Terracotta
-      { base: '#d4903b', accent: '#f3c46e', cove: '#ffd080' }, // 1F Ochre Gold
-      { base: '#dfb67d', accent: '#faebd2', cove: '#ffca78' }, // 2F Warm Sandstone
-      { base: '#9e3e28', accent: '#d66948', cove: '#ffb961' }, // 3F Burnt Sienna
+      { base: '#b83c32', accent: '#df6450', cove: '#ffbe6b' }, // B1F Crimson-Terracotta
+      { base: '#214d57', accent: '#488896', cove: '#ffd080' }, // 1F Dark Teal Band
+      { base: '#c44638', accent: '#e5725a', cove: '#ffca78' }, // 2F Vibrant Red Terracotta
+      { base: '#cf8e3b', accent: '#f3c46e', cove: '#ffb961' }, // 3F Warm Ochre
       { base: '#2a5663', accent: '#5ca3b5', cove: '#73e2f5' }, // 4F Canal Teal Accent
     ];
 
@@ -397,6 +397,14 @@ export class CanalCityEnvironment {
         roughness: 0.72,
         metalness: 0.08,
       });
+    });
+
+    const ivyTex = createStuccoTexture('#2b5c2f', '#5ea64e');
+    ivyTex.repeat.set(6, 1);
+    const ivyMat = new THREE.MeshStandardMaterial({
+      map: ivyTex,
+      roughness: 0.9,
+      metalness: 0.02,
     });
 
     const glassBalustradeMat = new THREE.MeshPhysicalMaterial({
@@ -439,14 +447,25 @@ export class CanalCityEnvironment {
         fascia.position.set(0, y, 4.0);
         wingGroup.add(fascia);
 
-        // Stepped balcony floor ring
-        const slabGeo = new THREE.RingGeometry(innerR, outerR, 28, 1, thetaStart, arcLen);
-        slabGeo.rotateX(-Math.PI / 2);
-        // Align RingGeometry angle to CylinderGeometry convention
-        const slab = new THREE.Mesh(slabGeo, tierMaterials[t]);
-        slab.position.set(0, y + 0.62, 4.0);
-        slab.rotation.y = Math.PI / 2;
-        // Keep floor simple with recessed curved backdrop wall behind each balcony
+        // Iconic Canal City lush ivy-draped curved planter terraces on alternating levels (1F & 3F)
+        if (t === 1 || t === 3) {
+          const ivyGeo = new THREE.CylinderGeometry(
+            innerR - 0.12,
+            innerR - 0.05,
+            0.95,
+            24,
+            1,
+            true,
+            thetaStart + 0.08,
+            arcLen * 0.42
+          );
+          ivyGeo.scale(-1, 1, 1);
+          const ivyBand = new THREE.Mesh(ivyGeo, ivyMat);
+          ivyBand.position.set(0, y + 0.15, 4.0);
+          wingGroup.add(ivyBand);
+        }
+
+        // Recessed curved backdrop wall behind each balcony
         const backdropGeo = new THREE.CylinderGeometry(
           outerR,
           outerR,
@@ -566,9 +585,10 @@ export class CanalCityEnvironment {
         bridge.add(rail);
       }
 
-      const underStripMat = new THREE.MeshBasicMaterial({ color: '#ffd17a' });
+      // Signature crimson-amber skybridge soffit lighting
+      const underStripMat = new THREE.MeshBasicMaterial({ color: '#ff6648' });
       this.coveStripMats.push(underStripMat);
-      const underStrip = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 21.8), underStripMat);
+      const underStrip = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 21.8), underStripMat);
       underStrip.position.y = -0.26;
       bridge.add(underStrip);
 

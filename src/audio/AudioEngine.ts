@@ -4,9 +4,18 @@ function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+export interface AudioFileStatus {
+  loaded: boolean;
+  playing: boolean;
+  name: string;
+  currentTime: number;
+  duration: number;
+}
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private synthGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
@@ -16,6 +25,13 @@ export class AudioEngine {
   private noiseBuffer: AudioBuffer | null = null;
   private waterBedGain: GainNode | null = null;
   private waterBedFilter: BiquadFilterNode | null = null;
+
+  // Custom MP3 / WAV Audio File Player
+  private audioEl: HTMLAudioElement | null = null;
+  private mediaSource: MediaElementAudioSourceNode | null = null;
+  private audioObjectUrl: string | null = null;
+  private audioFileName = '';
+  private synthSilenced = false;
 
   private muted = false;
   private masterVolume = 0.72;
@@ -29,23 +45,34 @@ export class AudioEngine {
   private nextDrumIndex = 0;
   private virtualBeatEnergy = { bass: 0, mid: 0, high: 0 };
 
+  // FFT Beat Onset Detection
+  private prevBassEnergy = 0;
+  private bassOnsetCooldown = 0;
+
   ensureStarted(): void {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
 
       this.compressor = this.ctx.createDynamicsCompressor();
       this.compressor.threshold.value = -14;
       this.compressor.knee.value = 18;
       this.compressor.ratio.value = 4;
-      this.compressor.attack.value = 0.005;
+      this.compressor.attack.value = 0.004;
       this.compressor.release.value = 0.18;
+
+      this.synthGain = this.ctx.createGain();
+      this.synthGain.gain.value = this.synthSilenced ? 0 : 1;
+      this.synthGain.connect(this.compressor);
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
 
       this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 128;
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.65;
       this.freqData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
 
       this.compressor.connect(this.masterGain);
@@ -63,7 +90,6 @@ export class AudioEngine {
   private buildImpulseAndNoise(): void {
     if (!this.ctx || !this.compressor) return;
 
-    // 3-second noise buffer for percussion, air cannons & water spray bed
     const len = this.ctx.sampleRate * 3;
     this.noiseBuffer = this.ctx.createBuffer(2, len, this.ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -78,21 +104,21 @@ export class AudioEngine {
       }
     }
 
-    // 1.4s Canyon Atrium Hall Reverb impulse
-    const revLen = Math.floor(this.ctx.sampleRate * 1.4);
+    // 1.55s Canal City Canyon Atrium Hall Reverb
+    const revLen = Math.floor(this.ctx.sampleRate * 1.55);
     const revBuf = this.ctx.createBuffer(2, revLen, this.ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const chData = revBuf.getChannelData(ch);
       for (let i = 0; i < revLen; i++) {
-        const decay = Math.pow(1 - i / revLen, 2.4);
-        chData[i] = (Math.random() * 2 - 1) * decay * 0.42;
+        const decay = Math.pow(1 - i / revLen, 2.35);
+        chData[i] = (Math.random() * 2 - 1) * decay * 0.44;
       }
     }
     this.reverbNode = this.ctx.createConvolver();
     this.reverbNode.buffer = revBuf;
 
     this.reverbSend = this.ctx.createGain();
-    this.reverbSend.gain.value = 0.28;
+    this.reverbSend.gain.value = 0.3;
     this.reverbSend.connect(this.reverbNode);
     this.reverbNode.connect(this.compressor);
   }
@@ -105,7 +131,7 @@ export class AudioEngine {
 
     this.waterBedFilter = this.ctx.createBiquadFilter();
     this.waterBedFilter.type = 'bandpass';
-    this.waterBedFilter.frequency.value = 650;
+    this.waterBedFilter.frequency.value = 720;
     this.waterBedFilter.Q.value = 0.65;
 
     this.waterBedGain = this.ctx.createGain();
@@ -115,6 +141,17 @@ export class AudioEngine {
     this.waterBedFilter.connect(this.waterBedGain);
     this.waterBedGain.connect(this.compressor);
     src.start();
+  }
+
+  setSynthSilenced(silenced: boolean): void {
+    this.synthSilenced = silenced;
+    if (this.synthGain && this.ctx) {
+      this.synthGain.gain.setTargetAtTime(silenced ? 0 : 1, this.ctx.currentTime, 0.04);
+    }
+  }
+
+  isSynthSilenced(): boolean {
+    return this.synthSilenced;
   }
 
   setMuted(muted: boolean): void {
@@ -147,68 +184,112 @@ export class AudioEngine {
     if (!this.ctx || !this.waterBedGain || !this.waterBedFilter) return;
     const now = this.ctx.currentTime;
     const targetGain = Math.min(0.24, totalFlow * 0.22);
-    const targetFreq = 420 + totalFlow * 1300;
+    const targetFreq = 460 + totalFlow * 1350;
     this.waterBedGain.gain.setTargetAtTime(targetGain, now, 0.08);
     this.waterBedFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
   }
 
-  playShooterBoom(intensity = 1.0): void {
+  // --- Authentic Canal City Fountain SFX ---
+
+  /**
+   * Realistic Canal City Pneumatic Air-Shooter KA-BOOM!
+   * Sharp compressed-air valve crack + chest sub-bass punch + pressurized water blast rush.
+   */
+  playPunchCannon(intensity = 1.0, count = 2): void {
     if (!this.ctx || !this.compressor || this.muted) return;
     const now = this.ctx.currentTime;
+    const mult = Math.min(1.45, intensity * (0.85 + count * 0.07));
 
-    // Pressurized air-cannon sub thump
+    // 1. Sub-bass pneumatic chest thump (68Hz -> 22Hz)
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(74, now);
-    osc.frequency.exponentialRampToValueAtTime(26, now + 0.26);
+    osc.frequency.setValueAtTime(72, now);
+    osc.frequency.exponentialRampToValueAtTime(22, now + 0.34);
 
-    g.gain.setValueAtTime(0.42 * intensity, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    g.gain.setValueAtTime(0.55 * mult, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
 
     osc.connect(g);
     g.connect(this.compressor);
     if (this.reverbSend) g.connect(this.reverbSend);
     osc.start(now);
-    osc.stop(now + 0.38);
+    osc.stop(now + 0.46);
 
-    // Pneumatic water rush burst
+    // 2. Crisp compressed-air valve snap + pressurized blast roar
     if (this.noiseBuffer) {
+      // Sharp valve transient crack (18ms)
+      const snapSrc = this.ctx.createBufferSource();
+      snapSrc.buffer = this.noiseBuffer;
+      const snapFilt = this.ctx.createBiquadFilter();
+      snapFilt.type = 'bandpass';
+      snapFilt.frequency.setValueAtTime(1900, now);
+      snapFilt.frequency.exponentialRampToValueAtTime(380, now + 0.06);
+      snapFilt.Q.value = 1.4;
+      const snapGain = this.ctx.createGain();
+      snapGain.gain.setValueAtTime(0.46 * mult, now);
+      snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      snapSrc.connect(snapFilt);
+      snapFilt.connect(snapGain);
+      snapGain.connect(this.compressor);
+      snapSrc.start(now);
+      snapSrc.stop(now + 0.1);
+
+      // Pressurized water column roar
       const nSrc = this.ctx.createBufferSource();
       nSrc.buffer = this.noiseBuffer;
       const filt = this.ctx.createBiquadFilter();
       filt.type = 'bandpass';
-      filt.frequency.setValueAtTime(950, now);
-      filt.frequency.exponentialRampToValueAtTime(320, now + 0.28);
-      filt.Q.value = 1.1;
+      filt.frequency.setValueAtTime(880, now);
+      filt.frequency.exponentialRampToValueAtTime(260, now + 0.38);
+      filt.Q.value = 0.85;
 
       const nGain = this.ctx.createGain();
-      nGain.gain.setValueAtTime(0.28 * intensity, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+      nGain.gain.setValueAtTime(0.32 * mult, now + 0.01);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
 
       nSrc.connect(filt);
       filt.connect(nGain);
       nGain.connect(this.compressor);
       if (this.reverbSend) nGain.connect(this.reverbSend);
       nSrc.start(now);
-      nSrc.stop(now + 0.36);
+      nSrc.stop(now + 0.48);
     }
   }
 
-  playMiniSnap(): void {
+  playFanWhoosh(): void {
+    if (!this.ctx || !this.noiseBuffer || !this.compressor || this.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'highpass';
+    filt.frequency.setValueAtTime(1600, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.compressor);
+    src.start(now);
+    src.stop(now + 0.26);
+  }
+
+  playMatrixSnap(): void {
     if (!this.ctx || !this.compressor || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(175, now);
-    osc.frequency.exponentialRampToValueAtTime(68, now + 0.08);
-    g.gain.setValueAtTime(0.18, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.frequency.setValueAtTime(185, now);
+    osc.frequency.exponentialRampToValueAtTime(72, now + 0.07);
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
     osc.connect(g);
     g.connect(this.compressor);
     osc.start(now);
-    osc.stop(now + 0.1);
+    osc.stop(now + 0.095);
   }
 
   playHitFeedback(judgment: HitJudgment): void {
@@ -235,13 +316,13 @@ export class AudioEngine {
     const g = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
-    g.gain.setValueAtTime(judgment === 'perfect' ? 0.11 : 0.075, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    g.gain.setValueAtTime(judgment === 'perfect' ? 0.1 : 0.07, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
     osc.connect(g);
     g.connect(this.compressor);
     if (this.reverbSend) g.connect(this.reverbSend);
     osc.start(now);
-    osc.stop(now + 0.17);
+    osc.stop(now + 0.16);
   }
 
   playCrowdCheer(intensity = 0.8): void {
@@ -257,7 +338,7 @@ export class AudioEngine {
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.14 * intensity, now + 0.25);
+    g.gain.linearRampToValueAtTime(0.13 * intensity, now + 0.25);
     g.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
 
     src.connect(filt);
@@ -267,6 +348,61 @@ export class AudioEngine {
     src.start(now);
     src.stop(now + 1.45);
   }
+
+  // --- Custom MP3 / WAV / OGG Audio File Player ---
+
+  loadAudioFile(file: File): void {
+    this.ensureStarted();
+    this.stopAudioFile();
+    if (this.audioObjectUrl) {
+      URL.revokeObjectURL(this.audioObjectUrl);
+      this.audioObjectUrl = null;
+    }
+
+    const url = URL.createObjectURL(file);
+    this.audioObjectUrl = url;
+    this.audioFileName = file.name;
+
+    if (!this.audioEl) {
+      this.audioEl = new Audio();
+      this.audioEl.crossOrigin = 'anonymous';
+      if (this.ctx && this.compressor) {
+        this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
+        this.mediaSource.connect(this.compressor);
+      }
+    }
+    this.audioEl.src = url;
+    this.audioEl.load();
+  }
+
+  playAudioFile(): void {
+    if (!this.audioEl) return;
+    this.ensureStarted();
+    void this.audioEl.play();
+  }
+
+  pauseAudioFile(): void {
+    if (this.audioEl) this.audioEl.pause();
+  }
+
+  stopAudioFile(): void {
+    if (this.audioEl) {
+      this.audioEl.pause();
+      this.audioEl.currentTime = 0;
+    }
+  }
+
+  getAudioFileStatus(): AudioFileStatus {
+    return {
+      loaded: Boolean(this.audioEl && this.audioFileName),
+      playing: Boolean(this.audioEl && !this.audioEl.paused && !this.audioEl.ended),
+      name: this.audioFileName,
+      currentTime: this.audioEl?.currentTime ?? 0,
+      duration: Number.isFinite(this.audioEl?.duration) ? this.audioEl!.duration : 0,
+    };
+  }
+
+  // --- Lookahead Show Sequencer ---
 
   startShow(show: ShowDefinition, startBeat = 0): void {
     this.ensureStarted();
@@ -333,9 +469,104 @@ export class AudioEngine {
   }
 
   private scheduleSynthNote(note: SynthNote, startTime: number, durSec: number): void {
-    if (!this.ctx || !this.compressor) return;
+    if (!this.ctx || !this.synthGain) return;
     const freq = midiToFreq(note.midi);
-    const vel = note.velocity ?? 0.5;
+    const vel = note.velocity ?? 0.55;
+
+    if (note.voice === 'brass') {
+      // Heroic orchestral horn/trumpet section (saw + sub triangle + brass filter flare)
+      for (const detune of [-6, 6]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, startTime);
+        osc.detune.value = detune;
+
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(650, startTime);
+        filt.frequency.exponentialRampToValueAtTime(Math.min(5200, freq * 5.2), startTime + Math.min(0.08, durSec * 0.35));
+        filt.frequency.exponentialRampToValueAtTime(Math.max(700, freq * 2.4), startTime + durSec);
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, startTime);
+        g.gain.linearRampToValueAtTime(0.11 * vel, startTime + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.001, startTime + durSec * 0.98);
+
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(this.synthGain);
+        if (this.reverbSend && !this.synthSilenced) g.connect(this.reverbSend);
+        osc.start(startTime);
+        osc.stop(startTime + durSec + 0.04);
+      }
+      this.virtualBeatEnergy.mid = Math.max(this.virtualBeatEnergy.mid, 0.85 * vel);
+      return;
+    }
+
+    if (note.voice === 'strings') {
+      // Warm lush orchestral strings ensemble
+      for (const detune of [-9, 0, 9]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, startTime);
+        osc.detune.value = detune;
+
+        const filt = this.ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.value = Math.min(2800, freq * 3.5);
+
+        const g = this.ctx.createGain();
+        const atk = Math.min(0.09, durSec * 0.32);
+        g.gain.setValueAtTime(0.001, startTime);
+        g.gain.linearRampToValueAtTime(0.055 * vel, startTime + atk);
+        g.gain.exponentialRampToValueAtTime(0.001, startTime + durSec * 0.98);
+
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(this.synthGain);
+        if (this.reverbSend && !this.synthSilenced) g.connect(this.reverbSend);
+        osc.start(startTime);
+        osc.stop(startTime + durSec + 0.04);
+      }
+      this.virtualBeatEnergy.mid = Math.max(this.virtualBeatEnergy.mid, 0.65 * vel);
+      return;
+    }
+
+    if (note.voice === 'timpani') {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 1.4, startTime);
+      osc.frequency.exponentialRampToValueAtTime(freq, startTime + 0.09);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.32 * vel, startTime);
+      g.gain.exponentialRampToValueAtTime(0.001, startTime + Math.max(0.28, durSec));
+
+      osc.connect(g);
+      g.connect(this.synthGain);
+      if (this.reverbSend && !this.synthSilenced) g.connect(this.reverbSend);
+      osc.start(startTime);
+      osc.stop(startTime + Math.max(0.32, durSec) + 0.03);
+      this.virtualBeatEnergy.bass = Math.max(this.virtualBeatEnergy.bass, 0.9 * vel);
+      return;
+    }
+
+    if (note.voice === 'harp') {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, startTime);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, startTime);
+      g.gain.linearRampToValueAtTime(0.14 * vel, startTime + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, startTime + Math.max(0.25, durSec * 1.1));
+      osc.connect(g);
+      g.connect(this.synthGain);
+      if (this.reverbSend && !this.synthSilenced) g.connect(this.reverbSend);
+      osc.start(startTime);
+      osc.stop(startTime + Math.max(0.28, durSec * 1.1) + 0.02);
+      this.virtualBeatEnergy.high = Math.max(this.virtualBeatEnergy.high, 0.7 * vel);
+      return;
+    }
 
     if (note.voice === 'bass') {
       const osc = this.ctx.createOscillator();
@@ -345,16 +576,19 @@ export class AudioEngine {
       const filt = this.ctx.createBiquadFilter();
       filt.type = 'lowpass';
       filt.frequency.setValueAtTime(freq * 4.5, startTime);
-      filt.frequency.exponentialRampToValueAtTime(Math.max(85, freq * 1.4), startTime + Math.min(0.25, durSec));
+      filt.frequency.exponentialRampToValueAtTime(
+        Math.max(85, freq * 1.4),
+        startTime + Math.min(0.25, durSec)
+      );
 
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.001, startTime);
-      g.gain.linearRampToValueAtTime(0.24 * vel, startTime + 0.012);
+      g.gain.linearRampToValueAtTime(0.22 * vel, startTime + 0.012);
       g.gain.exponentialRampToValueAtTime(0.001, startTime + durSec * 0.96);
 
       osc.connect(filt);
       filt.connect(g);
-      g.connect(this.compressor);
+      g.connect(this.synthGain);
       osc.start(startTime);
       osc.stop(startTime + durSec + 0.02);
       this.virtualBeatEnergy.bass = Math.max(this.virtualBeatEnergy.bass, 0.75 * vel);
@@ -375,13 +609,13 @@ export class AudioEngine {
         const g = this.ctx.createGain();
         const atk = Math.min(0.18, durSec * 0.3);
         g.gain.setValueAtTime(0.001, startTime);
-        g.gain.linearRampToValueAtTime(0.07 * vel, startTime + atk);
+        g.gain.linearRampToValueAtTime(0.065 * vel, startTime + atk);
         g.gain.exponentialRampToValueAtTime(0.001, startTime + durSec);
 
         osc.connect(filt);
         filt.connect(g);
-        g.connect(this.compressor);
-        if (this.reverbSend) g.connect(this.reverbSend);
+        g.connect(this.synthGain);
+        if (this.reverbSend && !this.synthSilenced) g.connect(this.reverbSend);
         osc.start(startTime);
         osc.stop(startTime + durSec + 0.03);
       }
@@ -396,19 +630,19 @@ export class AudioEngine {
 
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.001, startTime);
-      g.gain.linearRampToValueAtTime(0.14 * vel, startTime + 0.008);
+      g.gain.linearRampToValueAtTime(0.13 * vel, startTime + 0.008);
       g.gain.exponentialRampToValueAtTime(0.001, startTime + durSec * 0.9);
 
       osc.connect(g);
-      g.connect(this.compressor);
-      if (this.reverbSend) g.connect(this.reverbSend);
+      g.connect(this.synthGain);
+      if (this.reverbSend && !this.synthSilenced) g.connect(this.reverbSend);
       osc.start(startTime);
       osc.stop(startTime + durSec + 0.02);
       this.virtualBeatEnergy.high = Math.max(this.virtualBeatEnergy.high, 0.65 * vel);
       return;
     }
 
-    // Lead voice: expressive dual-detuned synth brass/lead
+    // Lead voice
     for (const detune of [-5, 5]) {
       const osc = this.ctx.createOscillator();
       osc.type = 'sawtooth';
@@ -427,8 +661,8 @@ export class AudioEngine {
 
       osc.connect(filt);
       filt.connect(g);
-      g.connect(this.compressor);
-      if (this.reverbSend) g.connect(this.reverbSend);
+      g.connect(this.synthGain);
+      if (this.reverbSend && !this.synthSilenced) g.connect(this.reverbSend);
       osc.start(startTime);
       osc.stop(startTime + durSec + 0.03);
     }
@@ -436,7 +670,7 @@ export class AudioEngine {
   }
 
   private scheduleDrumHit(hit: DrumHit, startTime: number): void {
-    if (!this.ctx || !this.compressor) return;
+    if (!this.ctx || !this.synthGain) return;
     const vel = hit.velocity ?? 0.7;
 
     if (hit.type === 'kick') {
@@ -448,7 +682,7 @@ export class AudioEngine {
       g.gain.setValueAtTime(0.45 * vel, startTime);
       g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.24);
       osc.connect(g);
-      g.connect(this.compressor);
+      g.connect(this.synthGain);
       osc.start(startTime);
       osc.stop(startTime + 0.26);
       this.virtualBeatEnergy.bass = Math.max(this.virtualBeatEnergy.bass, 0.95 * vel);
@@ -461,7 +695,7 @@ export class AudioEngine {
       og.gain.setValueAtTime(0.22 * vel, startTime);
       og.gain.exponentialRampToValueAtTime(0.001, startTime + 0.11);
       osc.connect(og);
-      og.connect(this.compressor);
+      og.connect(this.synthGain);
       osc.start(startTime);
       osc.stop(startTime + 0.12);
 
@@ -472,12 +706,11 @@ export class AudioEngine {
         filt.type = 'highpass';
         filt.frequency.value = 1100;
         const ng = this.ctx.createGain();
-        ng.gain.setValueAtTime(0.24 * vel, startTime);
+        ng.gain.setValueAtTime(0.22 * vel, startTime);
         ng.gain.exponentialRampToValueAtTime(0.001, startTime + 0.16);
         nSrc.connect(filt);
         filt.connect(ng);
-        ng.connect(this.compressor);
-        if (this.reverbSend) ng.connect(this.reverbSend);
+        ng.connect(this.synthGain);
         nSrc.start(startTime);
         nSrc.stop(startTime + 0.17);
       }
@@ -489,11 +722,11 @@ export class AudioEngine {
       filt.type = 'highpass';
       filt.frequency.value = 5500;
       const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.09 * vel, startTime);
+      ng.gain.setValueAtTime(0.08 * vel, startTime);
       ng.gain.exponentialRampToValueAtTime(0.001, startTime + 0.055);
       nSrc.connect(filt);
       filt.connect(ng);
-      ng.connect(this.compressor);
+      ng.connect(this.synthGain);
       nSrc.start(startTime);
       nSrc.stop(startTime + 0.06);
       this.virtualBeatEnergy.high = Math.max(this.virtualBeatEnergy.high, 0.6 * vel);
@@ -505,12 +738,12 @@ export class AudioEngine {
       filt.frequency.value = 4200;
       filt.Q.value = 0.7;
       const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.2 * vel, startTime);
+      ng.gain.setValueAtTime(0.18 * vel, startTime);
       ng.gain.exponentialRampToValueAtTime(0.001, startTime + 0.95);
       nSrc.connect(filt);
       filt.connect(ng);
-      ng.connect(this.compressor);
-      if (this.reverbSend) ng.connect(this.reverbSend);
+      ng.connect(this.synthGain);
+      if (this.reverbSend && !this.synthSilenced) ng.connect(this.reverbSend);
       nSrc.start(startTime);
       nSrc.stop(startTime + 0.98);
       this.virtualBeatEnergy.high = Math.max(this.virtualBeatEnergy.high, 0.95 * vel);
@@ -521,22 +754,33 @@ export class AudioEngine {
     this.virtualBeatEnergy.bass = Math.max(0, this.virtualBeatEnergy.bass - dt * 3.2);
     this.virtualBeatEnergy.mid = Math.max(0, this.virtualBeatEnergy.mid - dt * 3.5);
     this.virtualBeatEnergy.high = Math.max(0, this.virtualBeatEnergy.high - dt * 4.2);
+    if (this.bassOnsetCooldown > 0) {
+      this.bassOnsetCooldown = Math.max(0, this.bassOnsetCooldown - dt);
+    }
 
-    if (this.analyser && this.freqData && !this.muted && this.isPlaying) {
+    const filePlaying = this.getAudioFileStatus().playing;
+
+    if (this.analyser && this.freqData && !this.muted && (this.isPlaying || filePlaying)) {
       this.analyser.getByteFrequencyData(this.freqData);
       let b = 0;
       let m = 0;
       let h = 0;
-      for (let i = 0; i < 6; i++) b += this.freqData[i];
-      for (let i = 6; i < 24; i++) m += this.freqData[i];
-      for (let i = 24; i < 56; i++) h += this.freqData[i];
-      const bass = Math.max(this.virtualBeatEnergy.bass, b / (6 * 255));
-      const mid = Math.max(this.virtualBeatEnergy.mid, m / (18 * 255));
-      const high = Math.max(this.virtualBeatEnergy.high, h / (32 * 255));
-      return { bass, mid, high, overall: (bass + mid + high) / 3 };
+      for (let i = 0; i < 8; i++) b += this.freqData[i];
+      for (let i = 8; i < 32; i++) m += this.freqData[i];
+      for (let i = 32; i < 80; i++) h += this.freqData[i];
+      const bass = Math.max(this.virtualBeatEnergy.bass, b / (8 * 255));
+      const mid = Math.max(this.virtualBeatEnergy.mid, m / (24 * 255));
+      const high = Math.max(this.virtualBeatEnergy.high, h / (48 * 255));
+
+      const bassJump = bass - this.prevBassEnergy;
+      this.prevBassEnergy = this.prevBassEnergy * 0.72 + bass * 0.28;
+      const bassOnset = bassJump > 0.14 && bass > 0.56 && this.bassOnsetCooldown <= 0;
+      if (bassOnset) this.bassOnsetCooldown = 0.26;
+
+      return { bass, mid, high, overall: (bass + mid + high) / 3, bassOnset };
     }
 
     const { bass, mid, high } = this.virtualBeatEnergy;
-    return { bass, mid, high, overall: (bass + mid + high) / 3 };
+    return { bass, mid, high, overall: (bass + mid + high) / 3, bassOnset: false };
   }
 }

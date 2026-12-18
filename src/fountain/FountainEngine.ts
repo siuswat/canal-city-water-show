@@ -4,10 +4,12 @@ import {
   BankId,
   ChaseMode,
   COLOR_PALETTES,
+  FanStyle,
   FormationId,
-  OarsmenMode,
   PaletteId,
   PaletteSpec,
+  PunchPattern,
+  SwingMode,
 } from '../types/fountain';
 import { WaterSurface } from '../scene/WaterSurface';
 import { createWaterDropletTexture } from '../scene/textures';
@@ -24,12 +26,36 @@ interface NozzleNode {
   targetYaw: number;
   targetPitch: number;
   burstTimer: number;
-  oarsmanIndex: number; // -1 if not oarsman
 }
 
-const MAX_PARTICLES = 26000;
-const GRAVITY = -14.5;
-const ARCH_SEGMENTS = 22;
+interface PunchSlugState {
+  active: boolean;
+  delay: number;
+  age: number;
+  height: number;
+  velY: number;
+  maxHeight: number;
+  boilAge: number;
+  color: THREE.Color;
+  mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
+  boilMesh: THREE.Mesh;
+  boilMat: THREE.ShaderMaterial;
+}
+
+interface TrailNode {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+}
+
+const MAX_PARTICLES = 22000;
+const GRAVITY = -15.2;
+const SWING_TRAIL_LEN = 44;
 
 export class FountainEngine {
   readonly group = new THREE.Group();
@@ -37,6 +63,7 @@ export class FountainEngine {
 
   private readonly waterSurface: WaterSurface;
   private readonly onShooterImpact?: (normX: number, colorHex: string, strength: number) => void;
+  private readonly onPunchShock?: (strength: number) => void;
 
   // Per-bank control & smooth valve physics
   private targetPressure: number[] = new Array(7).fill(0);
@@ -44,25 +71,61 @@ export class FountainEngine {
   private bankPulseBoost: number[] = new Array(7).fill(0);
   private masterPressure = 1.0;
 
-  // Choreography parameters
+  // Authentic choreography controls
   private paletteId: PaletteId = 'hakata';
-  private oarsmenMode: OarsmenMode = 'fan';
+  private fanStyle: FanStyle = 'dual';
+  private punchPattern: PunchPattern = 'volley';
+  private swingMode: SwingMode = 'whip';
   private manualAim = 0; // -1..+1
-  private chaseMode: ChaseMode = 'center-out';
+  private chaseMode: ChaseMode = 'wave';
   private chaseSpeed = 1.0;
   private strobeEnabled = false;
   private climaxTimer = 0;
   private dayFactor = 0;
+  private punchStepCursor = 0;
+  private punchHoldCooldown = 0;
 
-  // 3D Hardware InstancedMeshes
+  // Hardware InstancedMeshes
   private nozzleBodyMesh!: THREE.InstancedMesh;
+  private whiteRingMesh!: THREE.InstancedMesh;
   private ledRingMesh!: THREE.InstancedMesh;
-  private oarsmanGimbalMesh!: THREE.InstancedMesh;
+  private swingBarrelMesh!: THREE.InstancedMesh;
+  private fanTipMesh!: THREE.InstancedMesh;
   private readonly dummy = new THREE.Object3D();
   private readonly tempColor = new THREE.Color();
   private readonly tempColor2 = new THREE.Color();
 
-  // Particle System Buffers
+  // 1. Punch Shooters (8 volumetric dome-capped frothy columns + boil rings)
+  private punchSlugs: PunchSlugState[] = [];
+  private punchNozzles: NozzleNode[] = [];
+
+  // 2. Fan Nozzles (12 flat V-fan water sheet meshes + peacock finger timers)
+  private fanSheetMeshes: THREE.Mesh[] = [];
+  private fanSheetMats: THREE.ShaderMaterial[] = [];
+  private fanNozzles: NozzleNode[] = [];
+
+  // 3. Straight Matrix (20 dynamic vertical liquid columns) & 6. Super Geysers (3 tall liquid columns)
+  private columnMeshes: THREE.Mesh[] = [];
+  private columnMats: THREE.ShaderMaterial[] = [];
+  private columnNozzles: NozzleNode[] = []; // 20 matrix + 3 geyser = 23
+
+  // 4. Swing Whips (12 dynamic ballistic S-curve trails)
+  private swingTrails: TrailNode[][] = [];
+  private swingRibbonMeshes: THREE.Mesh[] = [];
+  private swingRibbonMats: THREE.ShaderMaterial[] = [];
+  private swingNozzles: NozzleNode[] = [];
+  private swingSampleAccum = 0;
+
+  // 5. Bouquet Rings (12 outward blooming ribbons)
+  private ringMeshes: THREE.Mesh[] = [];
+  private ringMats: THREE.ShaderMaterial[] = [];
+  private ringNozzles: NozzleNode[] = [];
+
+  // 7. Water Screen Mist Curtain (rear projection water veil)
+  private mistCurtainMesh!: THREE.Mesh;
+  private mistCurtainMat!: THREE.ShaderMaterial;
+
+  // Pooled Spray / Breakup / Peacock Particle System
   private particlePoints!: THREE.Points;
   private particleMat!: THREE.ShaderMaterial;
   private pPos = new Float32Array(MAX_PARTICLES * 3);
@@ -77,15 +140,7 @@ export class FountainEngine {
   private writeCursor = 0;
   private rippleCooldown = 0;
 
-  // Laminar Arch Ribbons (10 smooth parabolic jumping streams)
-  private archMeshes: THREE.Mesh[] = [];
-  private archMaterials: THREE.ShaderMaterial[] = [];
-
-  // Water Screen Mist Fan Curtain (Bank 7)
-  private mistCurtainMesh!: THREE.Mesh;
-  private mistCurtainMat!: THREE.ShaderMaterial;
-
-  // Reusable arrays for WaterSurface underwater LED pools
+  // WaterSurface underwater LED pool buffers
   private readonly bankSurfaceColors: THREE.Color[] = Array.from(
     { length: 7 },
     () => new THREE.Color('#38d4e8')
@@ -95,209 +150,221 @@ export class FountainEngine {
   constructor(
     scene: THREE.Scene,
     waterSurface: WaterSurface,
-    onShooterImpact?: (normX: number, colorHex: string, strength: number) => void
+    onShooterImpact?: (normX: number, colorHex: string, strength: number) => void,
+    onPunchShock?: (strength: number) => void
   ) {
     this.waterSurface = waterSurface;
     this.onShooterImpact = onShooterImpact;
+    this.onPunchShock = onPunchShock;
     scene.add(this.group);
 
     this.layoutNozzles();
     this.buildNozzleHardware();
-    this.buildParticleSystem();
-    this.buildLaminarArchRibbons();
+    this.buildPunchShooterMeshes();
+    this.buildFanSheetMeshes();
+    this.buildColumnMeshes();
+    this.buildSwingWhipRibbons();
+    this.buildBouquetRingRibbons();
     this.buildWaterScreenCurtain();
+    this.buildParticleSystem();
   }
 
   private layoutNozzles(): void {
     let id = 0;
-    let oarsmanIdx = 0;
 
-    // 1. Air Shooters (7) — iconic central back-mid dramatic arc
-    const shooterXs = [-12, -8, -4, 0, 4, 8, 12];
-    for (let i = 0; i < 7; i++) {
-      const norm = (i - 3) / 3;
-      this.nozzles.push({
+    // 1. Strong Punch Shooters (8) — 4 symmetric pairs along the central canal curve
+    const punchPairs = [
+      { x: -12.6, z: -1.1 },
+      { x: -10.8, z: -0.95 },
+      { x: -5.4, z: -0.6 },
+      { x: -3.6, z: -0.55 },
+      { x: 3.6, z: -0.55 },
+      { x: 5.4, z: -0.6 },
+      { x: 10.8, z: -0.95 },
+      { x: 12.6, z: -1.1 },
+    ];
+    for (let i = 0; i < punchPairs.length; i++) {
+      const node: NozzleNode = {
         id: id++,
-        bank: 'shooters',
+        bank: 'punch',
         bankIndex: 0,
         localIndex: i,
-        bankCount: 7,
-        pos: new THREE.Vector3(shooterXs[i], -0.18, -2.4 + Math.abs(norm) * 0.6),
+        bankCount: 8,
+        pos: new THREE.Vector3(punchPairs[i].x, -0.18, punchPairs[i].z),
         yaw: 0,
         pitch: 0,
         targetYaw: 0,
         targetPitch: 0,
         burstTimer: 0,
-        oarsmanIndex: -1,
-      });
+      };
+      this.nozzles.push(node);
+      this.punchNozzles.push(node);
     }
 
-    // 2. Mini Shooters (16) — curving along front inner canal facing Sun Plaza stage
-    for (let i = 0; i < 16; i++) {
-      const frac = i / 15;
-      const x = THREE.MathUtils.lerp(-13.2, 13.2, frac);
-      const curveZ = 3.9 - Math.pow((frac - 0.5) * 2, 2) * 1.4;
-      this.nozzles.push({
+    // 2. Fan Nozzles (12) — Front Sun Plaza curving row
+    for (let i = 0; i < 12; i++) {
+      const frac = i / 11;
+      const x = THREE.MathUtils.lerp(-14.2, 14.2, frac);
+      const curveZ = 4.35 - Math.pow((frac - 0.5) * 2, 2) * 1.15;
+      const node: NozzleNode = {
         id: id++,
-        bank: 'mini',
+        bank: 'fan',
         bankIndex: 1,
         localIndex: i,
-        bankCount: 16,
-        pos: new THREE.Vector3(x, -0.16, curveZ),
-        yaw: 0,
-        pitch: 0,
-        targetYaw: 0,
-        targetPitch: 0,
-        burstTimer: 0,
-        oarsmanIndex: -1,
-      });
-    }
-
-    // 3. Swinging Oarsmen (12) — twin rows (6 left, 6 right)
-    for (let i = 0; i < 12; i++) {
-      const side = i < 6 ? -1 : 1;
-      const idx = i % 6;
-      const x = side * (3.6 + idx * 2.05);
-      const z = 0.25 + (idx % 2) * 0.85 - 0.4;
-      this.nozzles.push({
-        id: id++,
-        bank: 'oarsmen',
-        bankIndex: 2,
-        localIndex: i,
         bankCount: 12,
-        pos: new THREE.Vector3(x, -0.16, z),
-        yaw: 0,
-        pitch: 0,
+        pos: new THREE.Vector3(x, -0.02, curveZ),
+        yaw: (frac - 0.5) * -0.18,
+        pitch: 0.12,
         targetYaw: 0,
-        targetPitch: 0,
+        targetPitch: 0.12,
         burstTimer: 0,
-        oarsmanIndex: oarsmanIdx++,
-      });
+      };
+      this.nozzles.push(node);
+      this.fanNozzles.push(node);
     }
 
-    // 4. Crown Ring (12) — central concentric circle around (0, -0.18, -0.4)
+    // 3. Straight Matrix (20) — Two parallel curving rows (10 front row + 10 rear row)
+    for (let row = 0; row < 2; row++) {
+      for (let i = 0; i < 10; i++) {
+        const frac = i / 9;
+        const x = THREE.MathUtils.lerp(-13.4, 13.4, frac);
+        const baseZ = row === 0 ? 1.1 : -2.2;
+        const curveZ = baseZ - Math.pow((frac - 0.5) * 2, 2) * 0.85;
+        const node: NozzleNode = {
+          id: id++,
+          bank: 'matrix',
+          bankIndex: 2,
+          localIndex: row * 10 + i,
+          bankCount: 20,
+          pos: new THREE.Vector3(x, -0.16, curveZ),
+          yaw: 0,
+          pitch: 0,
+          targetYaw: 0,
+          targetPitch: 0,
+          burstTimer: 0,
+        };
+        this.nozzles.push(node);
+        this.columnNozzles.push(node);
+      }
+    }
+
+    // 4. Swing Whips (12) — Curving row right behind Fan nozzles
     for (let i = 0; i < 12; i++) {
-      const ang = (i / 12) * Math.PI * 2;
-      const radius = 3.9;
-      this.nozzles.push({
+      const frac = i / 11;
+      const x = THREE.MathUtils.lerp(-13.0, 13.0, frac);
+      const curveZ = 2.6 - Math.pow((frac - 0.5) * 2, 2) * 0.95;
+      const node: NozzleNode = {
         id: id++,
-        bank: 'crown',
+        bank: 'swing',
         bankIndex: 3,
         localIndex: i,
         bankCount: 12,
-        pos: new THREE.Vector3(Math.cos(ang) * radius, -0.18, -0.4 + Math.sin(ang) * radius * 0.72),
-        yaw: ang,
-        pitch: 0.24,
-        targetYaw: ang,
-        targetPitch: 0.24,
+        pos: new THREE.Vector3(x, -0.02, curveZ),
+        yaw: 0,
+        pitch: 0.35,
+        targetYaw: 0,
+        targetPitch: 0.35,
         burstTimer: 0,
-        oarsmanIndex: -1,
-      });
+      };
+      this.nozzles.push(node);
+      this.swingNozzles.push(node);
     }
 
-    // 5. Laminar Arches (10) — 5 pairs leaping gracefully from flanks toward canal center
-    for (let i = 0; i < 10; i++) {
-      const isLeft = i < 5;
-      const k = i % 5;
-      const x = (isLeft ? -1 : 1) * (10.5 - k * 0.65);
-      const z = -2.8 + k * 1.45;
-      this.nozzles.push({
-        id: id++,
-        bank: 'arches',
-        bankIndex: 4,
-        localIndex: i,
-        bankCount: 10,
-        pos: new THREE.Vector3(x, -0.15, z),
-        yaw: isLeft ? 0 : Math.PI,
-        pitch: 0.7,
-        targetYaw: isLeft ? 0 : Math.PI,
-        targetPitch: 0.7,
-        burstTimer: 0,
-        oarsmanIndex: -1,
-      });
+    // 5. Bouquet Rings (12) — Twin symmetric 6-nozzle circles flanking center
+    for (const side of [-1, 1]) {
+      const cx = side * 7.4;
+      const cz = -3.45;
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2;
+        const r = 1.9;
+        const node: NozzleNode = {
+          id: id++,
+          bank: 'ring',
+          bankIndex: 4,
+          localIndex: (side === -1 ? 0 : 6) + k,
+          bankCount: 12,
+          pos: new THREE.Vector3(cx + Math.cos(ang) * r, -0.17, cz + Math.sin(ang) * r * 0.78),
+          yaw: ang,
+          pitch: 0.34,
+          targetYaw: ang,
+          targetPitch: 0.34,
+          burstTimer: 0,
+        };
+        this.nozzles.push(node);
+        this.ringNozzles.push(node);
+      }
     }
 
-    // 6. Vortex Spinners (8) — mid-rear rotating dual-helix heads
-    for (let i = 0; i < 8; i++) {
-      const frac = i / 7;
-      const x = THREE.MathUtils.lerp(-10.8, 10.8, frac);
-      const z = -4.2 + Math.abs(frac - 0.5) * 1.2;
-      this.nozzles.push({
+    // 6. Super Geysers (3) — Towering center spire + twin inner flanking spires
+    const geyserXs = [-2.6, 0, 2.6];
+    for (let i = 0; i < 3; i++) {
+      const node: NozzleNode = {
         id: id++,
-        bank: 'spinners',
+        bank: 'geyser',
         bankIndex: 5,
         localIndex: i,
-        bankCount: 8,
-        pos: new THREE.Vector3(x, -0.17, z),
+        bankCount: 3,
+        pos: new THREE.Vector3(geyserXs[i], -0.18, i === 1 ? -3.2 : -3.5),
         yaw: 0,
         pitch: 0,
         targetYaw: 0,
         targetPitch: 0,
         burstTimer: 0,
-        oarsmanIndex: -1,
-      });
+      };
+      this.nozzles.push(node);
+      this.columnNozzles.push(node);
     }
 
-    // 7. Water Screen & Mist (16) — wide semicircular rear manifold beneath projection wall
-    for (let i = 0; i < 16; i++) {
-      const frac = i / 15;
-      const ang = THREE.MathUtils.lerp(-0.42, 0.42, frac);
+    // 7. Water Screen (14) — Rear semicircular manifold beneath Grand Hyatt wall
+    for (let i = 0; i < 14; i++) {
+      const frac = i / 13;
+      const ang = THREE.MathUtils.lerp(-0.4, 0.4, frac);
       const x = Math.sin(ang) * 32;
-      const z = -7.2 + (1 - Math.cos(ang)) * 11;
+      const z = -6.8 + (1 - Math.cos(ang)) * 10.5;
       this.nozzles.push({
         id: id++,
         bank: 'screen',
         bankIndex: 6,
         localIndex: i,
-        bankCount: 16,
+        bankCount: 14,
         pos: new THREE.Vector3(x, -0.17, z),
         yaw: 0,
         pitch: 0,
         targetYaw: 0,
         targetPitch: 0,
         burstTimer: 0,
-        oarsmanIndex: -1,
       });
     }
   }
 
   private buildNozzleHardware(): void {
-    // Dark stainless steel underwater manifold pipes connecting nozzle groups
     const pipeMat = new THREE.MeshStandardMaterial({
-      color: '#343d4b',
-      roughness: 0.4,
+      color: '#2e3846',
+      roughness: 0.42,
       metalness: 0.85,
     });
 
-    const miniPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 27, 12), pipeMat);
-    miniPipe.rotation.z = Math.PI / 2;
-    miniPipe.position.set(0, -0.35, 3.4);
-    this.group.add(miniPipe);
+    // Submerged curved stainless manifold pipes visible through shallow turquoise canal
+    for (const zPipe of [4.0, 2.3, 0.9, -0.7, -2.3]) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 28, 12), pipeMat);
+      pipe.rotation.z = Math.PI / 2;
+      pipe.position.set(0, -0.38, zPipe);
+      this.group.add(pipe);
+    }
 
-    const shooterPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 25, 12), pipeMat);
-    shooterPipe.rotation.z = Math.PI / 2;
-    shooterPipe.position.set(0, -0.38, -2.2);
-    this.group.add(shooterPipe);
-
-    const crownRingPipe = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.1, 8, 36), pipeMat);
-    crownRingPipe.rotation.x = Math.PI / 2;
-    crownRingPipe.scale.set(1.1, 0.78, 1);
-    crownRingPipe.position.set(0, -0.35, -0.4);
-    this.group.add(crownRingPipe);
-
-    // 81 metallic nozzle housings
-    const bodyGeo = new THREE.CylinderGeometry(0.14, 0.2, 0.34, 12);
+    // Submerged cylindrical housing bodies for all 81 nozzles
+    const bodyGeo = new THREE.CylinderGeometry(0.14, 0.21, 0.42, 12);
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: '#8896a8',
-      roughness: 0.28,
-      metalness: 0.88,
+      color: '#3c4654',
+      roughness: 0.35,
+      metalness: 0.85,
     });
     this.nozzleBodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, this.nozzles.length);
     for (let i = 0; i < this.nozzles.length; i++) {
       const n = this.nozzles[i];
-      this.dummy.position.set(n.pos.x, n.pos.y - 0.08, n.pos.z);
+      this.dummy.position.set(n.pos.x, n.pos.y - 0.12, n.pos.z);
       this.dummy.rotation.set(0, 0, 0);
-      const scale = n.bank === 'shooters' ? 1.45 : n.bank === 'mini' ? 0.82 : 1.0;
+      const scale = n.bank === 'punch' ? 1.85 : n.bank === 'geyser' ? 1.6 : n.bank === 'fan' ? 0.9 : 1.05;
       this.dummy.scale.set(scale, scale, scale);
       this.dummy.updateMatrix();
       this.nozzleBodyMesh.setMatrixAt(i, this.dummy.matrix);
@@ -305,16 +372,38 @@ export class FountainEngine {
     this.nozzleBodyMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.nozzleBodyMesh);
 
-    // 81 Glowing Underwater LED Ring Collars (per-instance color!)
-    const ringGeo = new THREE.TorusGeometry(0.24, 0.055, 8, 18);
-    ringGeo.rotateX(Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    this.ledRingMesh = new THREE.InstancedMesh(ringGeo, ringMat, this.nozzles.length);
+    // Signature White Circular Submerged Ring Fixtures (KOEI / @fountainchannel4418 signature!)
+    const whiteGeo = new THREE.TorusGeometry(0.32, 0.065, 8, 20);
+    whiteGeo.rotateX(Math.PI / 2);
+    const whiteMat = new THREE.MeshStandardMaterial({
+      color: '#e8eff7',
+      emissive: '#9cb8d4',
+      emissiveIntensity: 0.28,
+      roughness: 0.3,
+    });
+    this.whiteRingMesh = new THREE.InstancedMesh(whiteGeo, whiteMat, this.nozzles.length);
     for (let i = 0; i < this.nozzles.length; i++) {
       const n = this.nozzles[i];
-      this.dummy.position.set(n.pos.x, n.pos.y + 0.03, n.pos.z);
+      this.dummy.position.set(n.pos.x, -0.14, n.pos.z);
       this.dummy.rotation.set(0, 0, 0);
-      const scale = n.bank === 'shooters' ? 1.45 : n.bank === 'mini' ? 0.82 : 1.05;
+      const scale = n.bank === 'punch' ? 1.45 : n.bank === 'geyser' ? 1.35 : 0.95;
+      this.dummy.scale.setScalar(scale);
+      this.dummy.updateMatrix();
+      this.whiteRingMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.whiteRingMesh.instanceMatrix.needsUpdate = true;
+    this.group.add(this.whiteRingMesh);
+
+    // 81 Inner Active RGB LED Collars
+    const ledGeo = new THREE.TorusGeometry(0.22, 0.048, 8, 18);
+    ledGeo.rotateX(Math.PI / 2);
+    const ledMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    this.ledRingMesh = new THREE.InstancedMesh(ledGeo, ledMat, this.nozzles.length);
+    for (let i = 0; i < this.nozzles.length; i++) {
+      const n = this.nozzles[i];
+      this.dummy.position.set(n.pos.x, -0.1, n.pos.z);
+      this.dummy.rotation.set(0, 0, 0);
+      const scale = n.bank === 'punch' ? 1.4 : n.bank === 'geyser' ? 1.3 : 0.95;
       this.dummy.scale.setScalar(scale);
       this.dummy.updateMatrix();
       this.ledRingMesh.setMatrixAt(i, this.dummy.matrix);
@@ -323,96 +412,374 @@ export class FountainEngine {
     this.ledRingMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.ledRingMesh);
 
-    // 12 Articulating Gimbal Heads for Swinging Oarsmen
-    const gimbalGeo = new THREE.CylinderGeometry(0.06, 0.09, 0.42, 10);
-    gimbalGeo.translate(0, 0.21, 0);
-    const gimbalMat = new THREE.MeshStandardMaterial({
-      color: '#c2cbd8',
-      roughness: 0.25,
-      metalness: 0.92,
+    // 12 Protruding Black Articulating Tubular Barrels for Swing Whips
+    const barrelGeo = new THREE.CylinderGeometry(0.055, 0.075, 0.56, 10);
+    barrelGeo.translate(0, 0.28, 0);
+    const barrelMat = new THREE.MeshStandardMaterial({
+      color: '#181e27',
+      roughness: 0.35,
+      metalness: 0.85,
     });
-    this.oarsmanGimbalMesh = new THREE.InstancedMesh(gimbalGeo, gimbalMat, 12);
-    this.oarsmanGimbalMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.group.add(this.oarsmanGimbalMesh);
+    this.swingBarrelMesh = new THREE.InstancedMesh(barrelGeo, barrelMat, 12);
+    this.swingBarrelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(this.swingBarrelMesh);
+
+    // 12 Protruding Black Flat-Slit Fan Nozzle Heads along Front Row
+    const fanHeadGeo = new THREE.BoxGeometry(0.26, 0.24, 0.09);
+    const fanHeadMat = new THREE.MeshStandardMaterial({
+      color: '#171c24',
+      roughness: 0.4,
+      metalness: 0.8,
+    });
+    this.fanTipMesh = new THREE.InstancedMesh(fanHeadGeo, fanHeadMat, 12);
+    for (let i = 0; i < this.fanNozzles.length; i++) {
+      const n = this.fanNozzles[i];
+      this.dummy.position.set(n.pos.x, 0.08, n.pos.z);
+      this.dummy.rotation.set(n.pitch, n.yaw, 0);
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.updateMatrix();
+      this.fanTipMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.fanTipMesh.instanceMatrix.needsUpdate = true;
+    this.group.add(this.fanTipMesh);
   }
 
-  private buildParticleSystem(): void {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
-    geo.setAttribute('aColor', new THREE.BufferAttribute(this.pCol, 3));
-    geo.setAttribute('aSize', new THREE.BufferAttribute(this.pSize, 1));
-    geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.pAlpha, 1));
+  private buildPunchShooterMeshes(): void {
+    // Dome-capped frothy column Lathe profile (unit height = 1, base at y = 0)
+    const pts: THREE.Vector2[] = [
+      new THREE.Vector2(0.46, 0.0),
+      new THREE.Vector2(0.36, 0.22),
+      new THREE.Vector2(0.30, 0.65),
+      new THREE.Vector2(0.26, 0.86),
+      new THREE.Vector2(0.19, 0.95),
+      new THREE.Vector2(0.09, 0.99),
+      new THREE.Vector2(0.0, 1.0),
+    ];
+    const slugGeo = new THREE.LatheGeometry(pts, 18);
+    const boilGeo = new THREE.PlaneGeometry(3.1, 3.1);
+    boilGeo.rotateX(-Math.PI / 2);
 
-    // Initialize all particles dead below floor
-    for (let i = 0; i < MAX_PARTICLES; i++) {
-      this.pAge[i] = 999;
-      this.pLife[i] = 1;
-      this.pPos[i * 3 + 1] = -50;
+    for (let i = 0; i < this.punchNozzles.length; i++) {
+      const n = this.punchNozzles[i];
+
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uColor: { value: new THREE.Color('#ff705c') },
+          uAlpha: { value: 0 },
+          uDayFactor: { value: 0 },
+          uPhase: { value: i * 1.13 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vNormalView = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mv.xyz);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uColor;
+          uniform float uAlpha;
+          uniform float uDayFactor;
+          uniform float uPhase;
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+
+          void main() {
+            if (uAlpha <= 0.01) discard;
+            float rim = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+            float core = pow(max(rim, 0.0001), 0.72);
+            // Rapid upward high-pressure foam turbulence streaks
+            float streak1 = sin(vUv.x * 38.0 + uPhase + sin(vUv.y * 14.0 - uTime * 22.0));
+            float streak2 = cos(vUv.x * 22.0 - uTime * 9.0 + vUv.y * 26.0);
+            float foamTex = 0.78 + 0.22 * (streak1 * 0.6 + streak2 * 0.4);
+
+            // Lower half takes vivid LED illumination, upper dome bursts thick bright frothy white
+            float ledZone = smoothstep(0.62, 0.05, vUv.y) * (1.0 - uDayFactor * 0.68);
+            vec3 frothWhite = vec3(0.95, 0.98, 1.0);
+            vec3 baseGlow = mix(uColor, frothWhite, 0.35);
+            vec3 col = mix(frothWhite, baseGlow, ledZone) * foamTex;
+
+            float bottomFade = smoothstep(0.0, 0.04, vUv.y);
+            float alpha = clamp(core * foamTex * bottomFade * uAlpha, 0.0, 0.96);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+
+      const mesh = new THREE.Mesh(slugGeo, mat);
+      mesh.position.set(n.pos.x, -0.05, n.pos.z);
+      mesh.visible = false;
+      this.group.add(mesh);
+
+      const boilMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.NormalBlending,
+        uniforms: {
+          uAlpha: { value: 0 },
+          uTime: { value: 0 },
+          uPhase: { value: i * 1.37 },
+          uColor: { value: new THREE.Color('#8ceaff') },
+          uDayFactor: { value: 0 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uAlpha;
+          uniform float uTime;
+          uniform float uPhase;
+          uniform vec3 uColor;
+          uniform float uDayFactor;
+          varying vec2 vUv;
+
+          void main() {
+            if (uAlpha <= 0.01) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            if (r > 1.0) discard;
+
+            float ang = atan(p.y, p.x);
+            float turb = 0.65 + 0.35 * sin(ang * 14.0 + uTime * 8.0 + uPhase) * cos(ang * 9.0 - uTime * 5.0);
+            // Soft outer aerated wave + inner boil froth, zero hard coaster ring edge
+            float d1 = (r - 0.62) * 5.5;
+            float d2 = (r - 0.32) * 6.5;
+            float outerRing = exp(-(d1 * d1)) * turb;
+            float innerFroth = exp(-(d2 * d2)) * (0.7 + 0.3 * sin(ang * 18.0 - uTime * 11.0));
+            float radialFade = smoothstep(1.0, 0.45, r) * smoothstep(0.14, 0.28, r);
+            float foam = clamp((outerRing * 0.72 + innerFroth * 0.55) * radialFade, 0.0, 1.0);
+
+            vec3 whiteFoam = vec3(0.92, 0.97, 1.0);
+            vec3 tinted = mix(whiteFoam, uColor, (1.0 - uDayFactor * 0.75) * 0.32);
+            gl_FragColor = vec4(tinted, foam * uAlpha);
+          }
+        `,
+      });
+      const boilMesh = new THREE.Mesh(boilGeo, boilMat);
+      boilMesh.position.set(n.pos.x, 0.05, n.pos.z);
+      boilMesh.visible = false;
+      this.group.add(boilMesh);
+
+      this.punchSlugs.push({
+        active: false,
+        delay: 0,
+        age: 0,
+        height: 0.1,
+        velY: 0,
+        maxHeight: 23,
+        boilAge: 99,
+        color: new THREE.Color('#ff705c'),
+        mesh,
+        mat,
+        boilMesh,
+        boilMat,
+      });
+    }
+  }
+
+  private buildFanSheetMeshes(): void {
+    // Custom flared V-fan triangle geometry (apex at bottom y=0, 60-deg spread to top y=1)
+    const segsX = 16;
+    const segsY = 10;
+    const geo = new THREE.BufferGeometry();
+    const pos: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let iy = 0; iy <= segsY; iy++) {
+      const v = iy / segsY;
+      // Arched top edge matching real V-fan sheet silhouette
+      const yBase = v * 4.5;
+      for (let ix = 0; ix <= segsX; ix++) {
+        const u = ix / segsX;
+        const centered = (u - 0.5) * 2; // -1..+1
+        const halfSpread = 0.08 + v * 2.55;
+        const x = centered * halfSpread;
+        const archDrop = Math.pow(Math.abs(centered), 2) * v * 0.65;
+        const y = Math.max(0, yBase - archDrop);
+        const z = -v * 0.35 + Math.pow(centered, 2) * v * 0.12;
+        pos.push(x, y, z);
+        uvs.push(u, v);
+      }
     }
 
-    const dropletTex = createWaterDropletTexture();
+    for (let iy = 0; iy < segsY; iy++) {
+      for (let ix = 0; ix < segsX; ix++) {
+        const a = iy * (segsX + 1) + ix;
+        const b = a + 1;
+        const c = a + (segsX + 1);
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
 
-    this.particleMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uMap: { value: dropletTex },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
-      },
-      vertexShader: /* glsl */ `
-        attribute vec3 aColor;
-        attribute float aSize;
-        attribute float aAlpha;
-        uniform float uPixelRatio;
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
 
-        varying vec3 vColor;
-        varying float vAlpha;
+    for (let i = 0; i < this.fanNozzles.length; i++) {
+      const n = this.fanNozzles[i];
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.NormalBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uColor: { value: new THREE.Color('#38d4e8') },
+          uIntensity: { value: 0 },
+          uDayFactor: { value: 0 },
+          uPhase: { value: i * 0.57 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uColor;
+          uniform float uIntensity;
+          uniform float uDayFactor;
+          uniform float uPhase;
+          varying vec2 vUv;
 
-        void main() {
-          vColor = aColor;
-          vAlpha = aAlpha;
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          float dist = max(1.0, -mvPosition.z);
-          gl_PointSize = clamp(aSize * uPixelRatio * (215.0 / dist), 1.5, 52.0);
-          gl_Position = projectionMatrix * mvPosition;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uMap;
-        varying vec3 vColor;
-        varying float vAlpha;
+          void main() {
+            if (uIntensity <= 0.02) discard;
+            float dist = vUv.y;
+            if (dist > uIntensity * 1.08) discard;
 
-        void main() {
-          if (vAlpha <= 0.005) discard;
-          vec4 tex = texture2D(uMap, gl_PointCoord);
-          float alpha = tex.a * vAlpha;
-          if (alpha <= 0.005) discard;
-          gl_FragColor = vec4(vColor * tex.rgb, alpha);
-        }
-      `,
-    });
+            // Radial fan water fibers fanning out from apex (u=0.5, v=0)
+            float angleCoord = (vUv.x - 0.5) * 2.0;
+            float fibers = 0.72 + 0.28 * sin(angleCoord * 46.0 + sin(dist * 10.0 - uTime * 18.0 + uPhase));
+            float radialFlow = 0.8 + 0.2 * sin(dist * 28.0 - uTime * 24.0 + abs(angleCoord) * 8.0);
 
-    this.particlePoints = new THREE.Points(geo, this.particleMat);
-    this.particlePoints.frustumCulled = false;
-    this.group.add(this.particlePoints);
+            // Soft feathered breakup along the top arched edge & outer edges
+            float edgeFade = smoothstep(1.0, 0.82, abs(angleCoord));
+            float topFade = smoothstep(min(1.0, uIntensity * 1.05), max(0.0, uIntensity * 0.68), dist);
+            float baseFade = smoothstep(0.0, 0.05, dist);
+
+            // Bright spotlight color at base transitioning to crisp frothy aqua-white edge
+            float ledStrength = smoothstep(0.75, 0.08, dist) * (1.0 - uDayFactor * 0.6);
+            vec3 mistCol = vec3(0.90, 0.97, 1.0);
+            vec3 col = mix(mistCol, uColor, ledStrength) * (0.85 + 0.25 * fibers);
+
+            float alpha = fibers * radialFlow * edgeFade * topFade * baseFade * (0.76 * uIntensity);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(n.pos.x, 0.04, n.pos.z);
+      mesh.rotation.y = n.yaw;
+      mesh.visible = false;
+      this.group.add(mesh);
+
+      this.fanSheetMeshes.push(mesh);
+      this.fanSheetMats.push(mat);
+    }
   }
 
-  private buildLaminarArchRibbons(): void {
-    // 10 dynamic ribbon strips following exact ballistic parabolas of Bank 5
-    for (let i = 0; i < 10; i++) {
+  private buildColumnMeshes(): void {
+    // 20 Straight Matrix columns + 3 Super Geysers = 23 vertical liquid columns
+    const colGeo = new THREE.CylinderGeometry(0.065, 0.14, 1, 10, 4, true);
+    colGeo.translate(0, 0.5, 0);
+
+    for (let i = 0; i < this.columnNozzles.length; i++) {
+      const n = this.columnNozzles[i];
+      const isGeyser = n.bank === 'geyser';
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.NormalBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uColor: { value: new THREE.Color('#5cf2d6') },
+          uIntensity: { value: 0 },
+          uDayFactor: { value: 0 },
+          uPhase: { value: i * 0.41 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uColor;
+          uniform float uIntensity;
+          uniform float uDayFactor;
+          uniform float uPhase;
+          varying vec2 vUv;
+
+          void main() {
+            if (uIntensity <= 0.02) discard;
+            float flow = 0.78 + 0.22 * sin(vUv.y * 26.0 - uTime * 22.0 + uPhase);
+            float rib = 0.82 + 0.18 * cos(vUv.x * 18.0);
+            float topFade = smoothstep(1.0, 0.72, vUv.y);
+            float ledZone = smoothstep(0.65, 0.08, vUv.y) * (1.0 - uDayFactor * 0.58);
+            vec3 col = mix(vec3(0.93, 0.98, 1.0), uColor, ledZone) * flow * rib;
+            float alpha = topFade * flow * min(0.86, uIntensity * 0.85);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+
+      const mesh = new THREE.Mesh(colGeo, mat);
+      mesh.position.set(n.pos.x, 0.0, n.pos.z);
+      if (isGeyser) {
+        mesh.scale.set(2.4, 1, 2.4);
+      }
+      mesh.visible = false;
+      this.group.add(mesh);
+      this.columnMeshes.push(mesh);
+      this.columnMats.push(mat);
+    }
+  }
+
+  private buildSwingWhipRibbons(): void {
+    for (let i = 0; i < this.swingNozzles.length; i++) {
+      const trail: TrailNode[] = [];
+      for (let s = 0; s < SWING_TRAIL_LEN; s++) {
+        trail.push({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 0 });
+      }
+      this.swingTrails.push(trail);
+
       const geo = new THREE.BufferGeometry();
-      const positions = new Float32Array((ARCH_SEGMENTS + 1) * 2 * 3);
-      const uvs = new Float32Array((ARCH_SEGMENTS + 1) * 2 * 2);
+      const positions = new Float32Array(SWING_TRAIL_LEN * 2 * 3);
+      const uvs = new Float32Array(SWING_TRAIL_LEN * 2 * 2);
       const indices: number[] = [];
 
-      for (let s = 0; s <= ARCH_SEGMENTS; s++) {
-        const u = s / ARCH_SEGMENTS;
+      for (let s = 0; s < SWING_TRAIL_LEN; s++) {
+        const u = s / (SWING_TRAIL_LEN - 1);
         uvs[s * 4 + 0] = u;
         uvs[s * 4 + 1] = 0;
         uvs[s * 4 + 2] = u;
         uvs[s * 4 + 3] = 1;
-        if (s < ARCH_SEGMENTS) {
+        if (s < SWING_TRAIL_LEN - 1) {
           const base = s * 2;
           indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
         }
@@ -426,12 +793,11 @@ export class FountainEngine {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.NormalBlending,
         uniforms: {
-          uColor: { value: new THREE.Color('#7be3ff') },
+          uColor: { value: new THREE.Color('#f3be57') },
           uOpacity: { value: 0 },
-          uTime: { value: 0 },
-          uPhase: { value: i * 0.63 },
+          uDayFactor: { value: 0 },
         },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
@@ -443,38 +809,104 @@ export class FountainEngine {
         fragmentShader: /* glsl */ `
           uniform vec3 uColor;
           uniform float uOpacity;
-          uniform float uTime;
-          uniform float uPhase;
+          uniform float uDayFactor;
           varying vec2 vUv;
           void main() {
-            if (uOpacity <= 0.01) discard;
+            if (uOpacity <= 0.02) discard;
             float crossCore = 1.0 - abs(vUv.y - 0.5) * 2.0;
-            crossCore = pow(max(clamp(crossCore, 0.0, 1.0), 0.0001), 1.35);
-            // Smooth traveling laminar light pulse along arc
-            float pulse = 0.65 + 0.45 * sin((vUv.x * 4.5 - uTime * 3.8 + uPhase) * 3.14159);
-            float ends = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.9, vUv.x);
-            vec3 col = mix(uColor, vec3(1.0), 0.35 * crossCore);
-            gl_FragColor = vec4(col, crossCore * pulse * ends * uOpacity);
+            crossCore = pow(max(clamp(crossCore, 0.0, 1.0), 0.0001), 1.1);
+            float tailFade = smoothstep(1.0, 0.65, vUv.x) * smoothstep(0.0, 0.04, vUv.x);
+            float ledZone = smoothstep(0.55, 0.05, vUv.x) * (1.0 - uDayFactor * 0.62);
+            vec3 col = mix(vec3(0.95, 0.98, 1.0), uColor, ledZone);
+            gl_FragColor = vec4(col, crossCore * tailFade * uOpacity);
           }
         `,
       });
 
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
+      mesh.visible = false;
       this.group.add(mesh);
-      this.archMeshes.push(mesh);
-      this.archMaterials.push(mat);
+
+      this.swingRibbonMeshes.push(mesh);
+      this.swingRibbonMats.push(mat);
+    }
+  }
+
+  private buildBouquetRingRibbons(): void {
+    const segs = 16;
+    for (let i = 0; i < this.ringNozzles.length; i++) {
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array((segs + 1) * 2 * 3);
+      const uvs = new Float32Array((segs + 1) * 2 * 2);
+      const indices: number[] = [];
+
+      for (let s = 0; s <= segs; s++) {
+        const u = s / segs;
+        uvs[s * 4 + 0] = u;
+        uvs[s * 4 + 1] = 0;
+        uvs[s * 4 + 2] = u;
+        uvs[s * 4 + 3] = 1;
+        if (s < segs) {
+          const base = s * 2;
+          indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        }
+      }
+
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.NormalBlending,
+        uniforms: {
+          uColor: { value: new THREE.Color('#7be3ff') },
+          uOpacity: { value: 0 },
+          uDayFactor: { value: 0 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          uniform float uDayFactor;
+          varying vec2 vUv;
+          void main() {
+            if (uOpacity <= 0.02) discard;
+            float crossCore = 1.0 - abs(vUv.y - 0.5) * 2.0;
+            crossCore = pow(max(clamp(crossCore, 0.0, 1.0), 0.0001), 1.15);
+            float ends = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
+            float ledZone = smoothstep(0.65, 0.05, vUv.x) * (1.0 - uDayFactor * 0.6);
+            vec3 col = mix(vec3(0.94, 0.98, 1.0), uColor, ledZone);
+            gl_FragColor = vec4(col, crossCore * ends * uOpacity);
+          }
+        `,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.group.add(mesh);
+      this.ringMeshes.push(mesh);
+      this.ringMats.push(mat);
     }
   }
 
   private buildWaterScreenCurtain(): void {
-    // Wide rear semicircular fine mist sheet spanning x = -13..+13 at z ~ -6.7
     const arcRadius = 32;
-    const arcSpan = 0.84;
+    const arcSpan = 0.82;
     const geo = new THREE.CylinderGeometry(
       arcRadius,
       arcRadius,
-      11.5,
+      12.5,
       36,
       1,
       true,
@@ -510,36 +942,153 @@ export class FountainEngine {
 
         void main() {
           if (uIntensity <= 0.01) discard;
-          // Semicircular fan silhouette fading softly toward top & side edges
           float archMask = 1.0 - pow(max(abs(vUv.x - 0.5) * 2.0, 0.0001), 2.2);
           float topFade = smoothstep(1.0, 0.25 + (1.0 - uIntensity) * 0.55, vUv.y);
           float bottomFade = smoothstep(0.0, 0.12, vUv.y);
-          float streaks = 0.72 + 0.28 * sin(vUv.x * 75.0 + sin(vUv.y * 8.0 - uTime * 5.0));
-          float rising = 0.78 + 0.22 * sin(vUv.y * 18.0 - uTime * 7.5 + vUv.x * 12.0);
-          float alpha = archMask * topFade * bottomFade * streaks * rising * uIntensity * 0.32;
+          float streaks = 0.72 + 0.28 * sin(vUv.x * 84.0 + sin(vUv.y * 8.0 - uTime * 6.0));
+          float rising = 0.78 + 0.22 * sin(vUv.y * 22.0 - uTime * 9.0 + vUv.x * 12.0);
+          float alpha = archMask * topFade * bottomFade * streaks * rising * uIntensity * 0.36;
           vec3 col = mix(uColorA, uColorB, vUv.y * 0.75 + 0.15 * sin(vUv.x * 6.28 + uTime));
-          col = mix(col, vec3(0.92, 0.98, 1.0), 0.28);
+          col = mix(col, vec3(0.92, 0.98, 1.0), 0.32);
           gl_FragColor = vec4(col, alpha);
         }
       `,
     });
 
     this.mistCurtainMesh = new THREE.Mesh(geo, this.mistCurtainMat);
-    this.mistCurtainMesh.position.set(0, 5.5, 25.0);
+    this.mistCurtainMesh.position.set(0, 6.0, 25.1);
     this.group.add(this.mistCurtainMesh);
+  }
+
+  private buildParticleSystem(): void {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(this.pCol, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(this.pSize, 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.pAlpha, 1));
+
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      this.pAge[i] = 999;
+      this.pLife[i] = 1;
+      this.pPos[i * 3 + 1] = -50;
+    }
+
+    const dropletTex = createWaterDropletTexture();
+
+    this.particleMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uMap: { value: dropletTex },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      },
+      vertexShader: /* glsl */ `
+        attribute vec3 aColor;
+        attribute float aSize;
+        attribute float aAlpha;
+        uniform float uPixelRatio;
+
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          vColor = aColor;
+          vAlpha = aAlpha;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          float dist = max(1.0, -mvPosition.z);
+          gl_PointSize = clamp(aSize * uPixelRatio * (205.0 / dist), 1.5, 48.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap;
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          if (vAlpha <= 0.005) discard;
+          vec4 tex = texture2D(uMap, gl_PointCoord);
+          float alpha = tex.a * vAlpha;
+          if (alpha <= 0.005) discard;
+          gl_FragColor = vec4(vColor * tex.rgb, alpha);
+        }
+      `,
+    });
+
+    this.particlePoints = new THREE.Points(geo, this.particleMat);
+    this.particlePoints.frustumCulled = false;
+    this.group.add(this.particlePoints);
+  }
+
+  /**
+   * Fires the authentic Canal City Strong Punch Shooters (強力エアシューター)
+   * with explosive upward slug velocity, dome froth cap, surface boil, and panorama shock.
+   */
+  firePunch(pattern: PunchPattern = this.punchPattern, strength = 1.0): void {
+    const pal = this.getPalette();
+    this.bankPulseBoost[0] = 1.0;
+
+    let indices: number[] = [];
+    let delays: number[] = [];
+
+    if (pattern === 'center-pair') {
+      indices = [3, 4];
+      delays = [0, 0];
+    } else if (pattern === 'sweep-lr') {
+      indices = [0, 1, 2, 3, 4, 5, 6, 7];
+      delays = indices.map((i) => i * 0.055);
+    } else if (pattern === 'alternate') {
+      const parity = this.punchStepCursor % 2;
+      this.punchStepCursor++;
+      indices = parity === 0 ? [0, 2, 4, 6] : [1, 3, 5, 7];
+      delays = [0, 0, 0, 0];
+    } else if (pattern === 'step') {
+      const pair = this.punchStepCursor % 4;
+      this.punchStepCursor++;
+      if (pair === 0) indices = [3, 4];
+      else if (pair === 1) indices = [2, 5];
+      else if (pair === 2) indices = [1, 6];
+      else indices = [0, 7];
+      delays = [0, 0];
+    } else {
+      // volley: all 8 in punchy center-out stagger
+      indices = [0, 1, 2, 3, 4, 5, 6, 7];
+      delays = [0.09, 0.06, 0.03, 0, 0, 0.03, 0.06, 0.09];
+    }
+
+    for (let k = 0; k < indices.length; k++) {
+      const idx = indices[k];
+      const slug = this.punchSlugs[idx];
+      if (!slug) continue;
+      slug.active = true;
+      slug.delay = delays[k];
+      slug.age = 0;
+      slug.height = 0.2;
+      slug.velY = (27 + strength * 7.5) * Math.min(1.25, this.masterPressure);
+      slug.maxHeight = (20 + strength * 5.0) * Math.min(1.25, this.masterPressure);
+      slug.boilAge = 0;
+      slug.color.set(pal.colors[idx % 3]);
+    }
+
+    if (this.onPunchShock) this.onPunchShock(strength);
+    if (this.onShooterImpact) {
+      this.onShooterImpact(0.5, pal.colors[0], 0.9 * strength);
+    }
   }
 
   setBankTarget(bank: BankId, pressure: number): void {
     const idx = BANK_ORDER.indexOf(bank);
-    if (idx >= 0) {
-      const prev = this.targetPressure[idx];
-      const clamped = THREE.MathUtils.clamp(pressure, 0, 1);
-      this.targetPressure[idx] = clamped;
-      if (clamped > 0.45 && prev < 0.35) {
-        this.bankPulseBoost[idx] = 1.0;
-        if (bank === 'shooters' && this.onShooterImpact) {
-          this.onShooterImpact(0.5, this.getPalette().colors[0], 0.9);
-        }
+    if (idx < 0) return;
+    const prev = this.targetPressure[idx];
+    const clamped = THREE.MathUtils.clamp(pressure, 0, 1);
+    this.targetPressure[idx] = clamped;
+
+    if (clamped > 0.45 && prev < 0.35) {
+      this.bankPulseBoost[idx] = 1.0;
+      if (bank === 'punch') {
+        this.firePunch(this.punchPattern, clamped);
+        this.punchHoldCooldown = 0.54;
       }
     }
   }
@@ -559,7 +1108,7 @@ export class FountainEngine {
   }
 
   setMasterPressure(val: number): void {
-    this.masterPressure = THREE.MathUtils.clamp(val, 0.15, 1.4);
+    this.masterPressure = THREE.MathUtils.clamp(val, 0.2, 1.4);
   }
 
   getMasterPressure(): number {
@@ -574,12 +1123,28 @@ export class FountainEngine {
     return COLOR_PALETTES[this.paletteId];
   }
 
-  setOarsmenMode(mode: OarsmenMode): void {
-    this.oarsmenMode = mode;
+  setFanStyle(style: FanStyle): void {
+    this.fanStyle = style;
   }
 
-  getOarsmenMode(): OarsmenMode {
-    return this.oarsmenMode;
+  getFanStyle(): FanStyle {
+    return this.fanStyle;
+  }
+
+  setPunchPattern(pattern: PunchPattern): void {
+    this.punchPattern = pattern;
+  }
+
+  getPunchPattern(): PunchPattern {
+    return this.punchPattern;
+  }
+
+  setSwingMode(mode: SwingMode): void {
+    this.swingMode = mode;
+  }
+
+  getSwingMode(): SwingMode {
+    return this.swingMode;
   }
 
   setManualAim(aim: number): void {
@@ -618,12 +1183,6 @@ export class FountainEngine {
       this.particleMat.blending = targetBlend;
       this.particleMat.needsUpdate = true;
     }
-    for (const m of this.archMaterials) {
-      if (m.blending !== targetBlend) {
-        m.blending = targetBlend;
-        m.needsUpdate = true;
-      }
-    }
     if (this.mistCurtainMat.blending !== targetBlend) {
       this.mistCurtainMat.blending = targetBlend;
       this.mistCurtainMat.needsUpdate = true;
@@ -631,52 +1190,44 @@ export class FountainEngine {
   }
 
   triggerClimaxSurge(): void {
-    this.climaxTimer = 1.55;
+    this.climaxTimer = 1.65;
     for (let i = 0; i < 7; i++) {
       this.bankPulseBoost[i] = 1.0;
     }
-    // Fire massive central & symmetrical geyser burst
+    this.firePunch('volley', 1.35);
+
     const pal = this.getPalette();
-    for (const n of this.nozzles) {
-      if (n.bank === 'shooters') {
-        n.burstTimer = 1.1;
-        this.spawnStream(n, 24.5, 0.32, 0.45, pal.colors[n.localIndex % 3], 1.35, 36);
-      } else if (n.bank === 'crown' || n.bank === 'mini') {
-        n.burstTimer = 0.85;
-      }
-    }
-    this.waterSurface.addRipple(0, -1.5, 1.4);
-    this.waterSurface.addRipple(-8, -1.5, 1.1);
-    this.waterSurface.addRipple(8, -1.5, 1.1);
+    this.waterSurface.addRipple(0, -1.5, 1.5);
+    this.waterSurface.addRipple(-8, -1.0, 1.2);
+    this.waterSurface.addRipple(8, -1.0, 1.2);
 
     if (this.onShooterImpact) {
-      this.onShooterImpact(0.25, pal.colors[0], 1.3);
-      this.onShooterImpact(0.5, pal.colors[2], 1.5);
-      this.onShooterImpact(0.75, pal.colors[1], 1.3);
+      this.onShooterImpact(0.25, pal.colors[0], 1.25);
+      this.onShooterImpact(0.5, pal.colors[2], 1.45);
+      this.onShooterImpact(0.75, pal.colors[1], 1.25);
     }
   }
 
   pulseNearestNozzles(worldX: number, worldZ: number): void {
-    let hitShooter = false;
-    let closestDist = Infinity;
+    let punchHit = false;
     const pal = this.getPalette();
 
     for (const n of this.nozzles) {
-      const dx = n.pos.x - worldX;
-      const dz = n.pos.z - worldZ;
-      const d = Math.hypot(dx, dz);
+      const d = Math.hypot(n.pos.x - worldX, n.pos.z - worldZ);
       if (d < 4.5) {
-        n.burstTimer = Math.max(n.burstTimer, 0.65);
-        this.bankPulseBoost[n.bankIndex] = Math.max(this.bankPulseBoost[n.bankIndex], 0.85);
-        if (n.bank === 'shooters') hitShooter = true;
+        n.burstTimer = Math.max(n.burstTimer, 0.75);
+        this.bankPulseBoost[n.bankIndex] = Math.max(this.bankPulseBoost[n.bankIndex], 0.9);
+        if (n.bank === 'punch') punchHit = true;
       }
-      if (d < closestDist) closestDist = d;
     }
 
-    this.waterSurface.addRipple(worldX, worldZ, 1.1);
-    if (hitShooter && this.onShooterImpact) {
+    if (punchHit) {
+      this.firePunch('center-pair', 1.0);
+    }
+    this.waterSurface.addRipple(worldX, worldZ, 1.15);
+    if (punchHit && this.onShooterImpact) {
       const normX = THREE.MathUtils.clamp((worldX + 15) / 30, 0.1, 0.9);
-      this.onShooterImpact(normX, pal.colors[0], 0.85);
+      this.onShooterImpact(normX, pal.colors[0], 0.9);
     }
   }
 
@@ -686,21 +1237,24 @@ export class FountainEngine {
       return;
     }
     if (formation === 'finale') {
-      this.targetPressure = [1.0, 0.92, 0.95, 1.0, 0.9, 0.85, 1.0];
-      this.oarsmenMode = 'crisscross';
-      this.chaseMode = 'center-out';
+      this.targetPressure = [0.95, 1.0, 0.95, 0.95, 1.0, 1.0, 0.95];
+      this.fanStyle = 'dual';
+      this.swingMode = 'cross';
+      this.chaseMode = 'wave';
       this.triggerClimaxSurge();
-    } else if (formation === 'peacock') {
-      this.targetPressure = [0.45, 0.75, 1.0, 0.9, 0.85, 0.0, 0.75];
-      this.oarsmenMode = 'fan';
+    } else if (formation === 'fan-punch') {
+      this.targetPressure = [0.9, 1.0, 0.7, 0.4, 0.55, 0.45, 0.6];
+      this.fanStyle = 'sheet';
+      this.punchPattern = 'alternate';
+      this.firePunch('volley', 1.1);
+    } else if (formation === 'whip-cross') {
+      this.targetPressure = [0.25, 0.65, 0.8, 1.0, 0.75, 0.55, 0.4];
+      this.swingMode = 'whip';
       this.chaseMode = 'center-out';
-    } else if (formation === 'domino') {
-      this.targetPressure = [0.35, 1.0, 0.55, 0.4, 0.95, 0.6, 0.3];
-      this.oarsmenMode = 'wave';
-      this.chaseMode = 'ltr';
     } else if (formation === 'aquatree') {
-      // Iconic Canal City inter-show illuminated Aqua Tree spire
-      this.targetPressure = [0.55, 0.4, 0.0, 0.95, 0.6, 0.8, 0.85];
+      // Classic Canal City inter-show illuminated Aqua Tree
+      this.targetPressure = [0.0, 0.55, 0.65, 0.0, 0.85, 0.75, 0.85];
+      this.fanStyle = 'peacock';
       this.chaseMode = 'all';
     }
   }
@@ -748,78 +1302,59 @@ export class FountainEngine {
     this.pCanRipple[i] = canRipple ? 1 : 0;
   }
 
-  private spawnStream(
-    nozzle: NozzleNode,
-    speed: number,
-    spread: number,
-    pitchOffset: number,
-    colorHex: string,
-    size: number,
-    count: number,
-    yawOverride?: number
-  ): void {
-    const yaw = yawOverride ?? nozzle.yaw;
-    const pitch = nozzle.pitch + pitchOffset;
-
-    const sinP = Math.sin(pitch);
-    const cosP = Math.cos(pitch);
-    const dirX = Math.sin(yaw) * sinP;
-    const dirY = cosP;
-    const dirZ = Math.cos(yaw) * sinP;
-
+  private spawnPeacockFan(nozzle: NozzleNode, pressure: number, colorHex: string): void {
     this.tempColor.set(colorHex);
-    // Boost daylight visibility toward bright white-aqua foam
-    if (this.dayFactor > 0.4) {
+    if (this.dayFactor > 0.35) {
       this.tempColor2.set('#eef9ff');
-      this.tempColor.lerp(this.tempColor2, (this.dayFactor - 0.4) * 1.1);
+      this.tempColor.lerp(this.tempColor2, 0.55);
     }
 
-    for (let k = 0; k < count; k++) {
-      const rx = (Math.random() - 0.5) * spread;
-      const ry = (Math.random() - 0.5) * spread * 0.4;
-      const rz = (Math.random() - 0.5) * spread;
-      const spd = speed * (0.9 + Math.random() * 0.16);
-      const flightLife = Math.max(0.55, (2 * spd * Math.max(0.35, dirY)) / -GRAVITY + 0.18);
-
+    // 9 discrete parabolic finger jets splayed -38° to +38° in flat front fan plane
+    const fingers = 9;
+    const speed = (7.2 + pressure * 3.4) * Math.min(1.2, this.masterPressure);
+    for (let f = 0; f < fingers; f++) {
+      const ang = ((f / (fingers - 1)) - 0.5) * 1.32;
+      const vx = Math.sin(ang) * speed * 0.72;
+      const vy = Math.cos(ang * 0.75) * speed;
+      const vz = -0.7 + (Math.random() - 0.5) * 0.2;
       this.spawnParticle(
-        nozzle.pos.x + (Math.random() - 0.5) * 0.08,
-        Math.max(0.02, nozzle.pos.y + 0.18),
-        nozzle.pos.z + (Math.random() - 0.5) * 0.08,
-        dirX * spd + rx * 2.4,
-        dirY * spd + ry * 1.4,
-        dirZ * spd + rz * 2.4,
+        nozzle.pos.x + Math.sin(ang) * 0.08,
+        0.1,
+        nozzle.pos.z,
+        vx,
+        vy,
+        vz,
         this.tempColor,
-        size * (0.85 + Math.random() * 0.35),
-        flightLife,
-        0.16,
-        k === 0
+        0.52,
+        0.95,
+        0.18,
+        f === 4
       );
     }
   }
 
-  private getChaseMultiplier(nozzle: NozzleNode, time: number): number {
+  private getChaseMultiplier(localIdx: number, count: number, time: number): number {
     if (this.chaseMode === 'all') return 1.0;
+    const norm = localIdx / Math.max(1, count - 1);
     const phase = (time * this.chaseSpeed * 1.15) % 1;
-    const norm = nozzle.localIndex / Math.max(1, nozzle.bankCount - 1);
 
+    if (this.chaseMode === 'wave') {
+      return 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(norm * Math.PI * 3.5 - time * 4.5 * this.chaseSpeed));
+    }
     if (this.chaseMode === 'ltr') {
-      const dist = Math.abs(norm - phase);
-      const wrapped = Math.min(dist, 1 - dist);
-      return wrapped < 0.22 ? 1.0 : 0.28;
+      const d = Math.min(Math.abs(norm - phase), 1 - Math.abs(norm - phase));
+      return d < 0.22 ? 1.0 : 0.25;
     }
     if (this.chaseMode === 'rtl') {
-      const dist = Math.abs(1 - norm - phase);
-      const wrapped = Math.min(dist, 1 - dist);
-      return wrapped < 0.22 ? 1.0 : 0.28;
+      const d = Math.min(Math.abs(1 - norm - phase), 1 - Math.abs(1 - norm - phase));
+      return d < 0.22 ? 1.0 : 0.25;
     }
     if (this.chaseMode === 'center-out') {
-      const distCenter = Math.abs(norm - 0.5) * 2;
-      const wave = Math.abs(distCenter - phase);
-      return wave < 0.28 ? 1.0 : 0.3;
+      const dc = Math.abs(norm - 0.5) * 2;
+      return Math.abs(dc - phase) < 0.28 ? 1.0 : 0.26;
     }
-    // alternate
-    const beatFlip = Math.floor(time * this.chaseSpeed * 2.4) % 2;
-    return nozzle.localIndex % 2 === beatFlip ? 1.0 : 0.25;
+    const flip = Math.floor(time * this.chaseSpeed * 2.5) % 2;
+    return localIdx % 2 === flip ? 1.0 : 0.24;
   }
 
   update(dt: number, time: number, _beatPhase: number): void {
@@ -827,13 +1362,22 @@ export class FountainEngine {
     this.rippleCooldown = Math.max(0, this.rippleCooldown - safeDt);
     if (this.climaxTimer > 0) this.climaxTimer = Math.max(0, this.climaxTimer - safeDt);
 
+    // Repeating rhythmic punch while Bank 1 (Punch) is held
+    if (this.targetPressure[0] > 0.5) {
+      this.punchHoldCooldown -= safeDt;
+      if (this.punchHoldCooldown <= 0) {
+        this.firePunch(this.punchPattern, this.targetPressure[0]);
+        this.punchHoldCooldown = 0.52;
+      }
+    }
+
     // Smooth valve attack/decay physics per bank
-    const attackRates = [18, 20, 9, 10, 11, 9, 6.5];
-    const decayRates = [4.8, 7.5, 4.2, 4.0, 5.2, 3.8, 3.2];
+    const attackRates = [24, 15, 16, 12, 11, 10, 7];
+    const decayRates = [5.5, 6.2, 6.5, 4.8, 4.2, 3.8, 3.2];
 
     for (let i = 0; i < 7; i++) {
-      this.bankPulseBoost[i] = Math.max(0, this.bankPulseBoost[i] - safeDt * 1.45);
-      const climaxAdd = this.climaxTimer > 0 ? (i === 0 || i === 3 ? 0.95 : 0.72) : 0;
+      this.bankPulseBoost[i] = Math.max(0, this.bankPulseBoost[i] - safeDt * 1.5);
+      const climaxAdd = this.climaxTimer > 0 ? (i === 0 || i === 5 ? 0.95 : 0.8) : 0;
       const target = Math.min(1.15, Math.max(this.targetPressure[i], this.bankPulseBoost[i], climaxAdd));
       const rate = target > this.currentPressure[i] ? attackRates[i] : decayRates[i];
       this.currentPressure[i] = THREE.MathUtils.lerp(
@@ -844,183 +1388,333 @@ export class FountainEngine {
     }
 
     const pal = this.getPalette();
-    const strobeGain = this.strobeEnabled ? (Math.sin(time * 28) > 0 ? 1.25 : 0.25) : 1.0;
+    const strobeGain = this.strobeEnabled ? (Math.sin(time * 28) > 0 ? 1.2 : 0.25) : 1.0;
 
-    // Emit water streams & update visible 3D nozzle hardware / LED rings
-    let oarsmanCounter = 0;
+    // Update all 81 LED collar rings
     for (let idx = 0; idx < this.nozzles.length; idx++) {
       const n = this.nozzles[idx];
       if (n.burstTimer > 0) n.burstTimer = Math.max(0, n.burstTimer - safeDt);
-
       const bankP = Math.max(this.currentPressure[n.bankIndex], n.burstTimer > 0 ? 0.95 : 0);
       const effectiveP = bankP * this.masterPressure;
 
-      // Determine palette color for this nozzle
       let colorHex = pal.colors[n.bankIndex % 3];
       if (this.paletteId === 'prism') {
         const hue = ((n.pos.x + 15) / 30 + time * 0.14) % 1;
-        this.tempColor.setHSL(hue, 0.88, 0.62);
+        this.tempColor.setHSL(hue, 0.88, 0.6);
         colorHex = `#${this.tempColor.getHexString()}`;
       } else if (n.localIndex % 2 === 1 && n.bankIndex !== 6) {
         colorHex = pal.colors[(n.bankIndex + 1) % 3];
       }
 
-      // LED ring collar glow
-      const ledOn = effectiveP > 0.04;
-      if (ledOn) {
-        this.tempColor.set(colorHex).multiplyScalar(Math.min(1.5, (0.45 + effectiveP * 0.95) * strobeGain));
+      if (effectiveP > 0.04) {
+        this.tempColor.set(colorHex).multiplyScalar(Math.min(1.4, (0.5 + effectiveP * 0.95) * strobeGain));
       } else {
-        this.tempColor.set('#0e1928');
+        this.tempColor.set('#101c2b');
       }
       this.ledRingMesh.setColorAt(idx, this.tempColor);
-
-      // Update Oarsmen gimbal articulation
-      if (n.bank === 'oarsmen') {
-        const side = n.localIndex < 6 ? -1 : 1;
-        const posInSide = n.localIndex % 6;
-        if (this.oarsmenMode === 'manual') {
-          n.targetYaw = this.manualAim * 0.78;
-          n.targetPitch = 0.28 + Math.abs(this.manualAim) * 0.25;
-        } else if (this.oarsmenMode === 'fan') {
-          const fanSpread = (posInSide - 2.5) * 0.14;
-          n.targetYaw = side * (0.28 + Math.sin(time * 1.9 * this.chaseSpeed) * 0.34) + fanSpread;
-          n.targetPitch = 0.36 + Math.cos(time * 1.4) * 0.14;
-        } else if (this.oarsmenMode === 'crisscross') {
-          n.targetYaw = -side * (0.58 + Math.sin(time * 2.4 * this.chaseSpeed + posInSide * 0.35) * 0.28);
-          n.targetPitch = 0.42;
-        } else if (this.oarsmenMode === 'wave') {
-          n.targetYaw = Math.sin(time * 2.6 * this.chaseSpeed + n.localIndex * 0.55) * 0.68;
-          n.targetPitch = 0.34 + 0.14 * Math.cos(time * 2.6 + n.localIndex * 0.55);
-        } else {
-          // helix
-          n.targetYaw = Math.sin(time * 3.1 * this.chaseSpeed + posInSide * 0.8) * 0.55;
-          n.targetPitch = 0.32 + Math.cos(time * 3.1 * this.chaseSpeed + posInSide * 0.8) * 0.22;
-        }
-        n.yaw = THREE.MathUtils.lerp(n.yaw, n.targetYaw, Math.min(1, safeDt * 10));
-        n.pitch = THREE.MathUtils.lerp(n.pitch, n.targetPitch, Math.min(1, safeDt * 10));
-
-        this.dummy.position.set(n.pos.x, n.pos.y - 0.02, n.pos.z);
-        this.dummy.rotation.set(n.pitch, n.yaw, 0);
-        this.dummy.scale.set(1, 1, 1);
-        this.dummy.updateMatrix();
-        this.oarsmanGimbalMesh.setMatrixAt(oarsmanCounter++, this.dummy.matrix);
-      }
-
-      if (effectiveP < 0.04) continue;
-
-      // Bank-specific hydraulic emission physics
-      if (n.bank === 'shooters') {
-        const chase = this.chaseMode === 'all' ? 1 : this.getChaseMultiplier(n, time);
-        const p = effectiveP * chase;
-        if (p > 0.12) {
-          const speed = 13.5 + p * 11.8 + (this.climaxTimer > 0 ? 2.8 : 0);
-          this.spawnStream(n, speed, 0.22, 0.02, colorHex, 1.05 + p * 0.45, Math.ceil(3 + p * 5));
-        }
-      } else if (n.bank === 'mini') {
-        const chase = this.getChaseMultiplier(n, time);
-        const p = effectiveP * chase;
-        if (p > 0.15) {
-          const speed = 9.5 + p * 6.5;
-          this.spawnStream(n, speed, 0.12, 0.04, colorHex, 0.62 + p * 0.28, Math.ceil(1 + p * 2.5));
-        }
-      } else if (n.bank === 'oarsmen') {
-        const speed = 11.2 + effectiveP * 6.8;
-        this.spawnStream(n, speed, 0.1, 0, colorHex, 0.68 + effectiveP * 0.28, Math.ceil(2 + effectiveP * 3));
-      } else if (n.bank === 'crown') {
-        const pulse = 0.85 + 0.15 * Math.sin(time * 4.2 + n.localIndex * 0.5);
-        const speed = (10.5 + effectiveP * 6.5) * pulse;
-        const outwardYaw = n.yaw;
-        const tilt = 0.22 + (1 - effectiveP) * 0.12;
-        n.pitch = tilt;
-        this.spawnStream(n, speed, 0.14, 0, colorHex, 0.72 + effectiveP * 0.3, 3, outwardYaw);
-      } else if (n.bank === 'arches') {
-        // Spawn landing splash droplets where the parabolic arch hits the canal water
-        const isLeft = n.localIndex < 5;
-        const flightTime = 1.45;
-        const vHoriz = 8.4 + effectiveP * 3.4;
-        const landX = n.pos.x + (isLeft ? 1 : -1) * vHoriz * flightTime;
-        const landZ = n.pos.z;
-        if (Math.random() < effectiveP * 0.55) {
-          this.tempColor.set(colorHex);
-          this.spawnParticle(
-            landX + (Math.random() - 0.5) * 0.35,
-            0.08,
-            landZ + (Math.random() - 0.5) * 0.35,
-            (isLeft ? 1 : -1) * (1.2 + Math.random()),
-            1.6 + Math.random() * 1.4,
-            (Math.random() - 0.5) * 1.2,
-            this.tempColor,
-            0.55,
-            0.42,
-            0.5,
-            true
-          );
-        }
-      } else if (n.bank === 'spinners') {
-        const spinYaw = time * (5.2 * this.chaseSpeed) + n.localIndex * 0.9;
-        const speed = 9.5 + effectiveP * 5.8;
-        // Twin opposing jets per rotary nozzle for genuine helix corkscrew!
-        this.spawnStream(n, speed, 0.08, 0.28, colorHex, 0.58 + effectiveP * 0.25, 2, spinYaw);
-        this.spawnStream(n, speed, 0.08, 0.28, colorHex, 0.58 + effectiveP * 0.25, 2, spinYaw + Math.PI);
-      } else if (n.bank === 'screen') {
-        // Fine mist droplets around base & upper mist halo
-        if (Math.random() < effectiveP * 0.6) {
-          const speed = 8.2 + effectiveP * 5.5;
-          this.spawnStream(n, speed, 0.42, 0.08, colorHex, 0.85, 1);
-        }
-      }
     }
-
-    this.oarsmanGimbalMesh.instanceMatrix.needsUpdate = true;
     if (this.ledRingMesh.instanceColor) {
       this.ledRingMesh.instanceColor.needsUpdate = true;
     }
 
-    // Update Laminar Arch Ribbons (Bank 5)
-    const archP = this.currentPressure[4] * this.masterPressure;
-    let archIdx = 0;
-    for (const n of this.nozzles) {
-      if (n.bank !== 'arches') continue;
-      const mat = this.archMaterials[archIdx];
-      const mesh = this.archMeshes[archIdx];
-      const effectiveArch = Math.max(archP, n.burstTimer > 0 ? 0.9 : 0);
+    // --- 1. Update Strong Punch Shooter Explosive Slugs ---
+    for (let i = 0; i < this.punchSlugs.length; i++) {
+      const slug = this.punchSlugs[i];
+      const n = this.punchNozzles[i];
+      if (slug.active) {
+        if (slug.delay > 0) {
+          slug.delay -= safeDt;
+        } else {
+          slug.age += safeDt;
+          slug.velY += GRAVITY * 1.15 * safeDt;
+          slug.height += slug.velY * safeDt;
+          slug.boilAge += safeDt;
 
-      mat.uniforms.uTime.value = time;
-      mat.uniforms.uOpacity.value = Math.min(0.88, effectiveArch * 0.85 * strobeGain);
-      (mat.uniforms.uColor.value as THREE.Color).set(pal.colors[(archIdx + 1) % 3]);
+          if (slug.height <= 0.15 && slug.age > 0.25) {
+            slug.active = false;
+            slug.mesh.visible = false;
+            this.waterSurface.addRipple(n.pos.x, n.pos.z, 1.35);
+          } else {
+            slug.mesh.visible = true;
+            const hClamped = Math.max(0.2, Math.min(slug.maxHeight, slug.height));
+            const widthPulse = 0.95 + Math.max(0, slug.velY / 32) * 0.35;
+            slug.mesh.scale.set(widthPulse, hClamped, widthPulse);
+            slug.mat.uniforms.uTime.value = time;
+            slug.mat.uniforms.uDayFactor.value = this.dayFactor;
+            (slug.mat.uniforms.uColor.value as THREE.Color).copy(slug.color);
+            const lifeAlpha = slug.velY > 0 ? 0.94 : Math.max(0, 0.94 - (-slug.velY / 18) * 0.72);
+            slug.mat.uniforms.uAlpha.value = lifeAlpha;
 
-      if (effectiveArch > 0.02) {
-        const isLeft = n.localIndex < 5;
-        const dirSign = isLeft ? 1 : -1;
-        const vHoriz = 8.4 + effectiveArch * 3.4;
-        const vVert = 10.5 + effectiveArch * 1.4;
-        const totalFlight = (2 * vVert) / -GRAVITY;
-        const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
-        const halfW = 0.085 + effectiveArch * 0.055;
+            // Spawn dense aerated fallout mist from the falling upper slug
+            if (Math.random() < 0.75) {
+              this.tempColor.set('#f2f9ff');
+              if (this.dayFactor < 0.5) this.tempColor.lerp(slug.color, 0.35);
+              this.spawnParticle(
+                n.pos.x + (Math.random() - 0.5) * 0.55,
+                hClamped * (0.65 + Math.random() * 0.35),
+                n.pos.z + (Math.random() - 0.5) * 0.55,
+                (Math.random() - 0.5) * 1.8,
+                slug.velY * 0.35 + (Math.random() - 0.5) * 1.5,
+                (Math.random() - 0.5) * 1.8,
+                this.tempColor,
+                0.82,
+                0.65,
+                0.35,
+                true
+              );
+            }
+          }
 
-        for (let s = 0; s <= ARCH_SEGMENTS; s++) {
-          const tFrac = s / ARCH_SEGMENTS;
-          const t = tFrac * totalFlight;
-          const px = n.pos.x + dirSign * vHoriz * t;
-          const py = Math.max(-0.08, n.pos.y + 0.15 + vVert * t + 0.5 * GRAVITY * t * t);
-          const pz = n.pos.z + Math.sin(tFrac * Math.PI) * 0.25 * (archIdx % 2 === 0 ? 1 : -1);
-
-          posAttr.setXYZ(s * 2, px, py, pz - halfW);
-          posAttr.setXYZ(s * 2 + 1, px, py, pz + halfW);
+          // Expanding frothy turbulent boil ring at surface eruption point
+          if (slug.boilAge < 0.85) {
+            slug.boilMesh.visible = true;
+            const bt = slug.boilAge / 0.85;
+            slug.boilMesh.scale.setScalar(0.85 + bt * 1.45);
+            slug.boilMat.uniforms.uAlpha.value = (1 - bt) * 0.82;
+            slug.boilMat.uniforms.uTime.value = time;
+            slug.boilMat.uniforms.uDayFactor.value = this.dayFactor;
+            (slug.boilMat.uniforms.uColor.value as THREE.Color).copy(slug.color);
+          } else {
+            slug.boilMesh.visible = false;
+          }
         }
-        posAttr.needsUpdate = true;
+      } else {
+        slug.mesh.visible = false;
+        slug.boilMesh.visible = false;
       }
-      archIdx++;
     }
 
-    // Update Water Screen Mist Curtain (Bank 7)
+    // --- 2. Update 12 Front Fan Nozzles (V-Fan Sheets & Peacock Fingers) ---
+    const fanBaseP = this.currentPressure[1] * this.masterPressure;
+    for (let i = 0; i < this.fanNozzles.length; i++) {
+      const n = this.fanNozzles[i];
+      const p = Math.max(fanBaseP, n.burstTimer > 0 ? 0.95 : 0);
+      const mesh = this.fanSheetMeshes[i];
+      const mat = this.fanSheetMats[i];
+
+      const isPeacock = this.fanStyle === 'peacock' || (this.fanStyle === 'dual' && i % 2 === 1);
+      const colorHex = pal.colors[(i + 1) % 3];
+
+      if (p < 0.04) {
+        mesh.visible = false;
+        continue;
+      }
+
+      if (isPeacock) {
+        mesh.visible = false;
+        this.spawnPeacockFan(n, p, colorHex);
+      } else {
+        mesh.visible = true;
+        mat.uniforms.uTime.value = time;
+        mat.uniforms.uIntensity.value = Math.min(1.05, p * strobeGain);
+        mat.uniforms.uDayFactor.value = this.dayFactor;
+        (mat.uniforms.uColor.value as THREE.Color).set(colorHex);
+      }
+    }
+
+    // --- 3 & 6. Update 20 Straight Matrix Columns + 3 Super Geysers ---
+    const matrixP = this.currentPressure[2] * this.masterPressure;
+    const geyserP = this.currentPressure[5] * this.masterPressure;
+    for (let i = 0; i < this.columnNozzles.length; i++) {
+      const n = this.columnNozzles[i];
+      const mesh = this.columnMeshes[i];
+      const mat = this.columnMats[i];
+      const isGeyser = n.bank === 'geyser';
+
+      let p = isGeyser
+        ? Math.max(geyserP, n.burstTimer > 0 ? 0.95 : 0)
+        : Math.max(matrixP * this.getChaseMultiplier(n.localIndex % 10, 10, time), n.burstTimer > 0 ? 0.95 : 0);
+
+      if (p < 0.04) {
+        mesh.visible = false;
+        continue;
+      }
+
+      const maxH = isGeyser ? (n.localIndex === 1 ? 25.5 : 18.0) : 13.5;
+      const h = Math.max(0.4, p * maxH);
+      mesh.visible = true;
+      const wScale = isGeyser ? (n.localIndex === 1 ? 2.5 : 1.9) : 0.9 + p * 0.35;
+      mesh.scale.set(wScale, h, wScale);
+
+      mat.uniforms.uTime.value = time;
+      mat.uniforms.uIntensity.value = Math.min(1.0, p * strobeGain);
+      mat.uniforms.uDayFactor.value = this.dayFactor;
+      (mat.uniforms.uColor.value as THREE.Color).set(pal.colors[i % 3]);
+
+      // Sparkling apex breakup spray droplets at top of liquid column
+      if (Math.random() < (isGeyser ? 0.9 : 0.45)) {
+        this.tempColor.set('#eef9ff');
+        if (this.dayFactor < 0.5) this.tempColor.lerp(mat.uniforms.uColor.value as THREE.Color, 0.45);
+        this.spawnParticle(
+          n.pos.x + (Math.random() - 0.5) * 0.28,
+          h * (0.85 + Math.random() * 0.16),
+          n.pos.z + (Math.random() - 0.5) * 0.28,
+          (Math.random() - 0.5) * 1.4,
+          1.2 + Math.random() * 2.2,
+          (Math.random() - 0.5) * 1.4,
+          this.tempColor,
+          isGeyser ? 0.95 : 0.52,
+          0.72,
+          0.2,
+          true
+        );
+      }
+    }
+
+    // --- 4. Update 12 Swing Whip S-Curve Trails & Black Articulating Barrels ---
+    const swingP = this.currentPressure[3] * this.masterPressure;
+    const SWING_STEP = 1 / 60;
+    this.swingSampleAccum += safeDt;
+    let subSteps = 0;
+    while (this.swingSampleAccum >= SWING_STEP && subSteps < 4) {
+      this.swingSampleAccum -= SWING_STEP;
+      subSteps++;
+    }
+    if (subSteps === 4 && this.swingSampleAccum > SWING_STEP) {
+      this.swingSampleAccum = 0;
+    }
+
+    for (let i = 0; i < this.swingNozzles.length; i++) {
+      const n = this.swingNozzles[i];
+      const frac = i / 11;
+      const side = i < 6 ? -1 : 1;
+      const p = Math.max(swingP, n.burstTimer > 0 ? 0.95 : 0);
+      const trail = this.swingTrails[i];
+      const ribbonMesh = this.swingRibbonMeshes[i];
+      const ribbonMat = this.swingRibbonMats[i];
+
+      const stepsToRun = Math.max(0, subSteps);
+      for (let st = 0; st < stepsToRun; st++) {
+        const subT = time - (stepsToRun - 1 - st) * SWING_STEP;
+        if (this.swingMode === 'manual') {
+          n.targetYaw = this.manualAim * 0.9;
+          n.targetPitch = 0.42;
+        } else if (this.swingMode === 'whip') {
+          // Graceful continuous sinusoidal S-curves weaving across the canal
+          n.targetYaw = Math.sin(subT * 2.65 * this.chaseSpeed + i * 0.48) * 0.58;
+          n.targetPitch = 0.42 + Math.cos(subT * 1.45 * this.chaseSpeed + i * 0.3) * 0.12;
+        } else if (this.swingMode === 'cross') {
+          n.targetYaw = -side * (0.68 + Math.sin(subT * 1.35 * this.chaseSpeed + (frac - 0.5) * 2) * 0.16);
+          n.targetPitch = 0.52;
+        } else if (this.swingMode === 'fan') {
+          n.targetYaw = (frac - 0.5) * 1.05 + Math.sin(subT * 1.5 * this.chaseSpeed) * 0.24;
+          n.targetPitch = 0.44;
+        } else {
+          n.targetYaw = Math.sin(subT * 2.1 * this.chaseSpeed + i * 0.55) * 0.65;
+          n.targetPitch = 0.45;
+        }
+
+        n.yaw = THREE.MathUtils.lerp(n.yaw, n.targetYaw, Math.min(1, SWING_STEP * 14));
+        n.pitch = THREE.MathUtils.lerp(n.pitch, n.targetPitch, Math.min(1, SWING_STEP * 14));
+
+        // Advance existing trail nodes smoothly under gravity
+        for (let s = SWING_TRAIL_LEN - 1; s >= 1; s--) {
+          const prev = trail[s - 1];
+          const cur = trail[s];
+          cur.x = prev.x + prev.vx * SWING_STEP;
+          cur.y = prev.y + prev.vy * SWING_STEP;
+          cur.z = prev.z + prev.vz * SWING_STEP;
+          cur.vx = prev.vx * 0.994;
+          cur.vy = prev.vy + GRAVITY * SWING_STEP;
+          cur.vz = prev.vz * 0.994;
+          cur.life = prev.life;
+        }
+
+        // Emit fresh node at nozzle barrel tip
+        if (p > 0.05) {
+          const speed = 13.5 + p * 6.5;
+          const sinP = Math.sin(n.pitch);
+          const cosP = Math.cos(n.pitch);
+          const dirX = Math.sin(n.yaw) * sinP * 1.15;
+          const dirY = cosP;
+          const dirZ = -Math.cos(n.yaw) * sinP * 0.45;
+          trail[0] = {
+            x: n.pos.x + dirX * 0.4,
+            y: 0.42,
+            z: n.pos.z + dirZ * 0.4,
+            vx: dirX * speed,
+            vy: dirY * speed,
+            vz: dirZ * speed,
+            life: 1,
+          };
+        } else {
+          trail[0] = { x: n.pos.x, y: -12, z: n.pos.z, vx: 0, vy: 0, vz: 0, life: 0 };
+        }
+      }
+
+      // Update protruding black articulated barrel transform
+      this.dummy.position.set(n.pos.x, -0.05, n.pos.z);
+      this.dummy.rotation.set(n.pitch * 0.85, n.yaw, 0);
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.updateMatrix();
+      this.swingBarrelMesh.setMatrixAt(i, this.dummy.matrix);
+
+      if (p > 0.04 || trail[SWING_TRAIL_LEN - 1].life > 0) {
+        let anyAlive = false;
+        const posAttr = ribbonMesh.geometry.attributes.position as THREE.BufferAttribute;
+        for (let s = 0; s < SWING_TRAIL_LEN; s++) {
+          const nd = trail[s];
+          if (nd.life > 0 && nd.y > -0.2) anyAlive = true;
+          const hw = nd.life > 0 ? 0.075 + (s / SWING_TRAIL_LEN) * 0.055 : 0;
+          posAttr.setXYZ(s * 2, nd.x - hw, nd.y, nd.z - hw * 0.5);
+          posAttr.setXYZ(s * 2 + 1, nd.x + hw, nd.y, nd.z + hw * 0.5);
+        }
+        posAttr.needsUpdate = true;
+        ribbonMesh.visible = anyAlive;
+        ribbonMat.uniforms.uOpacity.value = Math.min(0.88, p * 0.86 * strobeGain);
+        ribbonMat.uniforms.uDayFactor.value = this.dayFactor;
+        (ribbonMat.uniforms.uColor.value as THREE.Color).set(pal.colors[(i + 2) % 3]);
+      } else {
+        ribbonMesh.visible = false;
+      }
+    }
+    this.swingBarrelMesh.instanceMatrix.needsUpdate = true;
+
+    // --- 5. Update 12 Bouquet Ring Parabolic Streams ---
+    const ringP = this.currentPressure[4] * this.masterPressure;
+    for (let i = 0; i < this.ringNozzles.length; i++) {
+      const n = this.ringNozzles[i];
+      const mesh = this.ringMeshes[i];
+      const mat = this.ringMats[i];
+      const p = Math.max(ringP, n.burstTimer > 0 ? 0.95 : 0);
+
+      if (p < 0.04) {
+        mesh.visible = false;
+        continue;
+      }
+      mesh.visible = true;
+      mat.uniforms.uOpacity.value = Math.min(0.85, p * 0.82 * strobeGain);
+      mat.uniforms.uDayFactor.value = this.dayFactor;
+      (mat.uniforms.uColor.value as THREE.Color).set(pal.colors[(i + 1) % 3]);
+
+      const vVert = 9.2 + p * 4.5;
+      const vOut = 2.2 + p * 1.4;
+      const totalFlight = (2 * vVert) / -GRAVITY;
+      const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      const dirX = Math.cos(n.yaw);
+      const dirZ = Math.sin(n.yaw);
+      const perpX = -dirZ * 0.075;
+      const perpZ = dirX * 0.075;
+
+      for (let s = 0; s <= 16; s++) {
+        const t = (s / 16) * totalFlight;
+        const px = n.pos.x + dirX * vOut * t;
+        const py = Math.max(-0.05, 0.02 + vVert * t + 0.5 * GRAVITY * t * t);
+        const pz = n.pos.z + dirZ * vOut * t;
+        posAttr.setXYZ(s * 2, px - perpX, py, pz - perpZ);
+        posAttr.setXYZ(s * 2 + 1, px + perpX, py, pz + perpZ);
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    // --- 7. Update Rear Water Screen Curtain ---
     const screenP = this.currentPressure[6] * this.masterPressure;
     this.mistCurtainMat.uniforms.uTime.value = time;
     this.mistCurtainMat.uniforms.uIntensity.value = Math.min(1.0, screenP * strobeGain);
     (this.mistCurtainMat.uniforms.uColorA.value as THREE.Color).set(pal.colors[0]);
     (this.mistCurtainMat.uniforms.uColorB.value as THREE.Color).set(pal.colors[1]);
 
-    // Step all 26,000 water particles
+    // Step all pooled spray/peacock particles
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const age = this.pAge[i];
       const life = this.pLife[i];
@@ -1028,7 +1722,6 @@ export class FountainEngine {
         this.pAlpha[i] = 0;
         continue;
       }
-
       const nextAge = age + safeDt;
       this.pAge[i] = nextAge;
       const i3 = i * 3;
@@ -1047,19 +1740,10 @@ export class FountainEngine {
       this.pPos[i3 + 2] = nextZ;
 
       const t = nextAge / life;
-      // Smooth fade-in and foam fade-out
-      const fadeIn = Math.min(1, t * 7.0);
+      const fadeIn = Math.min(1, t * 8.0);
       const fadeOut = Math.pow(Math.max(1 - t, 0.0001), 1.15);
-      this.pAlpha[i] = fadeIn * fadeOut * (this.dayFactor > 0.55 ? 0.76 : 0.50);
+      this.pAlpha[i] = fadeIn * fadeOut * (this.dayFactor > 0.55 ? 0.78 : 0.62);
 
-      // Subtle foam whitening near ballistic apex
-      if (this.pVel[i3 + 1] < 2.2 && this.pVel[i3 + 1] > -2.5) {
-        this.pCol[i3] = Math.min(1, this.pCol[i3] + safeDt * 0.45);
-        this.pCol[i3 + 1] = Math.min(1, this.pCol[i3 + 1] + safeDt * 0.45);
-        this.pCol[i3 + 2] = Math.min(1, this.pCol[i3 + 2] + safeDt * 0.45);
-      }
-
-      // Splash ripple when returning downward through canal surface y = 0
       if (this.pCanRipple[i] && nextY <= 0.0 && this.pVel[i3 + 1] < -2.0) {
         this.pCanRipple[i] = 0;
         if (this.rippleCooldown <= 0) {
@@ -1077,7 +1761,7 @@ export class FountainEngine {
     // Update WaterSurface underwater LED illumination zones
     for (let i = 0; i < 7; i++) {
       this.bankSurfaceColors[i].set(pal.colors[i % 3]);
-      this.bankSurfaceIntensity[i] = Math.min(1.2, this.currentPressure[i] * this.masterPressure);
+      this.bankSurfaceIntensity[i] = Math.min(1.25, this.currentPressure[i] * this.masterPressure);
     }
     this.waterSurface.setBankLights(this.bankSurfaceColors, this.bankSurfaceIntensity);
   }
@@ -1085,8 +1769,20 @@ export class FountainEngine {
   dispose(): void {
     this.particlePoints.geometry.dispose();
     this.particleMat.dispose();
-    for (const m of this.archMeshes) m.geometry.dispose();
-    for (const m of this.archMaterials) m.dispose();
+    for (const s of this.punchSlugs) {
+      s.mesh.geometry.dispose();
+      s.mat.dispose();
+      s.boilMesh.geometry.dispose();
+      s.boilMat.dispose();
+    }
+    for (const m of this.fanSheetMeshes) m.geometry.dispose();
+    for (const m of this.fanSheetMats) m.dispose();
+    for (const m of this.columnMeshes) m.geometry.dispose();
+    for (const m of this.columnMats) m.dispose();
+    for (const m of this.swingRibbonMeshes) m.geometry.dispose();
+    for (const m of this.swingRibbonMats) m.dispose();
+    for (const m of this.ringMeshes) m.geometry.dispose();
+    for (const m of this.ringMats) m.dispose();
     this.mistCurtainMesh.geometry.dispose();
     this.mistCurtainMat.dispose();
   }

@@ -6,7 +6,564 @@ import {
   SynthNote,
 } from '../types/fountain';
 
-function buildNeoGenesisShow(): ShowDefinition {
+/**
+ * 17:00 CANAL CITY CLASSIC: RIDE OF THE VALKYRIES (ワルキューレの騎行)
+ * Transcribed B-minor Wagner leitmotif in soaring orchestral brass + galloping strings + timpani.
+ */
+function buildValkyrieShow(): ShowDefinition {
+  const bpm = 138;
+  const totalBeats = 160; // ~69.5s
+  const notes: SynthNote[] = [];
+  const drums: DrumHit[] = [];
+  const cues: CueEvent[] = [];
+  const choreography: ChoreographyEvent[] = [];
+
+  // B minor orchestral chord progression
+  const chords = [
+    [47, 59, 62, 66], // Bm
+    [47, 59, 62, 66], // Bm
+    [43, 55, 59, 62], // G
+    [42, 54, 58, 61], // F#
+  ];
+  const bassRoots = [35, 35, 31, 30]; // B1, B1, G1, F#1
+
+  // Iconic Valkyrie 8-beat brass phrases (triplet gallop pickup into long heroic hold)
+  const phrase1 = [
+    { off: 0.0, dur: 0.6, midi: 66 }, // F#4
+    { off: 0.67, dur: 0.3, midi: 71 }, // B4
+    { off: 1.0, dur: 0.6, midi: 66 }, // F#4
+    { off: 1.67, dur: 0.3, midi: 71 }, // B4
+    { off: 2.0, dur: 1.9, midi: 74 }, // D5
+    { off: 4.0, dur: 2.8, midi: 71 }, // B4
+  ];
+  const phrase2 = [
+    { off: 0.0, dur: 0.6, midi: 74 }, // D5
+    { off: 0.67, dur: 0.3, midi: 78 }, // F#5
+    { off: 1.0, dur: 0.6, midi: 74 }, // D5
+    { off: 1.67, dur: 0.3, midi: 78 }, // F#5
+    { off: 2.0, dur: 1.9, midi: 81 }, // A5
+    { off: 4.0, dur: 2.8, midi: 78 }, // F#5
+  ];
+  const phrase3 = [
+    { off: 0.0, dur: 0.6, midi: 78 }, // F#5
+    { off: 0.67, dur: 0.3, midi: 83 }, // B5
+    { off: 1.0, dur: 0.6, midi: 78 }, // F#5
+    { off: 1.67, dur: 0.3, midi: 83 }, // B5
+    { off: 2.0, dur: 1.9, midi: 86 }, // D6
+    { off: 4.0, dur: 1.9, midi: 83 }, // B5
+    { off: 6.0, dur: 1.8, midi: 78 }, // F#5
+  ];
+  const phrase4 = [
+    { off: 0.0, dur: 1.4, midi: 76 }, // E5
+    { off: 1.5, dur: 0.45, midi: 74 }, // D5
+    { off: 2.0, dur: 1.4, midi: 73 }, // C#5
+    { off: 3.5, dur: 0.45, midi: 71 }, // B4
+    { off: 4.0, dur: 3.6, midi: 78 }, // F#5
+  ];
+
+  const phrases = [phrase1, phrase2, phrase3, phrase4];
+
+  for (let bar = 0; bar < totalBeats / 4; bar++) {
+    const b0 = bar * 4;
+    const ch = chords[bar % 4];
+    const root = bassRoots[bar % 4];
+    const isHeroic = bar >= 4;
+
+    // Swirling galloping strings ostinato in triplet 9/8 pulse
+    for (let beat = 0; beat < 4; beat++) {
+      for (let tri = 0; tri < 3; tri++) {
+        const midi = ch[tri % ch.length] + (isHeroic ? 12 : 0);
+        notes.push({
+          beat: b0 + beat + tri / 3,
+          durationBeats: 0.28,
+          midi,
+          voice: 'strings',
+          velocity: isHeroic ? 0.68 : 0.48,
+        });
+      }
+      // Timpani & low strings downbeat punch
+      if (beat === 0 || beat === 2) {
+        notes.push({
+          beat: b0 + beat,
+          durationBeats: 0.65,
+          midi: root + 12,
+          voice: 'timpani',
+          velocity: isHeroic ? 0.85 : 0.55,
+        });
+      }
+      drums.push({ beat: b0 + beat, type: 'kick', velocity: isHeroic ? 0.78 : 0.55 });
+      if (beat === 2 && isHeroic) {
+        drums.push({ beat: b0 + beat, type: 'snare', velocity: 0.62 });
+      }
+    }
+
+    // Play heroic Wagner brass leitmotif every 2 bars (8 beats)
+    if (bar >= 2 && bar % 2 === 0) {
+      const ph = phrases[Math.floor((bar - 2) / 2) % phrases.length];
+      for (const n of ph) {
+        notes.push({
+          beat: b0 + n.off,
+          durationBeats: n.dur,
+          midi: n.midi,
+          voice: 'brass',
+          velocity: bar >= 16 ? 0.92 : 0.75,
+        });
+      }
+    }
+
+    if (bar === 16 || bar === 32) {
+      drums.push({ beat: b0, type: 'crash', velocity: 0.88 });
+    }
+  }
+
+  choreography.push(
+    {
+      beat: 0,
+      durationBeats: 16,
+      banks: { matrix: 0.7, swing: 0.65, fan: 0.75, screen: 0.65 },
+      palette: 'valkyrie',
+      projection: 'fireworks',
+      fanStyle: 'sheet',
+      swingMode: 'whip',
+      chaseMode: 'wave',
+      bannerTitle: 'RIDE OF THE VALKYRIES',
+      bannerSubtitle: '17:00 Canal City Classic · Nozzle Choreography',
+    },
+    {
+      beat: 16,
+      durationBeats: 48,
+      banks: { punch: 0.85, fan: 0.9, matrix: 0.85, swing: 0.95, ring: 0.75, screen: 0.8 },
+      fanStyle: 'dual',
+      punchPattern: 'alternate',
+      swingMode: 'whip',
+      chaseMode: 'center-out',
+      punchOnBeats: [0, 2],
+      climax: true,
+    },
+    {
+      beat: 64,
+      durationBeats: 48,
+      banks: { punch: 0.95, fan: 0.95, matrix: 0.9, swing: 1.0, ring: 0.9, geyser: 0.85, screen: 0.85 },
+      fanStyle: 'peacock',
+      punchPattern: 'step',
+      swingMode: 'cross',
+      chaseMode: 'wave',
+      punchOnBeats: [0, 2],
+      bannerTitle: 'VALKYRIE CRESCENDO',
+      bannerSubtitle: 'Strong Punch Shooters & Swing Whips',
+    },
+    {
+      beat: 112,
+      durationBeats: 48,
+      banks: { punch: 1.0, fan: 1.0, matrix: 0.95, swing: 1.0, ring: 0.95, geyser: 1.0, screen: 0.95 },
+      fanStyle: 'dual',
+      punchPattern: 'volley',
+      swingMode: 'whip',
+      chaseMode: 'alternate',
+      punchOnBeats: [0, 2],
+      strobe: false,
+      climax: true,
+      bannerTitle: 'GRAND BRASS FINALE',
+      bannerSubtitle: 'All 81 Canal City Nozzles',
+    }
+  );
+
+  let cueId = 1;
+  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
+    cues.push({ id: cueId++, beat, bank, durationBeats, type });
+  };
+
+  push(8, 'fan', 4, 'hold');
+  push(12, 'swing', 4, 'hold');
+  push(16, 'punch', 1, 'tap');
+  push(20, 'matrix', 3, 'hold');
+  push(24, 'punch', 1, 'tap');
+  push(28, 'ring', 2, 'tap');
+  push(32, 'climax', 2, 'climax');
+  push(36, 'swing', 4, 'hold');
+  push(42, 'punch', 1, 'tap');
+  push(44, 'fan', 3, 'hold');
+  push(48, 'punch', 1, 'tap');
+  push(52, 'geyser', 4, 'hold');
+  push(58, 'matrix', 2, 'tap');
+  push(64, 'climax', 2, 'climax');
+  push(68, 'fan', 4, 'hold');
+  push(74, 'punch', 1, 'tap');
+  push(78, 'swing', 4, 'hold');
+  push(84, 'ring', 2, 'tap');
+  push(88, 'punch', 1, 'tap');
+  push(96, 'climax', 2, 'climax');
+  push(100, 'geyser', 4, 'hold');
+  push(106, 'fan', 2, 'tap');
+  push(112, 'climax', 2, 'climax');
+  push(116, 'punch', 1, 'tap');
+  push(120, 'swing', 4, 'hold');
+  push(126, 'ring', 2, 'tap');
+  push(128, 'punch', 1, 'tap');
+  push(136, 'geyser', 4, 'hold');
+  push(144, 'climax', 2, 'climax');
+  push(148, 'punch', 1, 'tap');
+
+  return {
+    id: 'valkyrie',
+    title: 'RIDE OF THE VALKYRIES',
+    subtitle: '17:00 Classic · Wagner Brass & Punch Shooters',
+    jpTitle: 'ワルキューレの騎行',
+    bpm,
+    totalBeats,
+    timeSignature: 4,
+    difficulty: 'Maestro',
+    palette: 'valkyrie',
+    projection: 'fireworks',
+    description:
+      'Canal City’s iconic 17:00 showpiece: soaring Wagner brass motifs, galloping strings, explosive Strong Punch Shooter volleys, and rapid S-curve Swing Whips.',
+    cues,
+    choreography,
+    notes,
+    drums,
+  };
+}
+
+/**
+ * 10:00 CANAL CITY MORNING/TWILIGHT CLASSIC: THE BLUE DANUBE (美しき碧きドナウ)
+ * Transcribed Johann Strauss II D-major 3/4 Waltz theme in lush strings, harp, and brass accents.
+ */
+function buildBlueDanubeShow(): ShowDefinition {
+  const bpm = 152;
+  const totalBeats = 144; // 48 waltz bars (~57s? Let's make 192 beats = 64 bars ~75s!)
+  const realTotalBeats = 192;
+  const notes: SynthNote[] = [];
+  const drums: DrumHit[] = [];
+  const cues: CueEvent[] = [];
+  const choreography: ChoreographyEvent[] = [];
+
+  // Strauss Waltz No. 1A + 1B (16-bar cycle = 48 beats)
+  // Bars 0..3: D major (D4-F#4-A4-A4 -> A5-A5 -> F#5-F#5)
+  // Bars 4..7: D major (D4-F#4-A4-A4 -> A5-A5 -> G5-G5)
+  // Bars 8..11: A7 (C#4-E4-B4-B4 -> B5-B5 -> G5-G5)
+  // Bars 12..15: A7 -> D (C#4-E4-B4-B4 -> B5-B5 -> F#5-F#5)
+  const waltzMelody = [
+    // Cycle bars 0..15 (1 note per beat or held)
+    62, 66, 69, // bar 0: D4 F#4 A4
+    69, -1, 81, // bar 1: A4 (hold) A5
+    81, 78, -1, // bar 2: A5 F#5
+    78, -1, -1, // bar 3: F#5
+
+    62, 66, 69, // bar 4: D4 F#4 A4
+    69, -1, 81, // bar 5: A4 A5
+    81, 79, -1, // bar 6: A5 G5
+    79, -1, -1, // bar 7: G5
+
+    61, 64, 71, // bar 8: C#4 E4 B4
+    71, -1, 83, // bar 9: B4 B5
+    83, 79, -1, // bar 10: B5 G5
+    79, -1, -1, // bar 11: G5
+
+    61, 64, 71, // bar 12: C#4 E4 B4
+    71, -1, 83, // bar 13: B4 B5
+    83, 78, -1, // bar 14: B5 F#5
+    78, -1, -1, // bar 15: F#5
+  ];
+
+  const chordCycle = [
+    { root: 38, triad: [62, 66, 69] }, // D
+    { root: 38, triad: [62, 66, 69] },
+    { root: 38, triad: [62, 66, 69] },
+    { root: 38, triad: [62, 66, 69] },
+    { root: 38, triad: [62, 66, 69] },
+    { root: 38, triad: [62, 66, 69] },
+    { root: 45, triad: [61, 64, 67] }, // A7
+    { root: 45, triad: [61, 64, 67] },
+    { root: 45, triad: [61, 64, 67] },
+    { root: 45, triad: [61, 64, 67] },
+    { root: 45, triad: [61, 64, 67] },
+    { root: 45, triad: [61, 64, 67] },
+    { root: 45, triad: [61, 64, 67] },
+    { root: 45, triad: [61, 64, 67] },
+    { root: 38, triad: [62, 66, 69] }, // D
+    { root: 38, triad: [62, 66, 69] },
+  ];
+
+  for (let bar = 0; bar < realTotalBeats / 3; bar++) {
+    const b0 = bar * 3;
+    const ch = chordCycle[bar % 16];
+    const isGrand = bar >= 32;
+
+    // 3/4 Oom-pah-pah waltz accompaniment
+    notes.push({ beat: b0, durationBeats: 1.0, midi: ch.root, voice: 'timpani', velocity: isGrand ? 0.65 : 0.42 });
+    notes.push({ beat: b0, durationBeats: 1.2, midi: ch.root + 12, voice: 'bass', velocity: 0.55 });
+    for (const m of ch.triad) {
+      notes.push({ beat: b0 + 1, durationBeats: 0.65, midi: m, voice: 'strings', velocity: 0.46 });
+      notes.push({ beat: b0 + 2, durationBeats: 0.65, midi: m, voice: 'harp', velocity: 0.42 });
+    }
+
+    // Main Strauss melody
+    for (let beat = 0; beat < 3; beat++) {
+      const m = waltzMelody[(bar % 16) * 3 + beat];
+      if (m > 0) {
+        notes.push({
+          beat: b0 + beat,
+          durationBeats: 1.45,
+          midi: m,
+          voice: 'strings',
+          velocity: isGrand ? 0.84 : 0.68,
+        });
+        if (isGrand && beat === 2) {
+          notes.push({
+            beat: b0 + beat,
+            durationBeats: 1.35,
+            midi: m,
+            voice: 'brass',
+            velocity: 0.62,
+          });
+        }
+      }
+    }
+
+    drums.push({ beat: b0, type: 'kick', velocity: isGrand ? 0.65 : 0.42 });
+    drums.push({ beat: b0 + 1, type: 'hat', velocity: 0.3 });
+    drums.push({ beat: b0 + 2, type: 'hat', velocity: 0.28 });
+    if (bar === 32 || bar === 48) {
+      drums.push({ beat: b0, type: 'crash', velocity: 0.72 });
+    }
+  }
+
+  choreography.push(
+    {
+      beat: 0,
+      durationBeats: 48,
+      banks: { fan: 0.75, swing: 0.7, screen: 0.8, matrix: 0.5 },
+      palette: 'hakata',
+      projection: 'aurora',
+      fanStyle: 'sheet',
+      swingMode: 'fan',
+      chaseMode: 'wave',
+      bannerTitle: 'THE BLUE DANUBE',
+      bannerSubtitle: '10:00 Dancing Water · Strauss 3/4 Waltz',
+    },
+    {
+      beat: 48,
+      durationBeats: 48,
+      banks: { fan: 0.88, matrix: 0.8, swing: 0.9, ring: 0.85, screen: 0.85 },
+      fanStyle: 'peacock',
+      swingMode: 'cross',
+      chaseMode: 'center-out',
+      punchOnBeats: [0],
+    },
+    {
+      beat: 96,
+      durationBeats: 96,
+      banks: { punch: 0.82, fan: 0.95, matrix: 0.9, swing: 0.95, ring: 0.9, geyser: 0.85, screen: 0.9 },
+      fanStyle: 'dual',
+      punchPattern: 'center-pair',
+      swingMode: 'wave',
+      chaseMode: 'wave',
+      punchOnBeats: [0],
+      climax: true,
+      bannerTitle: 'DANUBE FINALE',
+      bannerSubtitle: 'Golden & Aqua Waltz Bloom',
+    }
+  );
+
+  let cueId = 1;
+  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
+    cues.push({ id: cueId++, beat, bank, durationBeats, type });
+  };
+
+  for (let b = 6; b < totalBeats + 36; b += 6) {
+    const idx = (b / 6) % 6;
+    if (b === 48 || b === 96 || b === 144 || b === 168) {
+      push(b, 'climax', 2, 'climax');
+    } else if (idx === 0) {
+      push(b, 'fan', 4.5, 'hold');
+    } else if (idx === 1) {
+      push(b, 'swing', 4.5, 'hold');
+    } else if (idx === 2) {
+      push(b, 'ring', 3, 'hold');
+    } else if (idx === 3) {
+      push(b, 'matrix', 4.5, 'hold');
+    } else if (idx === 4) {
+      push(b, 'punch', 1.5, 'tap');
+    } else {
+      push(b, 'geyser', 4.5, 'hold');
+    }
+  }
+
+  return {
+    id: 'blue-danube',
+    title: 'THE BLUE DANUBE',
+    subtitle: '10:00 Classic · Johann Strauss II Waltz',
+    jpTitle: '美しき碧きドナウ',
+    bpm,
+    totalBeats: realTotalBeats,
+    timeSignature: 3,
+    difficulty: 'Standard',
+    palette: 'hakata',
+    projection: 'aurora',
+    description:
+      'Canal City’s timeless 3/4 waltz featuring Strauss’s authentic D-major strings & harp theme, sweeping V-Fan water sheets, Bouquet Rings, and waltz-beat Punch accents.',
+    cues,
+    choreography,
+    notes,
+    drums,
+  };
+}
+
+/**
+ * 11:00 CANAL CITY CLASSIC: POMP AND CIRCUMSTANCE (威風堂々 — Elgar)
+ */
+function buildPompShow(): ShowDefinition {
+  const bpm = 108;
+  const totalBeats = 128; // 32 bars (~71s)
+  const notes: SynthNote[] = [];
+  const drums: DrumHit[] = [];
+  const cues: CueEvent[] = [];
+  const choreography: ChoreographyEvent[] = [];
+
+  // Elgar "Land of Hope and Glory" Trio melody in G Major (G4=67, A4=69, B4=71, C5=72, D5=74, E5=76)
+  const elgarPhraseA = [
+    { off: 0, dur: 1.9, midi: 71 }, // B4
+    { off: 2, dur: 0.9, midi: 69 }, // A4
+    { off: 3, dur: 0.9, midi: 67 }, // G4
+    { off: 4, dur: 1.4, midi: 66 }, // F#4
+    { off: 5.5, dur: 0.45, midi: 67 }, // G4
+    { off: 6, dur: 0.9, midi: 69 }, // A4
+    { off: 7, dur: 0.9, midi: 62 }, // D4
+    { off: 8, dur: 1.9, midi: 64 }, // E4
+    { off: 10, dur: 1.9, midi: 72 }, // C5
+    { off: 12, dur: 3.6, midi: 71 }, // B4
+  ];
+  const elgarPhraseB = [
+    { off: 0, dur: 1.9, midi: 69 }, // A4
+    { off: 2, dur: 0.9, midi: 67 }, // G4
+    { off: 3, dur: 0.9, midi: 66 }, // F#4
+    { off: 4, dur: 1.9, midi: 67 }, // G4
+    { off: 6, dur: 0.9, midi: 74 }, // D5
+    { off: 7, dur: 0.9, midi: 71 }, // B4
+    { off: 8, dur: 1.9, midi: 69 }, // A4
+    { off: 10, dur: 1.9, midi: 67 }, // G4
+    { off: 12, dur: 3.6, midi: 74 }, // D5
+  ];
+
+  const chords = [
+    [55, 59, 62], // G
+    [50, 54, 57], // D
+    [52, 55, 60], // C
+    [55, 59, 62], // G
+  ];
+  const bass = [43, 38, 36, 43];
+
+  for (let bar = 0; bar < totalBeats / 4; bar++) {
+    const b0 = bar * 4;
+    const ch = chords[bar % 4];
+    const root = bass[bar % 4];
+    const grand = bar >= 16;
+
+    for (const m of ch) {
+      notes.push({ beat: b0, durationBeats: 3.8, midi: m, voice: 'strings', velocity: grand ? 0.72 : 0.54 });
+    }
+    for (let s = 0; s < 4; s++) {
+      notes.push({ beat: b0 + s, durationBeats: 0.85, midi: root, voice: 'bass', velocity: 0.6 });
+      if (s === 0 || s === 2) {
+        notes.push({ beat: b0 + s, durationBeats: 0.7, midi: root + 12, voice: 'timpani', velocity: grand ? 0.82 : 0.55 });
+      }
+      drums.push({ beat: b0 + s, type: 'kick', velocity: grand ? 0.78 : 0.55 });
+      if (s === 1 || s === 3) drums.push({ beat: b0 + s, type: 'snare', velocity: grand ? 0.65 : 0.42 });
+    }
+
+    if (bar % 4 === 0) {
+      const ph = (bar / 4) % 2 === 0 ? elgarPhraseA : elgarPhraseB;
+      for (const n of ph) {
+        notes.push({
+          beat: b0 + n.off,
+          durationBeats: n.dur,
+          midi: n.midi,
+          voice: grand ? 'brass' : 'strings',
+          velocity: grand ? 0.88 : 0.7,
+        });
+      }
+    }
+    if (bar === 16 || bar === 24) {
+      drums.push({ beat: b0, type: 'crash', velocity: 0.85 });
+    }
+  }
+
+  choreography.push(
+    {
+      beat: 0,
+      durationBeats: 32,
+      banks: { fan: 0.85, matrix: 0.75, ring: 0.75, screen: 0.7 },
+      palette: 'valkyrie',
+      projection: 'hakata',
+      fanStyle: 'peacock',
+      swingMode: 'fan',
+      chaseMode: 'center-out',
+      bannerTitle: 'POMP & CIRCUMSTANCE',
+      bannerSubtitle: '11:00 Royal March · Peacock Fans & Super Geyser',
+    },
+    {
+      beat: 32,
+      durationBeats: 48,
+      banks: { punch: 0.9, fan: 0.95, matrix: 0.9, swing: 0.85, ring: 0.85, geyser: 0.9, screen: 0.85 },
+      fanStyle: 'dual',
+      punchPattern: 'step',
+      swingMode: 'cross',
+      chaseMode: 'wave',
+      punchOnBeats: [0, 2],
+      climax: true,
+    },
+    {
+      beat: 80,
+      durationBeats: 48,
+      banks: { punch: 1.0, fan: 1.0, matrix: 0.95, swing: 0.95, ring: 0.95, geyser: 1.0, screen: 0.95 },
+      fanStyle: 'dual',
+      punchPattern: 'volley',
+      swingMode: 'whip',
+      chaseMode: 'center-out',
+      punchOnBeats: [0, 2],
+      climax: true,
+      bannerTitle: 'ROYAL FINALE',
+      bannerSubtitle: 'Canal City Hakata Grand Salute',
+    }
+  );
+
+  let cueId = 1;
+  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
+    cues.push({ id: cueId++, beat, bank, durationBeats, type });
+  };
+  for (let b = 8; b < 120; b += 4) {
+    if (b === 32 || b === 64 || b === 96 || b === 116) push(b, 'climax', 2, 'climax');
+    else if ((b / 4) % 5 === 0) push(b, 'fan', 3, 'hold');
+    else if ((b / 4) % 5 === 1) push(b, 'punch', 1, 'tap');
+    else if ((b / 4) % 5 === 2) push(b, 'geyser', 3, 'hold');
+    else if ((b / 4) % 5 === 3) push(b, 'swing', 3, 'hold');
+    else push(b, 'ring', 2, 'tap');
+  }
+
+  return {
+    id: 'pomp',
+    title: 'POMP & CIRCUMSTANCE',
+    subtitle: '11:00 Classic · Elgar Triumphal March',
+    jpTitle: '威風堂々',
+    bpm,
+    totalBeats,
+    timeSignature: 4,
+    difficulty: 'Standard',
+    palette: 'valkyrie',
+    projection: 'hakata',
+    description:
+      'Elgar’s majestic 11:00 showpiece pairing warm ceremonial brass & strings with symmetrical Peacock Fan nozzles, a 26m Center Super Geyser, and timed Punch salutes.',
+    cues,
+    choreography,
+    notes,
+    drums,
+  };
+}
+
+/**
+ * 19:00 CANAL AQUA PANORAMA STYLE: NEW ERA ELECTRO-POP (新時代スタイル)
+ */
+function buildNewEraShow(): ShowDefinition {
   const bpm = 136;
   const totalBeats = 160; // ~70.5s
   const notes: SynthNote[] = [];
@@ -14,25 +571,24 @@ function buildNeoGenesisShow(): ShowDefinition {
   const cues: CueEvent[] = [];
   const choreography: ChoreographyEvent[] = [];
 
-  // F minor / Ab major uplifting synth-pop progression: Fm7 -> DbMaj7 -> Eb -> Cm7
   const chords = [
     [53, 60, 65, 68], // Fm
     [49, 61, 65, 68], // Db
     [51, 63, 67, 70], // Eb
     [48, 60, 63, 67], // Cm
   ];
-  const bassRoots = [41, 37, 39, 36]; // F2, Db2, Eb2, C2
+  const bassRoots = [41, 37, 39, 36];
 
-  const melodyPhrase = [
-    { off: 0, dur: 0.75, midi: 77 },
-    { off: 0.75, dur: 0.75, midi: 75 },
-    { off: 1.5, dur: 0.5, midi: 72 },
-    { off: 2.0, dur: 1.0, midi: 75 },
-    { off: 3.0, dur: 1.0, midi: 77 },
-    { off: 4.0, dur: 0.75, midi: 80 },
-    { off: 4.75, dur: 0.75, midi: 79 },
-    { off: 5.5, dur: 0.5, midi: 75 },
-    { off: 6.0, dur: 2.0, midi: 77 },
+  const hookMelody = [
+    { off: 0, dur: 0.7, midi: 77 },
+    { off: 0.75, dur: 0.7, midi: 75 },
+    { off: 1.5, dur: 0.45, midi: 72 },
+    { off: 2.0, dur: 0.9, midi: 75 },
+    { off: 3.0, dur: 0.9, midi: 77 },
+    { off: 4.0, dur: 0.7, midi: 80 },
+    { off: 4.75, dur: 0.7, midi: 79 },
+    { off: 5.5, dur: 0.45, midi: 75 },
+    { off: 6.0, dur: 1.8, midi: 77 },
   ];
 
   for (let bar = 0; bar < totalBeats / 4; bar++) {
@@ -42,91 +598,90 @@ function buildNeoGenesisShow(): ShowDefinition {
     const isChorus = (bar >= 12 && bar < 24) || bar >= 28;
     const isBreak = bar >= 24 && bar < 28;
 
-    // Pad chords every bar
     for (const m of ch) {
       notes.push({ beat: b0, durationBeats: 3.8, midi: m, voice: 'pad', velocity: isChorus ? 0.65 : 0.45 });
     }
 
-    // Driving octave synth bass
     if (!isBreak) {
       const step = isChorus ? 0.5 : 1;
       for (let s = 0; s < 4; s += step) {
-        const oct = s % 1 === 0.5 ? 12 : 0;
         notes.push({
           beat: b0 + s,
           durationBeats: step * 0.82,
-          midi: root + oct,
+          midi: root + (s % 1 === 0.5 ? 12 : 0),
           voice: 'bass',
-          velocity: isChorus ? 0.75 : 0.55,
-        });
-      }
-    }
-
-    // Sparkling arpeggios
-    for (let s = 0; s < 8; s++) {
-      notes.push({
-        beat: b0 + s * 0.5,
-        durationBeats: 0.4,
-        midi: ch[s % ch.length] + 12,
-        voice: 'arp',
-        velocity: isBreak ? 0.65 : 0.42,
-      });
-    }
-
-    // Lead hook on 2-bar phrases
-    if (bar % 2 === 0 && bar >= 4 && !isBreak) {
-      for (const m of melodyPhrase) {
-        notes.push({
-          beat: b0 + m.off,
-          durationBeats: m.dur * 0.9,
-          midi: m.midi + (isChorus ? 0 : -12),
-          voice: 'lead',
           velocity: isChorus ? 0.78 : 0.55,
         });
       }
     }
 
-    // Drums
+    for (let s = 0; s < 8; s++) {
+      notes.push({
+        beat: b0 + s * 0.5,
+        durationBeats: 0.38,
+        midi: ch[s % ch.length] + 12,
+        voice: 'arp',
+        velocity: isBreak ? 0.68 : 0.45,
+      });
+    }
+
+    if (bar % 2 === 0 && bar >= 4 && !isBreak) {
+      for (const m of hookMelody) {
+        notes.push({
+          beat: b0 + m.off,
+          durationBeats: m.dur,
+          midi: m.midi + (isChorus ? 0 : -12),
+          voice: isChorus ? 'lead' : 'strings',
+          velocity: isChorus ? 0.82 : 0.58,
+        });
+      }
+    }
+
     for (let beat = 0; beat < 4; beat++) {
       if (!isBreak) {
-        drums.push({ beat: b0 + beat, type: 'kick', velocity: isChorus ? 0.92 : 0.74 });
+        drums.push({ beat: b0 + beat, type: 'kick', velocity: isChorus ? 0.94 : 0.75 });
         if (beat === 1 || beat === 3) {
-          drums.push({ beat: b0 + beat, type: 'snare', velocity: isChorus ? 0.82 : 0.6 });
+          drums.push({ beat: b0 + beat, type: 'snare', velocity: isChorus ? 0.84 : 0.62 });
         }
       }
-      drums.push({ beat: b0 + beat + 0.5, type: 'hat', velocity: isChorus ? 0.65 : 0.4 });
+      drums.push({ beat: b0 + beat + 0.5, type: 'hat', velocity: isChorus ? 0.68 : 0.42 });
     }
     if (bar === 12 || bar === 28 || bar === 36) {
-      drums.push({ beat: b0, type: 'crash', velocity: 0.85 });
+      drums.push({ beat: b0, type: 'crash', velocity: 0.88 });
     }
   }
 
-  // Choreography timeline for Showcase & Director ambient automation
   choreography.push(
     {
       beat: 0,
       durationBeats: 16,
-      banks: { screen: 0.8, arches: 0.65, mini: 0.4 },
+      banks: { screen: 0.85, fan: 0.75, matrix: 0.5 },
       palette: 'neogenesis',
       projection: 'cyber',
+      fanStyle: 'sheet',
+      swingMode: 'fan',
       chaseMode: 'center-out',
-      oarsmenMode: 'fan',
-      bannerTitle: 'NEO GENESIS',
-      bannerSubtitle: 'Canal Aqua Panorama × Sun Plaza Stage',
+      bannerTitle: 'NEW ERA AQUA PANORAMA',
+      bannerSubtitle: '19:00 Synth-Pop × Use YouTube Sync for Real Ado Audio',
     },
     {
       beat: 16,
       durationBeats: 32,
-      banks: { mini: 0.8, oarsmen: 0.75, crown: 0.6, screen: 0.85 },
-      oarsmenMode: 'wave',
+      banks: { matrix: 0.85, swing: 0.8, fan: 0.85, ring: 0.65, screen: 0.85 },
+      fanStyle: 'dual',
+      swingMode: 'whip',
       chaseMode: 'ltr',
+      punchOnBeats: [0],
     },
     {
       beat: 48,
       durationBeats: 48,
-      banks: { shooters: 0.95, mini: 0.9, oarsmen: 0.95, crown: 0.85, arches: 0.8, screen: 0.95 },
-      oarsmenMode: 'crisscross',
+      banks: { punch: 0.95, fan: 0.95, matrix: 0.9, swing: 0.95, ring: 0.85, geyser: 0.9, screen: 0.9 },
+      fanStyle: 'dual',
+      punchPattern: 'volley',
+      swingMode: 'cross',
       chaseMode: 'center-out',
+      punchOnBeats: [0, 2],
       climax: true,
       bannerTitle: 'CHORUS SURGE',
       bannerSubtitle: '81 Nozzles Full Synchronization',
@@ -134,19 +689,22 @@ function buildNeoGenesisShow(): ShowDefinition {
     {
       beat: 96,
       durationBeats: 16,
-      banks: { screen: 0.9, arches: 0.85, spinners: 0.7 },
-      oarsmenMode: 'helix',
+      banks: { screen: 0.9, ring: 0.8, swing: 0.75 },
       palette: 'hakata',
       projection: 'aurora',
+      swingMode: 'wave',
     },
     {
       beat: 112,
       durationBeats: 48,
-      banks: { shooters: 1.0, mini: 1.0, oarsmen: 1.0, crown: 1.0, arches: 0.95, spinners: 0.9, screen: 1.0 },
+      banks: { punch: 1.0, fan: 1.0, matrix: 1.0, swing: 1.0, ring: 1.0, geyser: 1.0, screen: 1.0 },
       palette: 'neogenesis',
       projection: 'cyber',
-      oarsmenMode: 'crisscross',
+      fanStyle: 'dual',
+      punchPattern: 'alternate',
+      swingMode: 'whip',
       chaseMode: 'alternate',
+      punchOnBeats: [0, 2],
       strobe: true,
       climax: true,
       bannerTitle: 'GRAND FINALE',
@@ -154,66 +712,55 @@ function buildNeoGenesisShow(): ShowDefinition {
     }
   );
 
-  // Fair, musical playable Beat Cue Chart
   let cueId = 1;
-  const pushCue = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
+  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
     cues.push({ id: cueId++, beat, bank, durationBeats, type });
   };
-
-  // Intro & Verse (bars 2..11)
-  pushCue(8, 'screen', 4, 'hold');
-  pushCue(12, 'arches', 2, 'tap');
-  pushCue(16, 'mini', 2, 'tap');
-  pushCue(20, 'mini', 2, 'tap');
-  pushCue(24, 'oarsmen', 4, 'hold');
-  pushCue(28, 'crown', 2, 'tap');
-  pushCue(32, 'shooters', 1, 'tap');
-  pushCue(36, 'spinners', 4, 'hold');
-  pushCue(40, 'mini', 1, 'tap');
-  pushCue(42, 'arches', 1, 'tap');
-  pushCue(44, 'shooters', 1, 'tap');
-
-  // Chorus 1 (bars 12..23)
-  pushCue(48, 'climax', 2, 'climax');
-  pushCue(52, 'mini', 1, 'tap');
-  pushCue(54, 'oarsmen', 3, 'hold');
-  pushCue(58, 'shooters', 1, 'tap');
-  pushCue(60, 'crown', 2, 'tap');
-  pushCue(64, 'shooters', 1, 'tap');
-  pushCue(66, 'arches', 2, 'tap');
-  pushCue(70, 'spinners', 3, 'hold');
-  pushCue(74, 'mini', 1, 'tap');
-  pushCue(76, 'shooters', 1, 'tap');
-  pushCue(80, 'climax', 2, 'climax');
-  pushCue(84, 'oarsmen', 4, 'hold');
-  pushCue(90, 'crown', 2, 'tap');
-  pushCue(92, 'shooters', 1, 'tap');
-
-  // Bridge (bars 24..27)
-  pushCue(96, 'screen', 6, 'hold');
-  pushCue(100, 'arches', 4, 'hold');
-  pushCue(106, 'spinners', 4, 'hold');
-
-  // Final Chorus & Climax (bars 28..39)
-  pushCue(112, 'climax', 2, 'climax');
-  pushCue(116, 'shooters', 1, 'tap');
-  pushCue(118, 'mini', 1, 'tap');
-  pushCue(120, 'oarsmen', 4, 'hold');
-  pushCue(126, 'crown', 2, 'tap');
-  pushCue(128, 'shooters', 1, 'tap');
-  pushCue(130, 'arches', 2, 'tap');
-  pushCue(134, 'spinners', 2, 'tap');
-  pushCue(136, 'mini', 2, 'tap');
-  pushCue(140, 'shooters', 1, 'tap');
-  pushCue(144, 'climax', 2, 'climax');
-  pushCue(148, 'shooters', 1, 'tap');
-  pushCue(150, 'crown', 2, 'tap');
-  pushCue(152, 'climax', 2, 'climax');
+  push(8, 'screen', 4, 'hold');
+  push(12, 'fan', 2, 'tap');
+  push(16, 'matrix', 2, 'tap');
+  push(20, 'fan', 2, 'tap');
+  push(24, 'swing', 4, 'hold');
+  push(28, 'ring', 2, 'tap');
+  push(32, 'punch', 1, 'tap');
+  push(36, 'geyser', 4, 'hold');
+  push(40, 'matrix', 1, 'tap');
+  push(42, 'fan', 1, 'tap');
+  push(44, 'punch', 1, 'tap');
+  push(48, 'climax', 2, 'climax');
+  push(52, 'matrix', 1, 'tap');
+  push(54, 'swing', 3, 'hold');
+  push(58, 'punch', 1, 'tap');
+  push(60, 'ring', 2, 'tap');
+  push(64, 'punch', 1, 'tap');
+  push(66, 'fan', 2, 'tap');
+  push(70, 'geyser', 3, 'hold');
+  push(74, 'matrix', 1, 'tap');
+  push(76, 'punch', 1, 'tap');
+  push(80, 'climax', 2, 'climax');
+  push(84, 'swing', 4, 'hold');
+  push(90, 'ring', 2, 'tap');
+  push(92, 'punch', 1, 'tap');
+  push(96, 'screen', 6, 'hold');
+  push(100, 'fan', 4, 'hold');
+  push(106, 'ring', 4, 'hold');
+  push(112, 'climax', 2, 'climax');
+  push(116, 'punch', 1, 'tap');
+  push(118, 'matrix', 1, 'tap');
+  push(120, 'swing', 4, 'hold');
+  push(126, 'ring', 2, 'tap');
+  push(128, 'punch', 1, 'tap');
+  push(130, 'fan', 2, 'tap');
+  push(134, 'geyser', 2, 'tap');
+  push(140, 'punch', 1, 'tap');
+  push(144, 'climax', 2, 'climax');
+  push(148, 'punch', 1, 'tap');
+  push(152, 'climax', 2, 'climax');
 
   return {
-    id: 'neo-genesis',
-    title: 'NEO GENESIS',
-    subtitle: 'Canal Aqua Panorama × Cyber Pop',
+    id: 'new-era',
+    title: 'NEW ERA AQUA PANORAMA',
+    subtitle: '19:00 Synth-Pop · Pairs with Ado 新時代 YouTube Sync',
     jpTitle: '新時代アクアパノラマ',
     bpm,
     totalBeats,
@@ -222,421 +769,7 @@ function buildNeoGenesisShow(): ShowDefinition {
     palette: 'neogenesis',
     projection: 'cyber',
     description:
-      'High-voltage synth-pop tribute inspired by the Ado New Genesis Canal City fountain show. Features pneumatic Air Shooter drops and synchronized neon water curtains.',
-    cues,
-    choreography,
-    notes,
-    drums,
-  };
-}
-
-function buildValkyrieShow(): ShowDefinition {
-  const bpm = 128;
-  const totalBeats = 152; // ~71s
-  const notes: SynthNote[] = [];
-  const drums: DrumHit[] = [];
-  const cues: CueEvent[] = [];
-  const choreography: ChoreographyEvent[] = [];
-
-  // Heroic minor fanfare: Am - F - Dm - E7
-  const chords = [
-    [57, 60, 64, 69], // Am
-    [53, 57, 60, 65], // F
-    [50, 53, 57, 62], // Dm
-    [52, 56, 59, 64], // E
-  ];
-  const bassRoots = [45, 41, 38, 40];
-
-  // Classic galloping motif intervals
-  const motif = [
-    { off: 0, dur: 0.75, midi: 69 },
-    { off: 0.75, dur: 0.25, midi: 72 },
-    { off: 1.0, dur: 1.0, midi: 76 },
-    { off: 2.0, dur: 0.75, midi: 72 },
-    { off: 2.75, dur: 0.25, midi: 76 },
-    { off: 3.0, dur: 1.0, midi: 81 },
-  ];
-
-  for (let bar = 0; bar < totalBeats / 4; bar++) {
-    const b0 = bar * 4;
-    const ch = chords[bar % 4];
-    const root = bassRoots[bar % 4];
-    const isGrand = bar >= 8;
-
-    for (const m of ch) {
-      notes.push({ beat: b0, durationBeats: 3.7, midi: m, voice: 'pad', velocity: isGrand ? 0.65 : 0.45 });
-    }
-
-    // Galloping brass bass
-    for (let s = 0; s < 4; s++) {
-      notes.push({ beat: b0 + s, durationBeats: 0.65, midi: root, voice: 'bass', velocity: 0.7 });
-      notes.push({ beat: b0 + s + 0.66, durationBeats: 0.28, midi: root + 12, voice: 'bass', velocity: 0.5 });
-    }
-
-    if (bar % 2 === 0 && bar >= 2) {
-      for (const m of motif) {
-        notes.push({
-          beat: b0 + m.off,
-          durationBeats: m.dur * 0.9,
-          midi: m.midi,
-          voice: 'lead',
-          velocity: isGrand ? 0.8 : 0.58,
-        });
-      }
-    }
-
-    for (let beat = 0; beat < 4; beat++) {
-      drums.push({ beat: b0 + beat, type: 'kick', velocity: isGrand ? 0.95 : 0.72 });
-      drums.push({ beat: b0 + beat + 0.66, type: 'hat', velocity: 0.45 });
-      if (beat === 1 || beat === 3) {
-        drums.push({ beat: b0 + beat, type: 'snare', velocity: isGrand ? 0.85 : 0.62 });
-      }
-    }
-    if (bar % 8 === 0 && bar > 0) {
-      drums.push({ beat: b0, type: 'crash', velocity: 0.88 });
-    }
-  }
-
-  choreography.push(
-    {
-      beat: 0,
-      durationBeats: 32,
-      banks: { crown: 0.7, oarsmen: 0.75, screen: 0.7 },
-      palette: 'valkyrie',
-      projection: 'fireworks',
-      oarsmenMode: 'fan',
-      chaseMode: 'center-out',
-      bannerTitle: 'VALKYRIE OVERTURE',
-      bannerSubtitle: 'Symphonic Brass & Gold Shooters',
-    },
-    {
-      beat: 32,
-      durationBeats: 48,
-      banks: { shooters: 0.95, oarsmen: 0.95, mini: 0.85, crown: 0.8, arches: 0.75, screen: 0.85 },
-      oarsmenMode: 'crisscross',
-      chaseMode: 'alternate',
-      climax: true,
-    },
-    {
-      beat: 80,
-      durationBeats: 72,
-      banks: { shooters: 1.0, mini: 0.95, oarsmen: 1.0, crown: 1.0, arches: 0.9, spinners: 0.85, screen: 1.0 },
-      oarsmenMode: 'helix',
-      chaseMode: 'center-out',
-      climax: true,
-      bannerTitle: 'SYMPHONIC CLIMAX',
-      bannerSubtitle: 'Sun Plaza Full Brass Volley',
-    }
-  );
-
-  let cueId = 1;
-  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
-    cues.push({ id: cueId++, beat, bank, durationBeats, type });
-  };
-
-  push(8, 'crown', 4, 'hold');
-  push(12, 'oarsmen', 4, 'hold');
-  push(16, 'shooters', 1, 'tap');
-  push(20, 'mini', 2, 'tap');
-  push(24, 'arches', 3, 'hold');
-  push(28, 'shooters', 1, 'tap');
-  push(32, 'climax', 2, 'climax');
-  push(36, 'oarsmen', 4, 'hold');
-  push(42, 'shooters', 1, 'tap');
-  push(44, 'crown', 2, 'tap');
-  push(48, 'shooters', 1, 'tap');
-  push(52, 'spinners', 4, 'hold');
-  push(58, 'mini', 1, 'tap');
-  push(60, 'shooters', 1, 'tap');
-  push(64, 'climax', 2, 'climax');
-  push(70, 'arches', 3, 'hold');
-  push(76, 'mini', 2, 'tap');
-  push(80, 'climax', 2, 'climax');
-  push(84, 'shooters', 1, 'tap');
-  push(88, 'oarsmen', 4, 'hold');
-  push(94, 'crown', 2, 'tap');
-  push(96, 'shooters', 1, 'tap');
-  push(100, 'spinners', 4, 'hold');
-  push(106, 'mini', 2, 'tap');
-  push(112, 'climax', 2, 'climax');
-  push(116, 'shooters', 1, 'tap');
-  push(120, 'arches', 3, 'hold');
-  push(126, 'crown', 2, 'tap');
-  push(132, 'shooters', 1, 'tap');
-  push(136, 'climax', 2, 'climax');
-  push(142, 'shooters', 1, 'tap');
-
-  return {
-    id: 'valkyrie',
-    title: 'VALKYRIE OVERTURE',
-    subtitle: 'Ride of the Valkyries × Gold Volley',
-    jpTitle: 'ワルキューレの騎行',
-    bpm,
-    totalBeats,
-    timeSignature: 4,
-    difficulty: 'Maestro',
-    palette: 'valkyrie',
-    projection: 'fireworks',
-    description:
-      'Dramatic orchestral tribute to Canal City’s legendary Ride of the Valkyries show, pairing towering golden Air Shooter salvos with crisscrossing Oarsmen.',
-    cues,
-    choreography,
-    notes,
-    drums,
-  };
-}
-
-function buildHakataSplashShow(): ShowDefinition {
-  const bpm = 144;
-  const totalBeats = 168; // ~70s
-  const notes: SynthNote[] = [];
-  const drums: DrumHit[] = [];
-  const cues: CueEvent[] = [];
-  const choreography: ChoreographyEvent[] = [];
-
-  // Bright playful J-Pop progression: C - G - Am - F
-  const chords = [
-    [60, 64, 67, 72],
-    [55, 59, 62, 67],
-    [57, 60, 64, 69],
-    [53, 57, 60, 65],
-  ];
-  const bassRoots = [36, 43, 45, 41];
-  const bouncyLead = [72, 76, 79, 76, 81, 79, 76, 74];
-
-  for (let bar = 0; bar < totalBeats / 4; bar++) {
-    const b0 = bar * 4;
-    const ch = chords[bar % 4];
-    const root = bassRoots[bar % 4];
-    const energyBar = bar >= 8;
-
-    for (const m of ch) {
-      notes.push({ beat: b0, durationBeats: 3.6, midi: m, voice: 'pad', velocity: 0.48 });
-    }
-
-    for (let s = 0; s < 8; s++) {
-      notes.push({
-        beat: b0 + s * 0.5,
-        durationBeats: 0.38,
-        midi: root + (s % 2 === 1 ? 12 : 0),
-        voice: 'bass',
-        velocity: energyBar ? 0.72 : 0.52,
-      });
-      notes.push({
-        beat: b0 + s * 0.5,
-        durationBeats: 0.35,
-        midi: bouncyLead[s] + (bar % 2 === 1 ? 2 : 0),
-        voice: s % 2 === 0 ? 'lead' : 'arp',
-        velocity: energyBar ? 0.65 : 0.45,
-      });
-    }
-
-    for (let beat = 0; beat < 4; beat++) {
-      drums.push({ beat: b0 + beat, type: 'kick', velocity: 0.85 });
-      drums.push({ beat: b0 + beat + 0.5, type: 'hat', velocity: 0.55 });
-      if (beat === 1 || beat === 3) {
-        drums.push({ beat: b0 + beat, type: 'snare', velocity: 0.76 });
-      }
-    }
-    if (bar % 8 === 0) drums.push({ beat: b0, type: 'crash', velocity: 0.8 });
-  }
-
-  choreography.push(
-    {
-      beat: 0,
-      durationBeats: 32,
-      banks: { mini: 0.85, arches: 0.9, screen: 0.75 },
-      palette: 'prism',
-      projection: 'hakata',
-      chaseMode: 'ltr',
-      oarsmenMode: 'wave',
-      bannerTitle: 'HAKATA SPLASH!',
-      bannerSubtitle: 'Festival Colors & Laminar Leaps',
-    },
-    {
-      beat: 32,
-      durationBeats: 64,
-      banks: { mini: 0.95, arches: 0.95, spinners: 0.85, crown: 0.8, oarsmen: 0.85, screen: 0.8 },
-      chaseMode: 'alternate',
-      oarsmenMode: 'helix',
-      climax: true,
-    },
-    {
-      beat: 96,
-      durationBeats: 72,
-      banks: { shooters: 0.95, mini: 1.0, oarsmen: 0.95, crown: 0.95, arches: 1.0, spinners: 0.95, screen: 0.95 },
-      chaseMode: 'center-out',
-      oarsmenMode: 'crisscross',
-      climax: true,
-      bannerTitle: 'RAINBOW FINALE',
-      bannerSubtitle: 'Hakata Canal Splash',
-    }
-  );
-
-  let cueId = 1;
-  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
-    cues.push({ id: cueId++, beat, bank, durationBeats, type });
-  };
-
-  for (let b = 8; b < 156; b += 4) {
-    const step = (b / 4) % 7;
-    if (b === 32 || b === 64 || b === 96 || b === 128 || b === 148) {
-      push(b, 'climax', 2, 'climax');
-    } else if (step === 0) {
-      push(b, 'mini', 2, 'tap');
-    } else if (step === 1) {
-      push(b, 'arches', 3, 'hold');
-    } else if (step === 2) {
-      push(b, 'shooters', 1, 'tap');
-    } else if (step === 3) {
-      push(b, 'spinners', 3, 'hold');
-    } else if (step === 4) {
-      push(b, 'oarsmen', 3, 'hold');
-    } else if (step === 5) {
-      push(b, 'crown', 2, 'tap');
-    } else {
-      push(b, 'shooters', 1, 'tap');
-    }
-  }
-
-  return {
-    id: 'hakata-splash',
-    title: 'HAKATA FESTIVAL SPLASH',
-    subtitle: 'Upbeat Pop × Laminar Prism',
-    jpTitle: '博多フェスティバル・スプラッシュ',
-    bpm,
-    totalBeats,
-    timeSignature: 4,
-    difficulty: 'Energetic',
-    palette: 'prism',
-    projection: 'hakata',
-    description:
-      'Playful high-tempo Fukuoka festival showcase bursting with jumping Laminar Arches, rapid alternating Mini-Shooter chases, and full-spectrum prism colors.',
-    cues,
-    choreography,
-    notes,
-    drums,
-  };
-}
-
-function buildBlueDanubeShow(): ShowDefinition {
-  const bpm = 108;
-  const totalBeats = 132; // 44 waltz bars (~73s)
-  const notes: SynthNote[] = [];
-  const drums: DrumHit[] = [];
-  const cues: CueEvent[] = [];
-  const choreography: ChoreographyEvent[] = [];
-
-  // Elegant D major / A7 3/4 Waltz
-  const waltzBars = [
-    { root: 38, chord: [62, 66, 69] }, // D
-    { root: 38, chord: [62, 66, 69] }, // D
-    { root: 45, chord: [61, 64, 69] }, // A
-    { root: 45, chord: [61, 64, 69] }, // A
-    { root: 43, chord: [62, 67, 71] }, // G
-    { root: 38, chord: [62, 66, 69] }, // D
-    { root: 45, chord: [61, 64, 67] }, // A7
-    { root: 38, chord: [62, 66, 69] }, // D
-  ];
-
-  const waltzMelody = [62, 66, 69, 74, 74, 74, 69, 66, 62, 64, 67, 71, 74, 73, 71, 69];
-
-  for (let bar = 0; bar < totalBeats / 3; bar++) {
-    const b0 = bar * 3;
-    const wb = waltzBars[bar % waltzBars.length];
-
-    // Classic Oom-pah-pah 3/4 waltz pulse
-    notes.push({ beat: b0, durationBeats: 0.9, midi: wb.root, voice: 'bass', velocity: 0.6 });
-    for (const m of wb.chord) {
-      notes.push({ beat: b0, durationBeats: 2.8, midi: m, voice: 'pad', velocity: 0.48 });
-      notes.push({ beat: b0 + 1, durationBeats: 0.65, midi: m, voice: 'arp', velocity: 0.42 });
-      notes.push({ beat: b0 + 2, durationBeats: 0.65, midi: m, voice: 'arp', velocity: 0.38 });
-    }
-
-    const melNote = waltzMelody[bar % waltzMelody.length];
-    notes.push({
-      beat: b0,
-      durationBeats: 2.5,
-      midi: melNote,
-      voice: 'lead',
-      velocity: bar >= 16 ? 0.65 : 0.48,
-    });
-
-    drums.push({ beat: b0, type: 'kick', velocity: 0.52 });
-    drums.push({ beat: b0 + 1, type: 'hat', velocity: 0.35 });
-    drums.push({ beat: b0 + 2, type: 'hat', velocity: 0.3 });
-    if (bar === 16 || bar === 32) {
-      drums.push({ beat: b0, type: 'crash', velocity: 0.65 });
-    }
-  }
-
-  choreography.push(
-    {
-      beat: 0,
-      durationBeats: 36,
-      banks: { oarsmen: 0.72, screen: 0.85, arches: 0.65 },
-      palette: 'hakata',
-      projection: 'aurora',
-      oarsmenMode: 'fan',
-      chaseMode: 'center-out',
-      bannerTitle: 'BLUE DANUBE SERENADE',
-      bannerSubtitle: 'Graceful Waltz Along the Hakata Canal',
-    },
-    {
-      beat: 36,
-      durationBeats: 48,
-      banks: { oarsmen: 0.9, crown: 0.85, arches: 0.85, spinners: 0.7, screen: 0.9 },
-      oarsmenMode: 'wave',
-      chaseMode: 'ltr',
-    },
-    {
-      beat: 84,
-      durationBeats: 48,
-      banks: { shooters: 0.85, mini: 0.75, oarsmen: 0.95, crown: 0.95, arches: 0.9, spinners: 0.85, screen: 0.95 },
-      oarsmenMode: 'fan',
-      climax: true,
-      bannerTitle: 'WALTZ CRESCENDO',
-      bannerSubtitle: 'Golden & Aqua Harmony',
-    }
-  );
-
-  let cueId = 1;
-  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
-    cues.push({ id: cueId++, beat, bank, durationBeats, type });
-  };
-
-  for (let b = 6; b < 123; b += 6) {
-    const idx = (b / 6) % 6;
-    if (b === 48 || b === 96 || b === 120) {
-      push(b, 'climax', 2, 'climax');
-    } else if (idx === 0) {
-      push(b, 'oarsmen', 4.5, 'hold');
-    } else if (idx === 1) {
-      push(b, 'arches', 3, 'hold');
-    } else if (idx === 2) {
-      push(b, 'crown', 3, 'hold');
-    } else if (idx === 3) {
-      push(b, 'spinners', 4.5, 'hold');
-    } else if (idx === 4) {
-      push(b, 'shooters', 1.5, 'tap');
-    } else {
-      push(b, 'screen', 4.5, 'hold');
-    }
-  }
-
-  return {
-    id: 'blue-danube',
-    title: 'BLUE DANUBE SERENADE',
-    subtitle: 'Classical 3/4 Waltz × Graceful Oarsmen',
-    jpTitle: '美しき青きドナウ',
-    bpm,
-    totalBeats,
-    timeSignature: 3,
-    difficulty: 'Standard',
-    palette: 'hakata',
-    projection: 'aurora',
-    description:
-      'Graceful waltz choreography inspired by Canal City’s classic daytime & twilight show—featuring fluid Oarsmen waves, blooming Crown Rings, and tranquil mist curtains.',
+      'High-energy 19:00 Aqua Panorama choreography inspired by Ado’s New Genesis at Canal City. Open Music / YouTube Sync to play alongside the real YouTube track or your own MP3!',
     cues,
     choreography,
     notes,
@@ -645,10 +778,10 @@ function buildBlueDanubeShow(): ShowDefinition {
 }
 
 export const SHOWS: readonly ShowDefinition[] = [
-  buildNeoGenesisShow(),
   buildValkyrieShow(),
-  buildHakataSplashShow(),
   buildBlueDanubeShow(),
+  buildPompShow(),
+  buildNewEraShow(),
 ];
 
 export function getShowById(id: string): ShowDefinition {

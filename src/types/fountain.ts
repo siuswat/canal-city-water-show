@@ -1,10 +1,10 @@
 export type BankId =
-  | 'shooters'
-  | 'mini'
-  | 'oarsmen'
-  | 'crown'
-  | 'arches'
-  | 'spinners'
+  | 'punch'
+  | 'fan'
+  | 'matrix'
+  | 'swing'
+  | 'ring'
+  | 'geyser'
   | 'screen';
 
 export type PaletteId =
@@ -19,9 +19,13 @@ export type GameMode = 'director' | 'sandbox' | 'showcase';
 export type TimeOfDay = 'night' | 'dusk' | 'day';
 export type CameraPreset = 'stage' | 'nozzle' | 'balcony' | 'atrium' | 'auto';
 export type ProjectionTheme = 'hakata' | 'cyber' | 'aurora' | 'fireworks' | 'off';
-export type OarsmenMode = 'manual' | 'fan' | 'crisscross' | 'wave' | 'helix';
-export type ChaseMode = 'ltr' | 'rtl' | 'center-out' | 'alternate' | 'all';
-export type FormationId = 'finale' | 'peacock' | 'domino' | 'aquatree' | 'stop';
+
+export type FanStyle = 'sheet' | 'peacock' | 'dual';
+export type PunchPattern = 'volley' | 'center-pair' | 'sweep-lr' | 'alternate' | 'step';
+export type SwingMode = 'whip' | 'cross' | 'fan' | 'wave' | 'manual';
+export type ChaseMode = 'wave' | 'ltr' | 'rtl' | 'center-out' | 'alternate' | 'all';
+export type FormationId = 'finale' | 'fan-punch' | 'whip-cross' | 'aquatree' | 'stop';
+export type MusicSourceMode = 'builtin' | 'youtube' | 'audiofile';
 export type HitJudgment = 'perfect' | 'great' | 'good' | 'miss';
 
 export interface FountainBankSpec {
@@ -38,106 +42,106 @@ export interface FountainBankSpec {
 }
 
 export const BANK_ORDER: readonly BankId[] = [
-  'shooters',
-  'mini',
-  'oarsmen',
-  'crown',
-  'arches',
-  'spinners',
+  'punch',
+  'fan',
+  'matrix',
+  'swing',
+  'ring',
+  'geyser',
   'screen',
 ] as const;
 
 export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
   {
-    id: 'shooters',
+    id: 'punch',
     index: 0,
-    name: 'Air Shooters',
-    jpName: 'エアシューター',
-    shortName: 'Shooters',
-    count: 7,
+    name: 'Punch Shooters',
+    jpName: '強力エアシューター',
+    shortName: 'Punch Cannons',
+    count: 8,
     key: '1',
-    defaultColor: '#38d4e8',
-    maxHeightMeters: 22,
+    defaultColor: '#ff705c',
+    maxHeightMeters: 25,
     description:
-      '7 pneumatic high-pressure cannons firing explosive 22m water columns into the atrium.',
+      '8 compressed-air pneumatic cannons (4 central pairs) blasting opaque frothy dome-capped 25m water slugs with explosive bass booms.',
   },
   {
-    id: 'mini',
+    id: 'fan',
     index: 1,
-    name: 'Mini Shooters',
-    jpName: 'ミニシューター',
-    shortName: 'Mini Row',
-    count: 16,
-    key: '2',
-    defaultColor: '#5cf2d6',
-    maxHeightMeters: 8.5,
-    description:
-      '16 rapid-fire staccato front jets built for rhythmic sequential waves and domino chases.',
-  },
-  {
-    id: 'oarsmen',
-    index: 2,
-    name: 'Swinging Oarsmen',
-    jpName: 'スイングジェット',
-    shortName: 'Oarsmen',
+    name: 'Fan Nozzles',
+    jpName: 'ファンノズル',
+    shortName: 'Fan Nozzles',
     count: 12,
-    key: '3',
-    defaultColor: '#f3be57',
-    maxHeightMeters: 13.5,
+    key: '2',
+    defaultColor: '#38d4e8',
+    maxHeightMeters: 5,
     description:
-      '12 motorized dual-axis gimbal nozzles weaving crisscrossing, fanned, and helical water ribbons.',
+      '12 front Sun Plaza nozzles producing crisp 60° flat V-fan water sheets and 9-finger splayed peacock fans with dedicated RGB uplights.',
   },
   {
-    id: 'crown',
+    id: 'matrix',
+    index: 2,
+    name: 'Straight Matrix',
+    jpName: 'ストレート噴水列',
+    shortName: 'Straight Row',
+    count: 20,
+    key: '3',
+    defaultColor: '#5cf2d6',
+    maxHeightMeters: 14,
+    description:
+      '20 vertical straight columns in two parallel curving canal rows, each seated inside a white circular submerged LED ring housing.',
+  },
+  {
+    id: 'swing',
     index: 3,
-    name: 'Crown Ring',
-    jpName: 'クラウンリング',
-    shortName: 'Crown',
+    name: 'Swing Whips',
+    jpName: 'スイングジェット',
+    shortName: 'Swing Whips',
     count: 12,
     key: '4',
-    defaultColor: '#ff875c',
-    maxHeightMeters: 12,
+    defaultColor: '#f3be57',
+    maxHeightMeters: 13,
     description:
-      '12 concentric blooming nozzles framing a towering central lotus spire.',
+      '12 angled black motorized tubular barrels carving rapid sinusoidal S-curve water whips and high crossing parabolic arcs.',
   },
   {
-    id: 'arches',
+    id: 'ring',
     index: 4,
-    name: 'Laminar Arches',
-    jpName: 'アーチジェット',
-    shortName: 'Arches',
-    count: 10,
+    name: 'Bouquet Rings',
+    jpName: 'サークルリング',
+    shortName: 'Bouquet Ring',
+    count: 12,
     key: '5',
     defaultColor: '#7be3ff',
-    maxHeightMeters: 6.5,
+    maxHeightMeters: 10,
     description:
-      '10 glassy laminar streams arcing cleanly across the Sun Plaza canal basin.',
+      '12 nozzles arranged in twin symmetric 6-jet circular flower-crown clusters flanking the center canal.',
   },
   {
-    id: 'spinners',
+    id: 'geyser',
     index: 5,
-    name: 'Vortex Spinners',
-    jpName: 'ロータリージェット',
-    shortName: 'Spinners',
-    count: 8,
+    name: 'Super Geyser',
+    jpName: 'センター大噴水',
+    shortName: 'Super Geyser',
+    count: 3,
     key: '6',
     defaultColor: '#ffd46e',
-    maxHeightMeters: 9.5,
+    maxHeightMeters: 26,
     description:
-      '8 twin-orifice rotary nozzles spinning corkscrew helixes and shimmering spray fans.',
+      '3 high-pressure central liquid towers (1 towering main spire + 2 flank spires) rising past the 5th-floor balconies.',
   },
   {
     id: 'screen',
     index: 6,
     name: 'Water Screen',
     jpName: 'ウォータースクリーン',
-    shortName: 'Mist Fan',
-    count: 16,
+    shortName: 'Water Screen',
+    count: 14,
     key: '7',
     defaultColor: '#d4f6ff',
-    maxHeightMeters: 11,
+    maxHeightMeters: 13,
     description:
-      '16 rear semicircular mist fan nozzles forming a luminous curtain beneath the Aqua Panorama wall.',
+      '14 rear semicircular manifold nozzles creating the wide water-curtain projection veil in front of Grand Hyatt Fukuoka.',
   },
 ] as const;
 
@@ -203,6 +207,35 @@ export const COLOR_PALETTES: Record<PaletteId, PaletteSpec> = {
   },
 };
 
+export interface YouTubePreset {
+  id: string;
+  title: string;
+  label: string;
+}
+
+export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
+  {
+    id: '__xQgvgZaLs',
+    title: 'Ado — 新時代 (New Genesis) @ Canal City Hakata',
+    label: 'Ado 新時代',
+  },
+  {
+    id: 'MFI1M80tz7I',
+    title: 'Ride of the Valkyries (Nozzle Up) @ Canal City',
+    label: 'Valkyries Nozzle Up',
+  },
+  {
+    id: 'i2BGXwLyxHY',
+    title: 'Time To Say Goodbye (Nozzle Up) @ Canal City',
+    label: 'Time To Say Goodbye',
+  },
+  {
+    id: 'nfPnoF3CS0A',
+    title: 'The Blue Danube 60fps @ Canal City Hakata',
+    label: 'Blue Danube',
+  },
+];
+
 export interface CueEvent {
   id: number;
   beat: number;
@@ -217,11 +250,14 @@ export interface ChoreographyEvent {
   durationBeats: number;
   banks: Partial<Record<BankId, number>>;
   palette?: PaletteId;
-  oarsmenMode?: OarsmenMode;
+  fanStyle?: FanStyle;
+  punchPattern?: PunchPattern;
+  swingMode?: SwingMode;
   chaseMode?: ChaseMode;
   projection?: ProjectionTheme;
   strobe?: boolean;
   climax?: boolean;
+  punchOnBeats?: number[]; // e.g. [0, 2] triggers punch cannon on those beat offsets inside bar
   bannerTitle?: string;
   bannerSubtitle?: string;
 }
@@ -231,7 +267,7 @@ export interface SynthNote {
   durationBeats: number;
   midi: number;
   velocity?: number;
-  voice: 'lead' | 'pad' | 'bass' | 'arp';
+  voice: 'brass' | 'strings' | 'timpani' | 'harp' | 'lead' | 'pad' | 'bass' | 'arp';
 }
 
 export interface DrumHit {
@@ -260,7 +296,16 @@ export interface ShowDefinition {
 
 export interface RecordedEvent {
   timeOffset: number;
-  kind: 'bank' | 'climax' | 'palette' | 'oarsmenMode' | 'chaseMode' | 'formation' | 'aim';
+  kind:
+    | 'bank'
+    | 'climax'
+    | 'palette'
+    | 'fanStyle'
+    | 'punchPattern'
+    | 'swingMode'
+    | 'chaseMode'
+    | 'formation'
+    | 'aim';
   bank?: BankId;
   value?: number;
   strValue?: string;
@@ -293,4 +338,5 @@ export interface AudioEnergy {
   mid: number;
   high: number;
   overall: number;
+  bassOnset: boolean;
 }

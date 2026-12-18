@@ -74,12 +74,12 @@
             </button>
           </div>
 
-          <!-- Venue & Camera Toolbar (Modern Web Guidance Toolbar Pattern) -->
+          <!-- Venue & Camera Toolbar -->
           <div
             class="venue-toolbar"
             role="toolbar"
             focusgroup="toolbar wrap"
-            aria-label="Camera, Lighting, and Audio Controls"
+            aria-label="Camera, Lighting, Music, and Audio Controls"
             aria-controls="scene-canvas"
           >
             <div role="group" aria-label="Camera Presets" class="tb-group">
@@ -116,7 +116,17 @@
 
             <span role="separator" aria-orientation="vertical" class="tb-sep"></span>
 
-            <div role="group" aria-label="Audio and Guide" class="tb-group">
+            <div role="group" aria-label="Music, Audio, and Guide" class="tb-group">
+              <button
+                type="button"
+                class="tb-btn"
+                id="music-btn"
+                aria-pressed="false"
+                aria-controls="music-dock"
+                title="Sync Real YouTube Video or Upload MP3 Music"
+              >
+                Music / YouTube
+              </button>
               <button type="button" class="tb-btn" id="mute-btn" aria-pressed="false" title="Mute / Unmute Audio (M)">
                 Sound On
               </button>
@@ -135,6 +145,68 @@
         </header>
 
         <p id="live-status" role="status" class="sr-only"></p>
+
+        <!-- Toggleable Real Music & YouTube Sync Floating Dock -->
+        <aside class="music-dock" id="music-dock" hidden aria-label="Real Music and YouTube Sync">
+          <div class="music-dock-head">
+            <span class="music-dock-title">Music &amp; YouTube Sync</span>
+            <button type="button" class="pill-btn" id="close-music-dock-btn">Close</button>
+          </div>
+
+          <div class="pill-row">
+            <button type="button" class="pill-btn" data-music-src="builtin" aria-pressed="true">Built-In Orchestra</button>
+            <button type="button" class="pill-btn" data-music-src="youtube" aria-pressed="false">YouTube Sync</button>
+            <button type="button" class="pill-btn" data-music-src="audiofile" aria-pressed="false">MP3 / Audio File</button>
+          </div>
+
+          <!-- YouTube Sync Pane -->
+          <div class="music-pane" id="pane-youtube" hidden>
+            <div class="yt-presets" id="yt-presets"></div>
+            <div class="yt-url-row">
+              <label class="sr-only" for="yt-url-input">YouTube URL or Video ID</label>
+              <input
+                type="text"
+                id="yt-url-input"
+                class="yt-input"
+                placeholder="Paste YouTube URL or ID (e.g. __xQgvgZaLs)"
+              />
+              <button type="button" class="pill-btn" id="yt-load-btn">Load</button>
+            </div>
+            <div class="yt-frame-wrap">
+              <iframe
+                id="yt-iframe"
+                title="YouTube Canal City Music Reference Player"
+                allow="autoplay; encrypted-media; picture-in-picture"
+                referrerpolicy="strict-origin-when-cross-origin"
+              ></iframe>
+            </div>
+            <p class="music-note">
+              Built-in orchestra auto-mutes while YouTube plays; pneumatic Punch Shooter booms &amp; water spray stay live!
+            </p>
+          </div>
+
+          <!-- Custom MP3 / WAV Player Pane -->
+          <div class="music-pane" id="pane-audiofile" hidden>
+            <div class="mp3-controls">
+              <label for="audio-file-input" class="pill-btn file-label">Choose MP3 / WAV</label>
+              <input type="file" id="audio-file-input" accept="audio/*" class="sr-only" />
+              <span class="mp3-name mono" id="mp3-name">No audio loaded</span>
+            </div>
+            <div class="pill-row">
+              <button type="button" class="pill-btn" id="mp3-play-btn" aria-disabled="true">Play</button>
+              <button type="button" class="pill-btn" id="mp3-pause-btn" aria-disabled="true">Pause</button>
+              <button type="button" class="pill-btn" id="mp3-stop-btn" aria-disabled="true">Stop</button>
+              <button type="button" class="pill-btn" id="auto-dance-btn" aria-pressed="true">Auto-Dance to Beat</button>
+            </div>
+            <div class="mp3-time mono" id="mp3-time">0:00 / 0:00</div>
+          </div>
+
+          <div class="music-pane" id="pane-builtin">
+            <p class="music-note">
+              Built-in orchestral &amp; concert synth active (Valkyries, Blue Danube, Pomp &amp; Circumstance, New Era). Switch to YouTube Sync or upload your own MP3 anytime.
+            </p>
+          </div>
+        </aside>
 
         <!-- Bottom Console Area -->
         <div class="bottom-deck-wrap">
@@ -158,7 +230,7 @@
 
                 <div class="slider-row">
                   <div class="slider-head">
-                    <label for="slider-aim">Oarsmen Aim (Q / E)</label>
+                    <label for="slider-aim">Swing Manual Aim (Q / E)</label>
                     <output for="slider-aim" id="out-aim" class="mono">0°</output>
                   </div>
                   <input type="range" id="slider-aim" min="-100" max="100" step="1" value="0" aria-valuetext="Center 0 degrees" />
@@ -166,7 +238,7 @@
 
                 <div class="slider-row">
                   <div class="slider-head">
-                    <label for="slider-chase">Chase / Sweep Speed</label>
+                    <label for="slider-chase">Whip &amp; Chase Speed</label>
                     <output for="slider-chase" id="out-chase" class="mono">1.0x</output>
                   </div>
                   <input type="range" id="slider-chase" min="30" max="260" step="5" value="100" aria-valuetext="1.0x speed" />
@@ -181,35 +253,41 @@
                 </div>
               </div>
 
-              <!-- Column 2: Oarsmen & Mini Chase Patterns + Trigger Mode -->
+              <!-- Column 2: Fan Style, Punch Pattern, Swing Mode, Matrix Chase -->
               <div class="drawer-col">
                 <div class="control-block">
-                  <span class="block-label">Pad Trigger Mode</span>
+                  <span class="block-label">Pad Mode &amp; Fan Nozzle Style</span>
                   <div class="pill-row">
-                    <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold (Momentary)</button>
-                    <button type="button" class="pill-btn" data-trigger="latch" aria-pressed="false">Latch (Toggle)</button>
+                    <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold</button>
+                    <button type="button" class="pill-btn" data-trigger="latch" aria-pressed="false">Latch</button>
+                    <button type="button" class="pill-btn" data-fan="sheet" aria-pressed="false">V-Sheet</button>
+                    <button type="button" class="pill-btn" data-fan="peacock" aria-pressed="false">Peacock</button>
+                    <button type="button" class="pill-btn" data-fan="dual" aria-pressed="true">Dual Fan</button>
                   </div>
                 </div>
 
                 <div class="control-block">
-                  <span class="block-label">Oarsmen Articulation</span>
+                  <span class="block-label">Punch Shooter Firing Pattern</span>
                   <div class="pill-row">
-                    <button type="button" class="pill-btn" data-oars="fan" aria-pressed="true">Fan</button>
-                    <button type="button" class="pill-btn" data-oars="crisscross" aria-pressed="false">Crisscross</button>
-                    <button type="button" class="pill-btn" data-oars="wave" aria-pressed="false">Wave</button>
-                    <button type="button" class="pill-btn" data-oars="helix" aria-pressed="false">Helix</button>
-                    <button type="button" class="pill-btn" data-oars="manual" aria-pressed="false">Manual</button>
+                    <button type="button" class="pill-btn" data-punch="volley" aria-pressed="true">Volley</button>
+                    <button type="button" class="pill-btn" data-punch="center-pair" aria-pressed="false">Center Pair</button>
+                    <button type="button" class="pill-btn" data-punch="sweep-lr" aria-pressed="false">Sweep</button>
+                    <button type="button" class="pill-btn" data-punch="alternate" aria-pressed="false">Alternate</button>
+                    <button type="button" class="pill-btn" data-punch="step" aria-pressed="false">Step</button>
                   </div>
                 </div>
 
                 <div class="control-block">
-                  <span class="block-label">Shooter Chase Pattern</span>
+                  <span class="block-label">Swing Whips &amp; Straight Matrix Chase</span>
                   <div class="pill-row">
-                    <button type="button" class="pill-btn" data-chase="center-out" aria-pressed="true">Center-Out</button>
+                    <button type="button" class="pill-btn" data-swing="whip" aria-pressed="true">S-Whip</button>
+                    <button type="button" class="pill-btn" data-swing="cross" aria-pressed="false">Cross</button>
+                    <button type="button" class="pill-btn" data-swing="fan" aria-pressed="false">Fan</button>
+                    <button type="button" class="pill-btn" data-swing="manual" aria-pressed="false">Manual</button>
+                    <button type="button" class="pill-btn" data-chase="wave" aria-pressed="true">Wave</button>
                     <button type="button" class="pill-btn" data-chase="ltr" aria-pressed="false">L → R</button>
-                    <button type="button" class="pill-btn" data-chase="rtl" aria-pressed="false">R → L</button>
-                    <button type="button" class="pill-btn" data-chase="alternate" aria-pressed="false">Alternate</button>
-                    <button type="button" class="pill-btn" data-chase="all" aria-pressed="false">All Sync</button>
+                    <button type="button" class="pill-btn" data-chase="center-out" aria-pressed="false">Center</button>
+                    <button type="button" class="pill-btn" data-chase="all" aria-pressed="false">Sync</button>
                   </div>
                 </div>
               </div>
@@ -237,8 +315,8 @@
                   <span class="block-label">Quick Formations &amp; Sequence Recorder</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn formation-btn" data-formation="finale">Grand Finale</button>
-                    <button type="button" class="pill-btn formation-btn" data-formation="peacock">Peacock Fan</button>
-                    <button type="button" class="pill-btn formation-btn" data-formation="domino">Domino Wave</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Fan &amp; Punch</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">Whip Cross</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Aqua Tree</button>
                     <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
                     <button type="button" class="pill-btn" id="rec-btn" aria-pressed="false">Record</button>
@@ -266,9 +344,7 @@
               </button>
             </div>
 
-            <div class="pads-row" id="pads-row">
-              <!-- Populated dynamically with the 7 Fountain Banks + Space Climax Pad -->
-            </div>
+            <div class="pads-row" id="pads-row"></div>
           </footer>
         </div>
       </div>
@@ -280,8 +356,7 @@
             <p class="eyebrow">FUKUOKA · SUN PLAZA STAGE</p>
             <h1 id="welcome-title">Canal City 3D Water Show</h1>
             <p class="welcome-lead">
-              Command all <strong>81 Dancing Water nozzles</strong> across 7 specialized fountain banks beneath
-              the <strong>2,500-inch Aqua Panorama</strong> and Jon Jerde’s iconic terracotta canyon.
+              Command all <strong>81 Dancing Water nozzles</strong> — Punch Shooters, V-Fan &amp; Peacock Nozzles, White-Ring Straight Matrix, Swing Whips, Bouquet Rings, Super Geyser, and Water Screen — beneath the <strong>2,500-inch Aqua Panorama</strong>.
             </p>
           </div>
 
@@ -342,11 +417,11 @@
           <div class="guide-shortcuts">
             <h3>Keyboard &amp; Mouse Controls</h3>
             <ul>
-              <li><kbd>1</kbd>–<kbd>7</kbd> Fire the 7 fountain nozzle banks (Hold or Latch mode)</li>
-              <li><kbd>Space</kbd> Trigger Synchronized Climax Surge &amp; 24m Air Shooter Volley</li>
-              <li><kbd>Q</kbd> / <kbd>E</kbd> Steer Swinging Oarsmen left &amp; right in Manual mode</li>
-              <li><kbd>V</kbd> Cycle Camera Views · <kbd>M</kbd> Mute Audio</li>
-              <li><strong>Click Basin Water</strong> Pulse nearest nozzles &amp; splash ripples · <strong>Shift + Drag Water</strong> Conduct jets live</li>
+              <li><kbd>1</kbd>–<kbd>7</kbd> Fire all 7 nozzle banks (1: Punch Shooters, 2: Fan Nozzles, 3: Straight Matrix, 4: Swing Whips, 5: Bouquet Rings, 6: Super Geyser, 7: Water Screen)</li>
+              <li><kbd>Space</kbd> Trigger Synchronized Climax Surge &amp; 25m Punch Cannon Volley</li>
+              <li><kbd>Q</kbd> / <kbd>E</kbd> Steer Swing Whips left &amp; right in Manual mode</li>
+              <li><kbd>V</kbd> Cycle Camera Views · <kbd>M</kbd> Mute Audio · <strong>Music / YouTube</strong> Sync with real YouTube shows or your own MP3</li>
+              <li><strong>Click Basin Water</strong> Pulse nearest nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Conduct jets live</li>
             </ul>
           </div>
         </div>

@@ -73,11 +73,19 @@ function main(): void {
   controls.update();
 
   // Core Systems
+  let punchShake = 0;
   const audio = new AudioEngine();
   const env = new CanalCityEnvironment(scene);
-  const fountain = new FountainEngine(scene, env.waterSurface, (normX, colorHex, strength) => {
-    env.panorama.triggerBurst(normX, colorHex, strength);
-  });
+  const fountain = new FountainEngine(
+    scene,
+    env.waterSurface,
+    (normX, colorHex, strength) => {
+      env.panorama.triggerBurst(normX, colorHex, strength);
+    },
+    (strength) => {
+      punchShake = Math.min(1, punchShake + strength * 0.65);
+    }
+  );
 
   let ui: ConsoleUI;
   const director = new ShowDirector(audio, fountain, env, (results) => {
@@ -168,7 +176,7 @@ function main(): void {
       if (pt) {
         audio.ensureStarted();
         fountain.pulseNearestNozzles(pt.x, pt.z);
-        audio.playMiniSnap();
+        audio.playMatrixSnap();
       }
     }
   });
@@ -194,7 +202,7 @@ function main(): void {
       if (pt) {
         audio.ensureStarted();
         fountain.pulseNearestNozzles(pt.x, pt.z);
-        audio.playMiniSnap();
+        audio.playMatrixSnap();
       }
     }
   });
@@ -266,9 +274,9 @@ function main(): void {
 
     controls.update();
 
-    director.update(dt, elapsed);
-    const hud = director.getHUDState();
     const energy = audio.getAudioEnergy(dt);
+    director.update(dt, elapsed, energy);
+    const hud = director.getHUDState();
 
     fountain.setDayFactor(env.getDayFactor());
     fountain.update(dt, elapsed, hud.beatPhase);
@@ -288,7 +296,25 @@ function main(): void {
     );
 
     ui.update(dt);
+
+    let shakeX = 0;
+    let shakeY = 0;
+    if (punchShake > 0.002) {
+      shakeX = (Math.random() - 0.5) * 0.14 * punchShake;
+      shakeY = (Math.random() - 0.5) * 0.18 * punchShake;
+      camera.position.x += shakeX;
+      camera.position.y += shakeY;
+      punchShake *= Math.exp(-dt * 9.5);
+    } else {
+      punchShake = 0;
+    }
+
     composer.render();
+
+    if (shakeX !== 0 || shakeY !== 0) {
+      camera.position.x -= shakeX;
+      camera.position.y -= shakeY;
+    }
   };
 
   animate();
