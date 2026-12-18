@@ -65,6 +65,7 @@ export class ConsoleUI {
   private strobeBtn!: HTMLButtonElement;
 
   // Real Music & YouTube Sync Dock elements
+  private screenBtn!: HTMLButtonElement;
   private musicBtn!: HTMLButtonElement;
   private musicDockEl!: HTMLElement;
   private dockSizeBtn!: HTMLButtonElement;
@@ -162,6 +163,7 @@ export class ConsoleUI {
     this.playRecBtn = document.getElementById('play-rec-btn') as HTMLButtonElement;
     this.strobeBtn = document.getElementById('strobe-btn') as HTMLButtonElement;
 
+    this.screenBtn = document.getElementById('screen-btn') as HTMLButtonElement;
     this.musicBtn = document.getElementById('music-btn') as HTMLButtonElement;
     this.musicDockEl = document.getElementById('music-dock')!;
     this.dockSizeBtn = document.getElementById('dock-size-btn') as HTMLButtonElement;
@@ -510,6 +512,13 @@ export class ConsoleUI {
       this.director.setAutoDanceEnabled(next);
       this.autoDanceBtn.setAttribute('aria-pressed', String(next));
       this.announce(next ? 'Auto-dance beat sync enabled' : 'Auto-dance beat sync disabled');
+    });
+
+    // Background projection screen toggle
+    this.screenBtn.addEventListener('click', () => {
+      const next = this.director.toggleProjectionScreen();
+      this.syncPanoramaButtons(next);
+      this.announce(next === 'off' ? 'Background screen turned off' : 'Background screen set to soft ambient');
     });
 
     // Mute toggle
@@ -1029,6 +1038,9 @@ export class ConsoleUI {
     document.querySelectorAll<HTMLButtonElement>('[data-pano]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.pano === theme));
     });
+    const on = theme !== 'off';
+    this.screenBtn.setAttribute('aria-pressed', String(on));
+    this.screenBtn.textContent = on ? 'Screen: Soft' : 'Screen: Off';
   }
 
   private announce(msg: string): void {

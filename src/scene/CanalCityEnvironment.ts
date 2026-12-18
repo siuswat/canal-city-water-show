@@ -8,13 +8,6 @@ import {
 } from './textures';
 import { WaterSurface } from './WaterSurface';
 
-interface SpectatorEntry {
-  basePos: THREE.Vector3;
-  facingAngle: number;
-  phase: number;
-  scaleY: number;
-}
-
 interface MovingBeam {
   pivot: THREE.Group;
   coneMat: THREE.ShaderMaterial;
@@ -43,8 +36,6 @@ export class CanalCityEnvironment {
   private movingBeams: MovingBeam[] = [];
 
   private spectatorMesh!: THREE.InstancedMesh;
-  private lightstickMesh!: THREE.InstancedMesh;
-  private spectators: SpectatorEntry[] = [];
   private readonly dummy = new THREE.Object3D();
   private readonly tempColor = new THREE.Color();
 
@@ -334,7 +325,7 @@ export class CanalCityEnvironment {
     this.panoramaMat = new THREE.MeshBasicMaterial({
       map: this.panorama.texture,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.36,
       blending: THREE.NormalBlending,
     });
     this.panoramaMesh = new THREE.Mesh(panoGeo, this.panoramaMat);
@@ -669,37 +660,32 @@ export class CanalCityEnvironment {
       }
     }
 
-    this.spectators = positions.map((p, idx) => ({
-      basePos: p.pos,
-      facingAngle: p.angle,
-      phase: idx * 0.43,
-      scaleY: 0.88 + (idx % 5) * 0.06,
-    }));
-
     const personGeo = new THREE.CapsuleGeometry(0.2, 0.72, 4, 8);
     const personMat = new THREE.MeshStandardMaterial({
-      color: '#19202d',
-      roughness: 0.8,
-      metalness: 0.1,
+      color: '#1d2330',
+      roughness: 0.85,
+      metalness: 0.08,
     });
-    this.spectatorMesh = new THREE.InstancedMesh(personGeo, personMat, this.spectators.length);
-    this.spectatorMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.group.add(this.spectatorMesh);
-
-    const stickGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.34, 6);
-    const stickMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    this.lightstickMesh = new THREE.InstancedMesh(stickGeo, stickMat, this.spectators.length);
-    this.lightstickMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < this.spectators.length; i++) {
-      this.lightstickMesh.setColorAt(i, new THREE.Color('#38d4e8'));
+    this.spectatorMesh = new THREE.InstancedMesh(personGeo, personMat, positions.length);
+    this.spectatorMesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i];
+      const scaleY = 0.88 + (i % 5) * 0.06;
+      const yaw = p.angle + Math.sin(i * 1.7) * 0.14;
+      this.dummy.position.set(p.pos.x, p.pos.y + 0.56, p.pos.z);
+      this.dummy.rotation.set(0, yaw, 0);
+      this.dummy.scale.set(1, scaleY, 1);
+      this.dummy.updateMatrix();
+      this.spectatorMesh.setMatrixAt(i, this.dummy.matrix);
     }
-    this.group.add(this.lightstickMesh);
+    this.spectatorMesh.instanceMatrix.needsUpdate = true;
+    this.group.add(this.spectatorMesh);
   }
 
   private buildMovingBeams(): void {
-    const beamConeGeo = new THREE.ConeGeometry(4.2, 27, 24, 1, true);
+    const beamConeGeo = new THREE.ConeGeometry(2.5, 25, 24, 1, true);
     // Shift cone so apex is at origin (0,0,0) and opens downward along -Y
-    beamConeGeo.translate(0, -13.5, 0);
+    beamConeGeo.translate(0, -12.5, 0);
 
     const beamX = [-15, -10.5, -6, -2, 2, 6, 10.5, 15];
     for (let i = 0; i < beamX.length; i++) {
@@ -713,7 +699,7 @@ export class CanalCityEnvironment {
         blending: THREE.AdditiveBlending,
         uniforms: {
           uColor: { value: new THREE.Color('#38d4e8') },
-          uOpacity: { value: 0.2 },
+          uOpacity: { value: 0.04 },
         },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
@@ -829,8 +815,8 @@ export class CanalCityEnvironment {
       m.emissiveIntensity = storeEmissive;
     }
 
-    // Projection mapping wall stays crisp at night/dusk and subtle on glass during day
-    this.panoramaMat.opacity = THREE.MathUtils.lerp(0.76, 0.34, df);
+    // Projection mapping wall stays soft at night/dusk and subtle on glass during day
+    this.panoramaMat.opacity = THREE.MathUtils.lerp(0.36, 0.14, df);
 
     this.waterSurface.setEnvironment(df, horizon, zenith, sunCol);
   }
@@ -854,64 +840,31 @@ export class CanalCityEnvironment {
     this.skyMat.uniforms.uTime.value = time;
     this.waterSurface.update(time);
 
-    this.panorama.update(dt, time, beatPhase, energy, palette.colors, combo, hype);
-    this.tempColor.set(palette.colors[0]);
+    const panoOn = this.panorama.getTheme() !== 'off';
+    this.panoramaMesh.visible = panoOn;
+    if (panoOn) {
+      this.panorama.update(dt, time, beatPhase, energy, palette.colors, combo, hype);
+      this.tempColor.set(palette.colors[0]).multiplyScalar(0.55);
+    } else {
+      this.tempColor.set('#0c1724');
+    }
     this.waterSurface.setPanoramaTint(this.tempColor);
 
     this.basinGlowLight.color.set(palette.accent);
     this.basinGlowLight.intensity =
       (1.2 + totalFlow * 2.4 + energy.bass * 1.4) * (1 - this.dayFactor * 0.72);
 
-    // Moving-head beams sweep in sync with music & fountain energy
+    // Gentle, dimmed moving-head beams so backdrop stays easy on the eyes
     const beamVisibility = Math.max(0.02, 1 - this.dayFactor * 0.92);
     for (let i = 0; i < this.movingBeams.length; i++) {
       const b = this.movingBeams[i];
-      const swing = Math.sin(time * 0.95 + b.phase) * (0.28 + hype * 0.16);
-      const tilt = b.basePitch + Math.cos(time * 0.75 + b.phase * 1.3) * 0.22;
+      const swing = Math.sin(time * 0.22 + b.phase) * 0.11;
+      const tilt = b.basePitch + Math.cos(time * 0.18 + b.phase * 1.3) * 0.07;
       b.pivot.rotation.set(tilt, 0, b.baseYaw + swing);
       const c = palette.colors[i % 3];
       (b.coneMat.uniforms.uColor.value as THREE.Color).set(c);
       b.coneMat.uniforms.uOpacity.value =
-        (0.11 + energy.bass * 0.12 + totalFlow * 0.09) * beamVisibility;
-    }
-
-    // Animate spectators & synchronized glowing lightsticks
-    const bounceAmp = 0.03 + hype * 0.11 + energy.bass * 0.05;
-    const stickVis = 1 - this.dayFactor * 0.65;
-    for (let i = 0; i < this.spectators.length; i++) {
-      const s = this.spectators[i];
-      const hop = Math.max(0, Math.sin(time * 5.2 + s.phase + beatPhase * Math.PI * 2)) * bounceAmp;
-
-      this.dummy.position.set(s.basePos.x, s.basePos.y + 0.56 + hop * 0.45, s.basePos.z);
-      this.dummy.rotation.set(0, s.facingAngle, 0);
-      this.dummy.scale.set(1, s.scaleY, 1);
-      this.dummy.updateMatrix();
-      this.spectatorMesh.setMatrixAt(i, this.dummy.matrix);
-
-      // Raised lightstick waving in time to beat
-      const waveX = Math.sin(time * 4.5 + s.phase) * 0.22;
-      const stickLift = 1.05 + hop * 1.45;
-      this.dummy.position.set(
-        s.basePos.x + Math.cos(s.facingAngle) * 0.28,
-        s.basePos.y + stickLift,
-        s.basePos.z - Math.sin(s.facingAngle) * 0.28
-      );
-      this.dummy.rotation.set(0.25, s.facingAngle, waveX);
-      this.dummy.scale.setScalar(stickVis > 0.25 ? 0.9 + hype * 0.35 : 0.001);
-      this.dummy.updateMatrix();
-      this.lightstickMesh.setMatrixAt(i, this.dummy.matrix);
-
-      const stickColor = palette.colors[i % 3];
-      this.tempColor.set(stickColor);
-      if (combo >= 15 && i % 7 === Math.floor(time * 8) % 7) {
-        this.tempColor.set('#ffffff'); // camera flash / sparkle on high combo
-      }
-      this.lightstickMesh.setColorAt(i, this.tempColor);
-    }
-    this.spectatorMesh.instanceMatrix.needsUpdate = true;
-    this.lightstickMesh.instanceMatrix.needsUpdate = true;
-    if (this.lightstickMesh.instanceColor) {
-      this.lightstickMesh.instanceColor.needsUpdate = true;
+        (0.025 + energy.bass * 0.018 + totalFlow * 0.024) * beamVisibility * (panoOn ? 1.0 : 0.45);
     }
   }
 

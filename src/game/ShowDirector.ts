@@ -60,6 +60,8 @@ export class ShowDirector {
   private isShowRunning = false;
   private idleMode = true;
   private autoDanceEnabled = true;
+  private projectionLockedOff = false;
+  private lastEnabledProjection: ProjectionTheme = 'hakata';
 
   // Rhythm state
   private cues: ActiveCueState[] = [];
@@ -110,7 +112,9 @@ export class ShowDirector {
   private applyIdleAquaTree(): void {
     this.idleMode = true;
     this.fountain.setPalette('hakata');
-    this.env.panorama.setTheme('hakata');
+    if (!this.projectionLockedOff) {
+      this.env.panorama.setTheme('hakata');
+    }
     this.fountain.applyFormation('aquatree');
   }
 
@@ -149,7 +153,12 @@ export class ShowDirector {
   selectShow(showId: string, autoStart = false): void {
     this.show = getShowById(showId);
     this.fountain.setPalette(this.show.palette);
-    this.env.panorama.setTheme(this.show.projection);
+    if (this.show.projection !== 'off') {
+      this.lastEnabledProjection = this.show.projection;
+    }
+    if (!this.projectionLockedOff) {
+      this.env.panorama.setTheme(this.show.projection);
+    }
     if (autoStart) {
       this.startMode(this.mode === 'sandbox' ? 'director' : this.mode, showId);
     }
@@ -201,7 +210,12 @@ export class ShowDirector {
 
     this.fountain.applyFormation('stop');
     this.fountain.setPalette(this.show.palette);
-    this.env.panorama.setTheme(this.show.projection);
+    if (this.show.projection !== 'off') {
+      this.lastEnabledProjection = this.show.projection;
+    }
+    if (!this.projectionLockedOff) {
+      this.env.panorama.setTheme(this.show.projection);
+    }
     this.env.panorama.setBanner(this.show.title, this.show.subtitle, 3.0);
 
     this.audio.startShow(this.show, 0);
@@ -449,7 +463,24 @@ export class ShowDirector {
   }
 
   setProjectionTheme(theme: ProjectionTheme): void {
+    if (theme === 'off') {
+      this.projectionLockedOff = true;
+    } else {
+      this.projectionLockedOff = false;
+      this.lastEnabledProjection = theme;
+    }
     this.env.panorama.setTheme(theme);
+  }
+
+  toggleProjectionScreen(): ProjectionTheme {
+    if (this.env.panorama.getTheme() === 'off') {
+      const target =
+        this.show.projection !== 'off' ? this.show.projection : this.lastEnabledProjection;
+      this.setProjectionTheme(target);
+      return target;
+    }
+    this.setProjectionTheme('off');
+    return 'off';
   }
 
   // Sandbox Sequence Recorder & Playback
@@ -692,7 +723,14 @@ export class ShowDirector {
           if (this.lastChoreoIdx !== i) {
             this.lastChoreoIdx = i;
             if (ch.palette) this.fountain.setPalette(ch.palette);
-            if (ch.projection) this.env.panorama.setTheme(ch.projection);
+            if (ch.projection) {
+              if (ch.projection !== 'off') {
+                this.lastEnabledProjection = ch.projection;
+              }
+              if (!this.projectionLockedOff) {
+                this.env.panorama.setTheme(ch.projection);
+              }
+            }
             if (ch.fanStyle) this.fountain.setFanStyle(ch.fanStyle);
             if (ch.punchPattern) this.fountain.setPunchPattern(ch.punchPattern);
             if (ch.swingMode) this.fountain.setSwingMode(ch.swingMode);

@@ -52,9 +52,9 @@ function main(): void {
 
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    0.26, // strength
-    0.44, // radius
-    0.86 // threshold
+    0.19, // strength
+    0.36, // radius
+    0.89 // threshold
   );
   composer.addPass(bloomPass);
 
@@ -83,7 +83,7 @@ function main(): void {
       env.panorama.triggerBurst(normX, colorHex, strength);
     },
     (strength) => {
-      punchShake = Math.min(1, punchShake + strength * 0.65);
+      punchShake = Math.min(1, punchShake + strength * 0.35);
     }
   );
 
@@ -127,8 +127,8 @@ function main(): void {
 
   const setTimeOfDay = (tod: TimeOfDay) => {
     env.setTimeOfDay(tod);
-    // Reduce bloom slightly in daylight so sky & sunlit stucco stay natural
-    bloomPass.strength = tod === 'day' ? 0.12 : tod === 'dusk' ? 0.22 : 0.26;
+    // Reduce bloom gently so projection walls and sunlit surfaces stay restful
+    bloomPass.strength = tod === 'day' ? 0.1 : tod === 'dusk' ? 0.16 : 0.19;
   };
 
   ui = new ConsoleUI(director, fountain, env, audio, {
@@ -298,8 +298,8 @@ function main(): void {
     let shakeX = 0;
     let shakeY = 0;
     if (punchShake > 0.002) {
-      shakeX = (Math.random() - 0.5) * 0.14 * punchShake;
-      shakeY = (Math.random() - 0.5) * 0.18 * punchShake;
+      shakeX = (Math.random() - 0.5) * 0.04 * punchShake;
+      shakeY = (Math.random() - 0.5) * 0.05 * punchShake;
       camera.position.x += shakeX;
       camera.position.y += shakeY;
       punchShake *= Math.exp(-dt * 9.5);

@@ -251,39 +251,39 @@ export class AquaPanoramaRenderer {
   triggerBurst(normX: number, colorHex: string, strength = 1): void {
     if (this.theme === 'off') return;
     const cx = Math.max(0.08, Math.min(0.92, normX)) * 1024;
-    const cy = 220 + (Math.random() - 0.5) * 110;
+    const cy = 220 + (Math.random() - 0.5) * 90;
 
     this.rings.push({
       x: cx,
       y: cy,
       radius: 12,
-      maxRadius: 150 + strength * 120,
+      maxRadius: 75 + strength * 50,
       color: colorHex,
       life: 0,
-      maxLife: 0.85,
+      maxLife: 1.15,
     });
 
-    const count = Math.min(34, Math.floor(14 + strength * 18));
+    const count = Math.min(8, Math.floor(4 + strength * 4));
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
-      const spd = 95 + Math.random() * (220 * strength);
+      const spd = 32 + Math.random() * (55 * strength);
       this.bursts.push({
         x: cx,
         y: cy,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 35,
+        vy: Math.sin(ang) * spd - 12,
         life: 0,
-        maxLife: 0.75 + Math.random() * 0.55,
+        maxLife: 0.9 + Math.random() * 0.5,
         color: colorHex,
-        size: 2.2 + Math.random() * 3.5,
+        size: 1.5 + Math.random() * 1.4,
       });
     }
 
-    if (this.bursts.length > 260) {
-      this.bursts.splice(0, this.bursts.length - 260);
+    if (this.bursts.length > 64) {
+      this.bursts.splice(0, this.bursts.length - 64);
     }
-    if (this.rings.length > 20) {
-      this.rings.splice(0, this.rings.length - 20);
+    if (this.rings.length > 8) {
+      this.rings.splice(0, this.rings.length - 8);
     }
   }
 
@@ -293,8 +293,8 @@ export class AquaPanoramaRenderer {
     beatPhase: number,
     energy: AudioEnergy,
     paletteColors: [string, string, string],
-    combo: number,
-    hype: number
+    _combo: number,
+    _hype: number
   ): void {
     if (this.bannerTimer > 0) {
       this.bannerTimer = Math.max(0, this.bannerTimer - dt);
@@ -309,7 +309,7 @@ export class AquaPanoramaRenderer {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 170 * dt;
+      p.vy += 45 * dt;
       p.vx *= 0.985;
     }
 
@@ -325,10 +325,10 @@ export class AquaPanoramaRenderer {
     }
 
     this.accumTime += dt;
-    if (this.accumTime < 1 / 30) return;
+    if (this.accumTime < 1 / 20) return;
     this.accumTime = 0;
 
-    this.renderFrame(time, beatPhase, energy, paletteColors, combo, hype);
+    this.renderFrame(time, beatPhase, energy, paletteColors, 0, 0);
     this.texture.needsUpdate = true;
   }
 
@@ -337,47 +337,47 @@ export class AquaPanoramaRenderer {
     beatPhase: number,
     energy: AudioEnergy,
     paletteColors: [string, string, string],
-    combo: number,
-    hype: number
+    _combo: number,
+    _hype: number
   ): void {
     const ctx = this.ctx;
     const w = 1024;
     const h = 512;
 
     if (this.theme === 'off') {
-      ctx.fillStyle = '#080c14';
+      ctx.fillStyle = '#070b12';
       ctx.fillRect(0, 0, w, h);
       return;
     }
 
     const [c1, c2, c3] = paletteColors;
-    const pulse = Math.pow(1 - beatPhase, 2) * (0.4 + energy.bass * 0.8);
+    const pulse = Math.pow(1 - beatPhase, 2) * (0.14 + energy.bass * 0.22);
 
-    // Background architectural wash
+    // Restful deep midnight architectural gradient wash
     const bg = ctx.createLinearGradient(0, 0, 0, h);
     if (this.theme === 'cyber') {
-      bg.addColorStop(0, '#07111f');
-      bg.addColorStop(0.55, '#0f2238');
-      bg.addColorStop(1, '#1c1221');
+      bg.addColorStop(0, '#060c17');
+      bg.addColorStop(0.58, '#0b1628');
+      bg.addColorStop(1, '#100f1c');
     } else if (this.theme === 'aurora') {
-      bg.addColorStop(0, '#050e19');
-      bg.addColorStop(0.6, '#0b2230');
-      bg.addColorStop(1, '#081523');
+      bg.addColorStop(0, '#050c15');
+      bg.addColorStop(0.6, '#091a26');
+      bg.addColorStop(1, '#07111c');
     } else if (this.theme === 'fireworks') {
-      bg.addColorStop(0, '#060914');
-      bg.addColorStop(0.7, '#11182b');
-      bg.addColorStop(1, '#181320');
+      bg.addColorStop(0, '#060912');
+      bg.addColorStop(0.7, '#0e1422');
+      bg.addColorStop(1, '#120f1a');
     } else {
       // hakata
-      bg.addColorStop(0, '#0b1322');
-      bg.addColorStop(0.55, '#191d30');
-      bg.addColorStop(1, '#261816');
+      bg.addColorStop(0, '#09101c');
+      bg.addColorStop(0.55, '#121726');
+      bg.addColorStop(1, '#181316');
     }
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle glass grid overlay matching Grand Hyatt facade
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+    // Very subtle glass mullion grid matching Grand Hyatt facade
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
     ctx.lineWidth = 1;
     for (let x = 0; x <= w; x += 64) {
       ctx.beginPath();
@@ -393,23 +393,23 @@ export class AquaPanoramaRenderer {
     }
 
     if (this.theme === 'cyber') {
-      this.drawCyberTheme(ctx, w, h, time, pulse, energy, c1, c2, c3);
+      this.drawCyberTheme(ctx, w, h, time, pulse, c1, c2, c3);
     } else if (this.theme === 'aurora') {
-      this.drawAuroraTheme(ctx, w, h, time, pulse, energy, c1, c2, c3);
+      this.drawAuroraTheme(ctx, w, h, time, pulse, c1, c2, c3);
     } else if (this.theme === 'fireworks') {
       this.drawFireworksTheme(ctx, w, h, time, pulse, c1, c2, c3);
     } else {
-      this.drawHakataTheme(ctx, w, h, time, pulse, energy, c1, c2, c3);
+      this.drawHakataTheme(ctx, w, h, time, pulse, c1, c2, c3);
     }
 
-    // Active expanding rings & sparks from fountain bursts
+    // Soft ripples & fading motes from fountain impacts (no harsh additive flash)
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
     for (const r of this.rings) {
-      const alpha = Math.max(0, 1 - r.life / r.maxLife) * 0.65;
+      const alpha = Math.max(0, 1 - r.life / r.maxLife) * 0.22;
       ctx.strokeStyle = r.color;
       ctx.globalAlpha = alpha;
-      ctx.lineWidth = 3 + (1 - r.life / r.maxLife) * 4;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
       ctx.stroke();
@@ -418,59 +418,34 @@ export class AquaPanoramaRenderer {
     for (const p of this.bursts) {
       const alpha = Math.max(0, 1 - p.life / p.maxLife);
       ctx.fillStyle = p.color;
-      ctx.globalAlpha = alpha * 0.9;
+      ctx.globalAlpha = alpha * 0.28;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
 
-    // Lower rhythmic equalizer arc along the canal roofline
-    const bars = 48;
-    const barW = w / bars;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < bars; i++) {
-      const norm = i / (bars - 1);
-      const wave =
-        0.5 +
-        0.5 * Math.sin(norm * Math.PI * 4 - time * 3.5) * Math.cos(norm * Math.PI * 2 + time * 1.4);
-      const barH = 14 + (energy.bass * 65 + energy.mid * 45 + pulse * 45) * (0.35 + wave * 0.65);
-      ctx.fillStyle = i % 3 === 0 ? c1 : i % 3 === 1 ? c2 : c3;
-      ctx.globalAlpha = 0.25 + hype * 0.3;
-      ctx.fillRect(i * barW + 4, h - barH, barW - 8, barH);
-    }
-    ctx.restore();
-
-    // Banner title or high-combo celebration text
+    // Sleek, low-glare top toast bar for show section titles
     if (this.bannerTimer > 0 && this.bannerTitle) {
-      const fade = Math.min(1, this.bannerTimer * 1.4);
+      const fade = Math.min(0.82, this.bannerTimer * 1.1);
       ctx.save();
       ctx.globalAlpha = fade;
-      ctx.fillStyle = 'rgba(8, 12, 22, 0.52)';
-      ctx.fillRect(140, 175, w - 280, 130);
-      ctx.strokeStyle = c2;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(140, 175, w - 280, 130);
+      ctx.fillStyle = 'rgba(6, 10, 18, 0.52)';
+      ctx.fillRect(220, 26, w - 440, 64);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(220, 26, w - 440, 64);
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 44px "Outfit", sans-serif';
-      ctx.fillText(this.bannerTitle, w / 2, 236);
+      ctx.fillStyle = '#e8f2fc';
+      ctx.font = '600 22px "Outfit", sans-serif';
+      ctx.fillText(this.bannerTitle, w / 2, 54);
 
       if (this.bannerSubtitle) {
         ctx.fillStyle = c1;
-        ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(this.bannerSubtitle, w / 2, 278);
+        ctx.font = '500 13px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(this.bannerSubtitle, w / 2, 76);
       }
-      ctx.restore();
-    } else if (combo >= 8) {
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.globalAlpha = 0.22 + Math.min(0.35, (combo - 8) * 0.02);
-      ctx.fillStyle = c2;
-      ctx.font = '700 32px "Outfit", sans-serif';
-      ctx.fillText(`${combo}x HARMONY`, w / 2, 72);
       ctx.restore();
     }
   }
@@ -481,50 +456,38 @@ export class AquaPanoramaRenderer {
     h: number,
     time: number,
     pulse: number,
-    energy: AudioEnergy,
     c1: string,
     c2: string,
     c3: string
   ): void {
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
 
-    // Central luminous Sun Plaza solar disc echo
-    const sunR = 95 + pulse * 42 + energy.bass * 30;
-    const sunGrad = ctx.createRadialGradient(w / 2, h * 0.44, 10, w / 2, h * 0.44, sunR * 1.9);
+    // Soft warm radial ambient wash
+    const sunR = 140 + pulse * 18;
+    const sunGrad = ctx.createRadialGradient(w / 2, h * 0.48, 20, w / 2, h * 0.48, sunR * 2.1);
     sunGrad.addColorStop(0, c2);
     sunGrad.addColorStop(0.45, c3);
-    sunGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = 0.45 + pulse * 0.25;
+    sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.globalAlpha = 0.16;
     ctx.fillStyle = sunGrad;
     ctx.beginPath();
-    ctx.arc(w / 2, h * 0.44, sunR * 1.9, 0, Math.PI * 2);
+    ctx.arc(w / 2, h * 0.48, sunR * 2.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Flowing Hakata river ribbons
-    for (let layer = 0; layer < 4; layer++) {
+    // Two very slow, gently drifting Hakata silk wave ribbons
+    for (let layer = 0; layer < 2; layer++) {
       ctx.beginPath();
-      ctx.strokeStyle = layer % 2 === 0 ? c1 : c2;
-      ctx.lineWidth = 3 + layer * 1.5;
-      ctx.globalAlpha = 0.35 + pulse * 0.25;
-      for (let x = 0; x <= w; x += 16) {
+      ctx.strokeStyle = layer === 0 ? c1 : c2;
+      ctx.lineWidth = 2.5 + layer;
+      ctx.globalAlpha = 0.14;
+      for (let x = 0; x <= w; x += 24) {
         const y =
-          h * (0.42 + layer * 0.08) +
-          Math.sin(x * 0.011 + time * (1.8 + layer * 0.35) + layer) * (28 + energy.mid * 36) +
-          Math.cos(x * 0.021 - time * 1.3) * 14;
+          h * (0.48 + layer * 0.1) +
+          Math.sin(x * 0.008 + time * (0.28 + layer * 0.06) + layer) * 18;
         if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.stroke();
-    }
-
-    // Concentric geometric Hakata-ori inspired diamond arcs
-    ctx.strokeStyle = c2;
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.25 + pulse * 0.2;
-    for (let r = 80; r <= 320; r += 60) {
-      ctx.beginPath();
-      ctx.arc(w / 2, h * 0.44, r + Math.sin(time * 2 + r * 0.02) * 10, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -537,62 +500,45 @@ export class AquaPanoramaRenderer {
     h: number,
     time: number,
     pulse: number,
-    energy: AudioEnergy,
     c1: string,
     c2: string,
     c3: string
   ): void {
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
 
-    // Perspective horizon grid at lower third
-    const horizon = h * 0.54;
+    // Soft dark-indigo horizon ambient glow
+    const horizon = h * 0.56;
+    const horizGrad = ctx.createLinearGradient(0, horizon - 110, 0, h);
+    horizGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    horizGrad.addColorStop(0.5, c1);
+    horizGrad.addColorStop(1, c3);
+    ctx.globalAlpha = 0.13 + pulse * 0.04;
+    ctx.fillStyle = horizGrad;
+    ctx.fillRect(0, horizon - 110, w, h - (horizon - 110));
+
+    // Two slow gently breathing concentric halos (zero fast chevrons or treadmill scrolling)
+    for (let k = 0; k < 2; k++) {
+      const breathe = 0.5 + 0.5 * Math.sin(time * 0.18 + k * 1.5);
+      const rad = 115 + k * 75 + breathe * 18;
+      ctx.strokeStyle = k === 0 ? c2 : c1;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.09 + (1 - breathe) * 0.03;
+      ctx.beginPath();
+      ctx.arc(w / 2, horizon - 28, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Subtle static horizontal architectural horizon accents
     ctx.strokeStyle = c1;
-    ctx.lineWidth = 1.5;
-    ctx.globalAlpha = 0.38;
-    for (let i = -10; i <= 10; i++) {
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.1;
+    for (const frac of [0.58, 0.72, 0.86]) {
+      const y = h * frac;
       ctx.beginPath();
-      ctx.moveTo(w / 2 + i * 24, horizon);
-      ctx.lineTo(w / 2 + i * 95, h);
+      ctx.moveTo(w * 0.12, y);
+      ctx.lineTo(w * 0.88, y);
       ctx.stroke();
-    }
-
-    const scroll = (time * 0.9) % 1;
-    for (let r = 0; r < 7; r++) {
-      const t = Math.pow((r + scroll) / 7, 1.8);
-      const y = horizon + t * (h - horizon);
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-
-    // Expanding cyber pulse rings & sweeping chevrons
-    for (let k = 0; k < 4; k++) {
-      const phase = ((time * 0.65 + k * 0.25) % 1);
-      const rad = phase * 380;
-      ctx.strokeStyle = k % 2 === 0 ? c2 : c1;
-      ctx.lineWidth = 3.5;
-      ctx.globalAlpha = (1 - phase) * (0.48 + pulse * 0.3);
-      ctx.beginPath();
-      ctx.arc(w / 2, horizon - 35, rad, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Symmetrical kinetic light wings
-    ctx.strokeStyle = c3;
-    ctx.lineWidth = 4;
-    ctx.globalAlpha = 0.4 + energy.high * 0.45;
-    for (let s = -1; s <= 1; s += 2) {
-      for (let i = 0; i < 5; i++) {
-        const offset = ((time * 180 + i * 90) % 450);
-        const x = w / 2 + s * (65 + offset);
-        ctx.beginPath();
-        ctx.moveTo(x, horizon - 120 - i * 16);
-        ctx.lineTo(x + s * 45, horizon - 20);
-        ctx.lineTo(x, horizon + 80 + i * 14);
-        ctx.stroke();
-      }
     }
 
     ctx.restore();
@@ -604,30 +550,28 @@ export class AquaPanoramaRenderer {
     h: number,
     time: number,
     pulse: number,
-    energy: AudioEnergy,
     c1: string,
     c2: string,
     c3: string
   ): void {
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
 
     const colors = [c1, c2, c3];
-    for (let band = 0; band < 3; band++) {
-      const grad = ctx.createLinearGradient(0, 60, 0, h - 70);
-      grad.addColorStop(0, 'rgba(0,0,0,0)');
+    for (let band = 0; band < 2; band++) {
+      const grad = ctx.createLinearGradient(0, 70, 0, h - 70);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
       grad.addColorStop(0.5, colors[band]);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
 
       ctx.fillStyle = grad;
-      ctx.globalAlpha = 0.22 + pulse * 0.14 + energy.mid * 0.12;
+      ctx.globalAlpha = 0.11 + pulse * 0.02;
       ctx.beginPath();
       ctx.moveTo(0, h * 0.65);
-      for (let x = 0; x <= w; x += 24) {
+      for (let x = 0; x <= w; x += 32) {
         const y =
-          h * (0.28 + band * 0.08) +
-          Math.sin(x * 0.007 + time * (0.8 + band * 0.25) + band * 1.4) * 58 +
-          Math.cos(x * 0.014 - time * 0.6) * 26;
+          h * (0.34 + band * 0.11) +
+          Math.sin(x * 0.006 + time * (0.16 + band * 0.04) + band * 1.4) * 32;
         ctx.lineTo(x, y);
       }
       ctx.lineTo(w, h * 0.78);
@@ -635,14 +579,14 @@ export class AquaPanoramaRenderer {
       ctx.fill();
     }
 
-    // Soft floating starlight motes
-    ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < 36; i++) {
-      const sx = ((i * 97 + time * 14) % w);
-      const sy = ((i * 53 + Math.sin(time + i) * 18) % (h * 0.7));
-      ctx.globalAlpha = 0.2 + 0.3 * Math.abs(Math.sin(time * 1.8 + i));
+    // 20 dim gently shimmering stars
+    ctx.fillStyle = '#d8e8f8';
+    for (let i = 0; i < 20; i++) {
+      const sx = ((i * 137 + 41) % (w - 40)) + 20;
+      const sy = ((i * 73 + 29) % (h * 0.62)) + 24;
+      ctx.globalAlpha = 0.08 + 0.1 * Math.abs(Math.sin(time * 0.38 + i * 0.9));
       ctx.beginPath();
-      ctx.arc(sx, sy, 1.5 + (i % 3) * 0.6, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 1.3 + (i % 2) * 0.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -654,35 +598,41 @@ export class AquaPanoramaRenderer {
     w: number,
     h: number,
     time: number,
-    pulse: number,
+    _pulse: number,
     c1: string,
     c2: string,
     c3: string
   ): void {
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'source-over';
 
-    const centers = [0.22, 0.5, 0.78];
+    // 3 slow expanding soft pastel bokeh halos instead of busy bright starbursts
+    const centers = [0.24, 0.5, 0.76];
     const cols = [c1, c2, c3];
     for (let idx = 0; idx < centers.length; idx++) {
-      const phase = ((time * 0.55 + idx * 0.33) % 1);
+      const phase = (time * 0.15 + idx * 0.33) % 1;
       const cx = w * centers[idx];
-      const cy = h * (0.34 + (idx % 2) * 0.1);
-      const maxR = 135 + pulse * 40;
-      const r = maxR * Math.pow(phase, 0.65);
-      const alpha = (1 - phase) * 0.68;
+      const cy = h * (0.4 + (idx % 2) * 0.09);
+      const r = 42 + phase * 95;
+      const alpha = (1 - phase) * 0.16;
+
+      const halo = ctx.createRadialGradient(cx, cy, r * 0.25, cx, cy, r);
+      halo.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      halo.addColorStop(0.75, cols[idx]);
+      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
 
       ctx.strokeStyle = cols[idx];
-      ctx.globalAlpha = alpha;
-      ctx.lineWidth = 2.5;
-      const spokes = 18;
-      for (let s = 0; s < spokes; s++) {
-        const a = (s / spokes) * Math.PI * 2 + idx * 0.4;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * r * 0.55, cy + Math.sin(a) * r * 0.55);
-        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-        ctx.stroke();
-      }
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.82, 0, Math.PI * 2);
+      ctx.stroke();
     }
     ctx.restore();
   }

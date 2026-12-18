@@ -277,7 +277,6 @@ function buildNewGenesisShow(): ShowDefinition {
       archMode: 'bridge',
       chaseMode: 'alternate',
       punchOnBeats: [0, 2],
-      strobe: true,
       climax: true,
       bannerTitle: 'DUAL CROSSING ARCH FINALE',
       bannerSubtitle: 'Both 35m Side Cannons × All 85 Nozzles',
