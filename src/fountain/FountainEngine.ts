@@ -1392,27 +1392,34 @@ export class FountainEngine {
     }
   }
 
-  pulseNearestNozzles(worldX: number, worldZ: number): void {
+  pulseNearestNozzles(worldX: number, worldZ: number): BankId | null {
     let punchHit = false;
+    let closestBank: BankId | null = null;
+    let minDist = 5.5;
     const pal = this.getPalette();
 
     for (const n of this.nozzles) {
       const d = Math.hypot(n.pos.x - worldX, n.pos.z - worldZ);
-      if (d < 4.5) {
-        n.burstTimer = Math.max(n.burstTimer, 0.75);
-        this.bankPulseBoost[n.bankIndex] = Math.max(this.bankPulseBoost[n.bankIndex], 0.9);
+      if (d < minDist) {
+        minDist = d;
+        closestBank = n.bank;
+      }
+      if (d < 5.5) {
+        n.burstTimer = Math.max(n.burstTimer, 0.9);
+        this.bankPulseBoost[n.bankIndex] = Math.max(this.bankPulseBoost[n.bankIndex], 0.95);
         if (n.bank === 'punch') punchHit = true;
       }
     }
 
-    if (punchHit) {
+    if (punchHit && closestBank !== 'punch') {
       this.firePunch('center-pair', 1.0);
     }
     this.waterSurface.addRipple(worldX, worldZ, 1.15);
-    if (punchHit && this.onShooterImpact) {
+    if (punchHit && closestBank !== 'punch' && this.onShooterImpact) {
       const normX = THREE.MathUtils.clamp((worldX + 15) / 30, 0.1, 0.9);
       this.onShooterImpact(normX, pal.colors[0], 0.9);
     }
+    return closestBank;
   }
 
   applyFormation(formation: FormationId): void {

@@ -76,12 +76,14 @@ export class ShowDirector {
   private missCount = 0;
   private lastChoreoIdx = -1;
   private lastShowcaseBeat = -1;
+  private prevShowBeat = 0;
 
-  // Manual bank state (8 banks)
+  // Manual & Director sustain bank state (8 banks)
   private triggerLatchMode = false;
   private heldBanks: boolean[] = new Array(8).fill(false);
   private latchedBanks: boolean[] = new Array(8).fill(false);
   private manualLevels: number[] = new Array(8).fill(1.0);
+  private directorSustainTimers: number[] = new Array(8).fill(0);
 
   // Sandbox Recorder
   private isRecording = false;
@@ -186,6 +188,9 @@ export class ShowDirector {
     this.missCount = 0;
     this.lastChoreoIdx = -1;
     this.lastShowcaseBeat = -1;
+    this.prevShowBeat = 0;
+    this.heldBanks.fill(false);
+    this.directorSustainTimers.fill(0);
 
     this.cues = this.show.cues.map((c) => ({
       ...c,
@@ -228,17 +233,38 @@ export class ShowDirector {
 
     if (this.mode === 'showcase') {
       this.heldBanks[idx] = true;
+      if (bank === 'punch') this.fountain.setBankTarget('punch', 0);
       this.playBankSfx(bank);
       this.fountain.setBankTarget(bank, 1.0);
       return;
     }
 
-    // Director mode
-    if (!this.heldBanks[idx]) {
+    // Director mode: evaluate cue hit FIRST so its movement style overrides are active before jet fires
+    const canRetrigger = bank === 'punch' || !this.heldBanks[idx];
+    if (canRetrigger) {
       this.heldBanks[idx] = true;
+      const hitCue = this.evaluateCueHit(bank, idx);
+      const secPerBeat = 60 / this.show.bpm;
+      const defaultTapSec =
+        bank === 'arch'
+          ? 2.0
+          : bank === 'screen'
+            ? 1.8
+            : bank === 'swing' || bank === 'fan' || bank === 'geyser' || bank === 'matrix'
+              ? 1.45
+              : bank === 'ring'
+                ? 1.05
+                : 0.38;
+      const cueSustainSec = hitCue
+        ? Math.max(defaultTapSec, Math.min(3.8, hitCue.durationBeats * secPerBeat))
+        : defaultTapSec;
+      this.directorSustainTimers[idx] = Math.max(this.directorSustainTimers[idx], cueSustainSec);
+
+      if (bank === 'punch') {
+        this.fountain.setBankTarget('punch', 0);
+      }
       this.playBankSfx(bank);
       this.fountain.setBankTarget(bank, 1.0);
-      this.evaluateCueHit(bank, idx);
     }
   }
 
@@ -261,24 +287,72 @@ export class ShowDirector {
           cue.holding = false;
         }
       }
-      this.fountain.setBankTarget(bank, 0);
+      if (this.directorSustainTimers[idx] <= 0) {
+        this.fountain.setBankTarget(bank, 0);
+      }
     } else if (this.mode === 'showcase') {
       this.fountain.setBankTarget(bank, 0);
     }
   }
 
+  triggerWaterPoint(worldX: number, worldZ: number, playSfx = true): BankId | null {
+    this.audio.ensureStarted();
+    this.idleMode = false;
+    const bank = this.fountain.pulseNearestNozzles(worldX, worldZ);
+    if (!bank) {
+      if (playSfx) this.audio.playMatrixSnap();
+      return null;
+    }
+
+    const idx = BANK_ORDER.indexOf(bank);
+    if (idx < 0) return null;
+
+    if (this.mode === 'director') {
+      const hitCue = this.evaluateCueHit(bank, idx);
+      const secPerBeat = 60 / this.show.bpm;
+      const defaultTapSec =
+        bank === 'arch'
+          ? 2.0
+          : bank === 'screen'
+            ? 1.8
+            : bank === 'swing' || bank === 'fan' || bank === 'geyser' || bank === 'matrix'
+              ? 1.4
+              : bank === 'ring'
+                ? 1.0
+                : 0.4;
+      const cueSustainSec = hitCue
+        ? Math.max(defaultTapSec, Math.min(3.5, hitCue.durationBeats * secPerBeat))
+        : defaultTapSec;
+      this.directorSustainTimers[idx] = Math.max(this.directorSustainTimers[idx], cueSustainSec);
+      if (bank === 'punch') {
+        this.fountain.setBankTarget('punch', 0);
+      }
+      if (playSfx) this.playBankSfx(bank);
+      this.fountain.setBankTarget(bank, 1.0);
+    } else {
+      if (bank === 'punch') {
+        this.fountain.setBankTarget('punch', 0);
+      }
+      if (playSfx) this.playBankSfx(bank);
+      this.fountain.setBankTarget(bank, 1.0);
+      this.directorSustainTimers[idx] = Math.max(this.directorSustainTimers[idx], 0.9);
+    }
+    return bank;
+  }
+
   triggerClimax(): void {
     this.audio.ensureStarted();
     this.idleMode = false;
-    this.fountain.triggerClimaxSurge();
-    this.audio.playPunchCannon(1.3, 8);
-    this.audio.playArchRoar(1.1);
 
     if (this.mode === 'sandbox') {
       this.recordEvent({ kind: 'climax' });
     } else if (this.mode === 'director' && this.isShowRunning) {
       this.evaluateCueHit('climax', 8);
     }
+
+    this.fountain.triggerClimaxSurge();
+    this.audio.playPunchCannon(1.3, 8);
+    this.audio.playArchRoar(1.1);
   }
 
   setBankLevel(bank: BankId, level: number): void {
@@ -434,8 +508,16 @@ export class ShowDirector {
     else if (bank === 'matrix' || bank === 'swing') this.audio.playMatrixSnap();
   }
 
-  private evaluateCueHit(target: BankId | 'climax', laneIndex: number): void {
-    if (!this.isShowRunning) return;
+  private applyCueStyleOverrides(cue: ActiveCueState): void {
+    if (cue.fanStyle) this.fountain.setFanStyle(cue.fanStyle);
+    if (cue.punchPattern) this.fountain.setPunchPattern(cue.punchPattern);
+    if (cue.swingMode) this.fountain.setSwingMode(cue.swingMode);
+    if (cue.archMode) this.fountain.setArchMode(cue.archMode);
+    if (cue.chaseMode) this.fountain.setChaseMode(cue.chaseMode);
+  }
+
+  private evaluateCueHit(target: BankId | 'climax', laneIndex: number): ActiveCueState | null {
+    if (!this.isShowRunning) return null;
     const currentBeat = this.audio.getCurrentBeat();
     const secPerBeat = 60 / this.show.bpm;
 
@@ -445,18 +527,19 @@ export class ShowDirector {
     for (const cue of this.cues) {
       if (cue.resolved || cue.bank !== target) continue;
       const diffSec = Math.abs((cue.beat - currentBeat) * secPerBeat);
-      if (diffSec <= 0.34 && diffSec < bestAbsDiffSec) {
+      if (diffSec <= 0.36 && diffSec < bestAbsDiffSec) {
         bestAbsDiffSec = diffSec;
         bestCue = cue;
       }
     }
 
-    if (!bestCue) return;
+    if (!bestCue) return null;
 
     bestCue.resolved = true;
     if (bestCue.type === 'hold') {
       bestCue.holding = true;
     }
+    this.applyCueStyleOverrides(bestCue);
 
     let judgment: HitJudgment = 'good';
     let basePts = 100;
@@ -491,6 +574,7 @@ export class ShowDirector {
 
     const label = judgment === 'perfect' ? 'PERFECT!' : judgment === 'great' ? 'GREAT!' : 'GOOD';
     this.pushCallout(judgment, label, laneIndex);
+    return bestCue;
   }
 
   private pushCallout(judgment: HitJudgment, text: string, laneIndex: number): void {
@@ -571,9 +655,36 @@ export class ShowDirector {
       this.fountain.setBankTarget('screen', 0.68);
     }
 
+    for (let i = 0; i < 8; i++) {
+      if (this.directorSustainTimers[i] > 0) {
+        this.directorSustainTimers[i] = Math.max(0, this.directorSustainTimers[i] - dt);
+        if (this.directorSustainTimers[i] <= 0 && !this.heldBanks[i]) {
+          if (this.mode === 'director') {
+            this.fountain.setBankTarget(BANK_ORDER[i], 0);
+          } else if (this.mode === 'sandbox') {
+            this.syncManualBankPressures();
+          }
+        }
+      }
+    }
+
     if (this.isShowRunning) {
       const currentBeat = this.audio.getCurrentBeat();
       const secPerBeat = 60 / this.show.bpm;
+      const clockPaused = this.audio.isExternalClockPaused();
+
+      if (currentBeat < this.prevShowBeat - 0.75) {
+        this.lastChoreoIdx = -1;
+        this.lastShowcaseBeat = -1;
+        for (const cue of this.cues) {
+          if (cue.beat >= currentBeat - 0.5) {
+            cue.resolved = false;
+            cue.holding = false;
+            cue.holdAwardedBeats = 0;
+          }
+        }
+      }
+      this.prevShowBeat = currentBeat;
 
       for (let i = 0; i < this.show.choreography.length; i++) {
         const ch = this.show.choreography[i];
@@ -622,40 +733,37 @@ export class ShowDirector {
                 );
               }
             }
-          } else if (this.mode === 'director') {
-            const bgScreen = ch.banks.screen ? ch.banks.screen * 0.45 : 0.25;
-            if (!this.heldBanks[6]) {
-              this.fountain.setBankTarget('screen', bgScreen);
-            }
           }
           break;
         }
       }
 
       if (this.mode === 'director') {
-        for (const cue of this.cues) {
-          if (cue.holding) {
-            const elapsedHold = Math.min(cue.durationBeats, currentBeat - cue.beat);
-            if (elapsedHold > cue.holdAwardedBeats + 0.25) {
-              cue.holdAwardedBeats = elapsedHold;
-              this.score += 25;
-              this.hype = Math.min(1, this.hype + 0.008);
+        if (!clockPaused) {
+          for (const cue of this.cues) {
+            if (cue.holding) {
+              const elapsedHold = Math.min(cue.durationBeats, currentBeat - cue.beat);
+              if (elapsedHold > cue.holdAwardedBeats + 0.25) {
+                cue.holdAwardedBeats = elapsedHold;
+                this.score += 25;
+                this.hype = Math.min(1, this.hype + 0.008);
+              }
+              if (currentBeat >= cue.beat + cue.durationBeats) {
+                cue.holding = false;
+              }
             }
-            if (currentBeat >= cue.beat + cue.durationBeats) {
-              cue.holding = false;
-            }
-          }
 
-          if (!cue.resolved) {
-            const pastSec = (currentBeat - cue.beat) * secPerBeat;
-            if (pastSec > 0.35) {
-              cue.resolved = true;
-              this.missCount++;
-              this.combo = 0;
-              this.hype = Math.max(0.1, this.hype - 0.05);
-              const lane = cue.bank === 'climax' ? 8 : BANK_ORDER.indexOf(cue.bank);
-              this.pushCallout('miss', 'MISS', lane);
-              this.audio.playHitFeedback('miss');
+            if (!cue.resolved) {
+              const pastSec = (currentBeat - cue.beat) * secPerBeat;
+              if (pastSec > 0.38) {
+                cue.resolved = true;
+                this.missCount++;
+                this.combo = 0;
+                this.hype = Math.max(0.1, this.hype - 0.05);
+                const lane = cue.bank === 'climax' ? 8 : BANK_ORDER.indexOf(cue.bank);
+                this.pushCallout('miss', 'MISS', lane);
+                this.audio.playHitFeedback('miss');
+              }
             }
           }
         }

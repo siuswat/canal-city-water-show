@@ -259,6 +259,11 @@ export interface CueEvent {
   durationBeats: number;
   type: 'tap' | 'hold' | 'climax' | 'sweep';
   label?: string;
+  fanStyle?: FanStyle;
+  punchPattern?: PunchPattern;
+  swingMode?: SwingMode;
+  archMode?: ArchMode;
+  chaseMode?: ChaseMode;
 }
 
 export interface ChoreographyEvent {

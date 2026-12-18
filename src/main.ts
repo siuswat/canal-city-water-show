@@ -175,8 +175,7 @@ function main(): void {
       const pt = raycastWater(e.clientX, e.clientY);
       if (pt) {
         audio.ensureStarted();
-        fountain.pulseNearestNozzles(pt.x, pt.z);
-        audio.playMatrixSnap();
+        director.triggerWaterPoint(pt.x, pt.z);
       }
     }
   });
@@ -188,7 +187,7 @@ function main(): void {
     const pt = raycastWater(e.clientX, e.clientY);
     if (pt) {
       lastSweepTime = now;
-      fountain.pulseNearestNozzles(pt.x, pt.z);
+      director.triggerWaterPoint(pt.x, pt.z, false);
     }
   });
 
@@ -201,8 +200,7 @@ function main(): void {
       const pt = raycastWater(e.clientX, e.clientY);
       if (pt) {
         audio.ensureStarted();
-        fountain.pulseNearestNozzles(pt.x, pt.z);
-        audio.playMatrixSnap();
+        director.triggerWaterPoint(pt.x, pt.z);
       }
     }
   });

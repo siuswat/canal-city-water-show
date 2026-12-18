@@ -500,6 +500,10 @@ export class AudioEngine {
     }
   }
 
+  isExternalClockPaused(): boolean {
+    return this.externalTimeSec !== null && this.externalPaused;
+  }
+
   getPlaybackTime(): number {
     if (!this.isPlaying) return 0;
     if (this.externalTimeSec !== null) return Math.max(0, this.externalTimeSec);
@@ -510,7 +514,7 @@ export class AudioEngine {
   getCurrentBeat(): number {
     if (!this.isPlaying || !this.currentShow) return 0;
     if (this.externalTimeSec !== null) {
-      return Math.max(0, this.externalTimeSec * (this.currentShow.bpm / 60));
+      return this.externalTimeSec * (this.currentShow.bpm / 60);
     }
     if (!this.ctx) return 0;
     const elapsed = this.ctx.currentTime - this.showStartCtxTime;

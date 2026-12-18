@@ -24,6 +24,7 @@ interface YTPlayerInstance {
   unMute(): void;
   getCurrentTime(): number;
   getDuration(): number;
+  getPlaybackRate(): number;
   getPlayerState(): number;
   getIframe(): HTMLIFrameElement;
 }
@@ -112,6 +113,8 @@ export class YouTubeSync {
   private stateChangedAtMs = 0;
   private playedOnce = false;
   private lastKnownTime = 0;
+  private lastRawTime = 0;
+  private lastInterpolatedTime = 0;
   private lastTimeAdvanceAtMs = 0;
 
   init(hostId: string, callbacks: YouTubeSyncCallbacks = {}): void {
@@ -138,7 +141,11 @@ export class YouTubeSync {
     }
 
     const initialVideoId = this.pendingLoad?.videoId || this.currentVideoId || '__xQgvgZaLs';
-    const startSec = this.pendingLoad?.startSeconds ?? 0;
+    const startSec =
+      this.pendingLoad?.startSeconds ?? (initialVideoId === '__xQgvgZaLs' ? 8 : 0);
+    this.lastKnownTime = startSec;
+    this.lastRawTime = startSec;
+    this.lastInterpolatedTime = startSec;
 
     try {
       this.player = new YT.Player(this.hostId, {
@@ -245,6 +252,8 @@ export class YouTubeSync {
   loadAndPlay(videoId: string, startSeconds = 0): void {
     this.currentVideoId = videoId;
     this.lastKnownTime = startSeconds;
+    this.lastRawTime = startSeconds;
+    this.lastInterpolatedTime = startSeconds;
     if (!this.player || !this.ready) {
       this.pendingLoad = { videoId, startSeconds, autoplay: true };
       return;
@@ -262,6 +271,8 @@ export class YouTubeSync {
   cueVideo(videoId: string, startSeconds = 0): void {
     this.currentVideoId = videoId;
     this.lastKnownTime = startSeconds;
+    this.lastRawTime = startSeconds;
+    this.lastInterpolatedTime = startSeconds;
     if (!this.player || !this.ready) {
       this.pendingLoad = { videoId, startSeconds, autoplay: false };
       return;
@@ -317,7 +328,11 @@ export class YouTubeSync {
     try {
       const t = this.player.getCurrentTime();
       if (Number.isFinite(t)) {
-        if (Math.abs(t - this.lastKnownTime) > 0.005) {
+        if (Math.abs(t - this.lastRawTime) > 0.001) {
+          if (Math.abs(t - this.lastInterpolatedTime) > 0.65) {
+            this.lastInterpolatedTime = t;
+          }
+          this.lastRawTime = t;
           this.lastKnownTime = t;
           this.lastTimeAdvanceAtMs = performance.now();
         }
@@ -327,6 +342,32 @@ export class YouTubeSync {
       // ignore
     }
     return this.lastKnownTime;
+  }
+
+  getInterpolatedTime(): number {
+    const raw = this.getCurrentTime();
+    const st = this.getState();
+    if (!this.player || !this.ready || st !== 'playing') {
+      this.lastInterpolatedTime = raw;
+      return raw;
+    }
+    const now = performance.now();
+    const sinceTickSec = Math.max(0, (now - this.lastTimeAdvanceAtMs) / 1000);
+    const sincePlaySec = Math.max(0, (now - this.stateChangedAtMs) / 1000);
+    const elapsedSec = Math.min(sinceTickSec, sincePlaySec);
+    let rate = 1;
+    try {
+      const r = this.player.getPlaybackRate();
+      if (Number.isFinite(r) && r > 0) rate = r;
+    } catch {
+      // ignore
+    }
+    let candidate = raw + Math.min(0.45, elapsedSec) * rate;
+    if (candidate < this.lastInterpolatedTime && this.lastInterpolatedTime - raw < 0.45) {
+      candidate = this.lastInterpolatedTime;
+    }
+    this.lastInterpolatedTime = candidate;
+    return candidate;
   }
 
   getDuration(): number {

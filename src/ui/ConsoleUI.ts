@@ -96,6 +96,7 @@ export class ConsoleUI {
   private selectedWelcomeShowId = SHOWS[0].id;
   private currentMusicSource: MusicSourceMode = 'youtube';
   private currentYtId = SHOWS[0].youtubeId;
+  private ytBufferingStallSec = 0;
   private isDockCompact = false;
   private climaxFlashTimer = 0;
   private activeQKey = false;
@@ -125,6 +126,7 @@ export class ConsoleUI {
     this.audio.setSynthSilenced(true);
     this.yt.setVolume(this.audio.getMasterVolume());
     this.yt.setMuted(this.audio.isMuted());
+    this.yt.cueVideo(SHOWS[0].youtubeId, SHOWS[0].youtubeStartSec);
     this.yt.init('yt-player-host', {
       onReady: () => {
         this.ytStatusEl.textContent = 'Ready · Real YouTube Track';
@@ -263,6 +265,7 @@ export class ConsoleUI {
       pad.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         pad.setPointerCapture(e.pointerId);
+        this.nudgeYouTubePlayIfWaiting();
         this.director.triggerBankDown(spec.id);
       });
       const release = () => {
@@ -291,6 +294,7 @@ export class ConsoleUI {
     this.climaxMeterFill = this.climaxPad.querySelector('.pad-meter-fill') as HTMLDivElement;
     this.climaxPad.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      this.nudgeYouTubePlayIfWaiting();
       this.triggerClimaxUI();
     });
     padsRow.appendChild(this.climaxPad);
@@ -711,11 +715,13 @@ export class ConsoleUI {
 
       if (e.key >= '1' && e.key <= '8') {
         if (e.repeat) return;
+        this.nudgeYouTubePlayIfWaiting();
         const idx = Number(e.key) - 1;
         this.director.triggerBankDown(BANK_ORDER[idx]);
       } else if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;
+        this.nudgeYouTubePlayIfWaiting();
         this.triggerClimaxUI();
       } else if (e.key === 'q' || e.key === 'Q') {
         this.activeQKey = true;
@@ -759,6 +765,14 @@ export class ConsoleUI {
     this.dockSizeBtn.textContent = compact ? 'Controls' : 'Compact';
   }
 
+  private nudgeYouTubePlayIfWaiting(): void {
+    if (this.currentMusicSource !== 'youtube' || !this.director.isRunning()) return;
+    const st = this.yt.getState();
+    if (st === 'cued' || st === 'unstarted' || st === 'paused') {
+      this.yt.play();
+    }
+  }
+
   private syncShowMusic(show: ShowDefinition, autoplay: boolean): void {
     if (this.currentMusicSource === 'youtube') {
       this.audio.setSynthSilenced(true);
@@ -771,6 +785,7 @@ export class ConsoleUI {
 
   private switchMusicSource(src: MusicSourceMode): void {
     this.currentMusicSource = src;
+    this.ytBufferingStallSec = 0;
     document.querySelectorAll<HTMLButtonElement>('[data-music-src]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.musicSrc === src));
     });
@@ -805,6 +820,7 @@ export class ConsoleUI {
 
   private loadYouTubeVideo(videoId: string, startSeconds = 0, autoplay = true): void {
     this.currentYtId = videoId;
+    this.ytBufferingStallSec = 0;
     if (autoplay) {
       this.yt.loadAndPlay(videoId, startSeconds);
     } else {
@@ -1061,23 +1077,47 @@ export class ConsoleUI {
       const st = this.yt.getState();
       if (this.director.isRunning()) {
         if (this.yt.isActivelyPlaying()) {
-          const trackTime = Math.max(0, this.yt.getCurrentTime() - show.youtubeStartSec);
+          this.ytBufferingStallSec = 0;
+          const ytNow = this.yt.getInterpolatedTime();
+          const trackTime = ytNow - show.youtubeStartSec;
           this.audio.setExternalClockTime(trackTime, false);
-          this.ytStatusEl.textContent = `● Synced · ${this.formatAudioTime(this.yt.getCurrentTime())} / ${this.formatAudioTime(this.yt.getDuration())}`;
-        } else if (st === 'paused' && this.yt.hasUserPlayedOnce()) {
-          const trackTime = Math.max(0, this.yt.getCurrentTime() - show.youtubeStartSec);
-          this.audio.setExternalClockTime(trackTime, true);
-          this.ytStatusEl.textContent = 'Paused · Click ▶ inside video';
-        } else {
+          this.ytStatusEl.textContent = `● Synced · ${this.formatAudioTime(ytNow)} / ${this.formatAudioTime(this.yt.getDuration())}`;
+        } else if (st === 'unavailable') {
+          this.ytBufferingStallSec = 0;
           this.audio.setExternalClockTime(null, false);
+          this.ytStatusEl.textContent = 'YouTube unavailable here · Running internal beat clock';
+        } else if (st === 'ended') {
+          this.ytBufferingStallSec = 0;
+          const dur = this.yt.getDuration();
+          const fallbackEnd = show.totalBeats * (60 / show.bpm) + show.youtubeStartSec + 2;
+          this.audio.setExternalClockTime((dur > 0 ? dur : fallbackEnd) - show.youtubeStartSec, false);
+        } else if (st === 'buffering' || st === 'playing') {
+          this.ytBufferingStallSec += dt;
+          if (this.ytBufferingStallSec >= 3.5) {
+            this.audio.setExternalClockTime(null, false);
+            this.ytStatusEl.textContent = 'YouTube stream blocked · Running internal beat clock';
+          } else {
+            const rawSec = this.yt.getCurrentTime();
+            const trackTime = this.yt.hasUserPlayedOnce()
+              ? rawSec - show.youtubeStartSec
+              : Math.max(0, rawSec - show.youtubeStartSec);
+            this.audio.setExternalClockTime(trackTime, true);
+            this.ytStatusEl.textContent = 'Buffering YouTube track…';
+          }
+        } else {
+          this.ytBufferingStallSec = 0;
+          const rawSec = this.yt.getCurrentTime();
+          const trackTime = this.yt.hasUserPlayedOnce()
+            ? rawSec - show.youtubeStartSec
+            : Math.max(0, rawSec - show.youtubeStartSec);
+          this.audio.setExternalClockTime(trackTime, true);
           this.ytStatusEl.textContent =
-            st === 'buffering'
-              ? 'Buffering YouTube track…'
-              : st === 'unavailable'
-              ? 'YouTube unavailable here · Upload MP3 or choose Offline Synth'
-              : 'Click ▶ in video for real audio';
+            st === 'paused'
+              ? 'Paused · Click ▶ in video or press 1–8'
+              : 'Waiting · Click ▶ in video (or choose Offline Synth)';
         }
       } else {
+        this.ytBufferingStallSec = 0;
         this.audio.setExternalClockTime(null, false);
         this.ytStatusEl.textContent =
           st === 'playing'
@@ -1147,40 +1187,94 @@ export class ConsoleUI {
     const h = rect.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Match the 8fr + 1.25fr grid of .pads-row below!
-    const totalUnits = 9.25;
-    const unitW = w / totalUnits;
-    const laneBounds: { x: number; w: number; color: string; label: string }[] = [];
+    // Measure actual DOM bounds of the 9 console pads so highway lanes align pixel-for-pixel
+    const unitW = w / 9.25;
+    const headers = ['1 PUNCH', '2 FAN', '3 MATRIX', '4 SWING', '5 RING', '6 GEYSER', '7 SCREEN', '8 ARCH', 'SPACE'];
+    const pressures = this.fountain.getAllCurrentPressures();
+    const hud = this.director.getHUDState();
     const pal = this.fountain.getPalette();
+
+    const laneBounds: {
+      x: number;
+      w: number;
+      color: string;
+      header: string;
+      keyLabel: string;
+      active: boolean;
+    }[] = [];
+
     for (let i = 0; i < 8; i++) {
+      const pr = this.padElements[i]?.getBoundingClientRect();
+      const lx = pr && pr.width >= 10 ? pr.left - rect.left : i * unitW;
+      const lw = pr && pr.width >= 10 ? pr.width : unitW;
       laneBounds.push({
-        x: i * unitW,
-        w: unitW,
+        x: lx,
+        w: lw,
         color: pal.colors[i % 3],
-        label: FOUNTAIN_BANKS[i].key,
+        header: headers[i],
+        keyLabel: FOUNTAIN_BANKS[i].key,
+        active:
+          hud.heldBanks[i] ||
+          (hud.triggerLatchMode && hud.latchedBanks[i]) ||
+          pressures[i] > 0.15,
       });
     }
+
+    const cr = this.climaxPad?.getBoundingClientRect();
     laneBounds.push({
-      x: 8 * unitW,
-      w: 1.25 * unitW,
+      x: cr && cr.width >= 10 ? cr.left - rect.left : 8 * unitW,
+      w: cr && cr.width >= 10 ? cr.width : 1.25 * unitW,
       color: '#e8b85c',
-      label: 'SPACE',
+      header: headers[8],
+      keyLabel: 'SPACE',
+      active: this.climaxFlashTimer > 0,
     });
 
-    // Subtle vertical lane dividers
+    const headerH = 20;
+    const trackTop = headerH + 2;
+    const hitY = h - 22;
+    const secPerBeat = 60 / bpm;
+    const lookAheadSec = 2.5;
+    const pixelsPerSec = (hitY - trackTop) / lookAheadSec;
+
+    // Active column glow
+    for (const lb of laneBounds) {
+      if (!lb.active) continue;
+      ctx.fillStyle = lb.color;
+      ctx.globalAlpha = 0.085;
+      ctx.fillRect(lb.x, headerH, lb.w, h - headerH);
+      ctx.globalAlpha = 1;
+    }
+
+    // Subtle vertical lane dividers centered in pad gutters
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
     for (let i = 1; i < laneBounds.length; i++) {
+      const divX = (laneBounds[i - 1].x + laneBounds[i - 1].w + laneBounds[i].x) * 0.5;
       ctx.beginPath();
-      ctx.moveTo(laneBounds[i].x, 0);
-      ctx.lineTo(laneBounds[i].x, h);
+      ctx.moveTo(divX, 0);
+      ctx.lineTo(divX, h);
       ctx.stroke();
     }
 
-    const hitY = h - 22;
-    const secPerBeat = 60 / bpm;
-    const lookAheadSec = 2.6;
-    const pixelsPerSec = hitY / lookAheadSec;
+    // Top Lane Headers
+    ctx.fillStyle = 'rgba(5, 10, 18, 0.78)';
+    ctx.fillRect(0, 0, w, headerH);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.beginPath();
+    ctx.moveTo(0, headerH);
+    ctx.lineTo(w, headerH);
+    ctx.stroke();
+
+    ctx.font = '700 9.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const lb of laneBounds) {
+      ctx.fillStyle = lb.active ? '#ffffff' : lb.color;
+      ctx.globalAlpha = lb.active ? 1 : 0.88;
+      ctx.fillText(lb.header, lb.x + lb.w / 2, headerH / 2 + 0.5, Math.max(12, lb.w - 6));
+      ctx.globalAlpha = 1;
+    }
 
     // Beat measure horizontal grid lines
     const minBeat = Math.floor(currentBeat);
@@ -1188,7 +1282,7 @@ export class ConsoleUI {
     for (let b = minBeat; b <= maxBeat; b++) {
       const timeDelta = (b - currentBeat) * secPerBeat;
       const y = hitY - timeDelta * pixelsPerSec;
-      if (y < 0 || y > h) continue;
+      if (y < trackTop || y > h) continue;
       ctx.strokeStyle = b % 4 === 0 ? 'rgba(232, 184, 92, 0.24)' : 'rgba(255, 255, 255, 0.07)';
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -1196,7 +1290,7 @@ export class ConsoleUI {
       ctx.stroke();
     }
 
-    // Receptor Hit Line & lane targets
+    // Receptor Hit Line & glowing active lane targets
     ctx.strokeStyle = 'rgba(56, 212, 232, 0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1204,13 +1298,26 @@ export class ConsoleUI {
     ctx.lineTo(w, hitY);
     ctx.stroke();
 
-    for (let i = 0; i < laneBounds.length; i++) {
-      const lb = laneBounds[i];
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      ctx.fillRect(lb.x + 8, hitY - 7, lb.w - 16, 14);
-      ctx.strokeStyle = lb.color;
-      ctx.lineWidth = 1.4;
-      ctx.strokeRect(lb.x + 8, hitY - 7, lb.w - 16, 14);
+    for (const lb of laneBounds) {
+      const rx = lb.x + 6;
+      const rw = Math.max(12, lb.w - 12);
+      ctx.beginPath();
+      ctx.roundRect(rx, hitY - 8, rw, 16, 5);
+      if (lb.active) {
+        ctx.fillStyle = lb.color;
+        ctx.globalAlpha = 0.34;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+        ctx.fill();
+        ctx.strokeStyle = lb.color;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
     }
 
     // Render Upcoming Cues
@@ -1227,29 +1334,36 @@ export class ConsoleUI {
       // Hold tail
       if (cue.type === 'hold' && cue.durationBeats > 1) {
         const tailH = cue.durationBeats * secPerBeat * pixelsPerSec;
-        const tailTop = Math.max(0, y - tailH);
+        const tailTop = Math.max(trackTop, y - tailH);
         const tailBottom = Math.min(hitY, y);
         if (tailBottom > tailTop) {
           ctx.fillStyle = lb.color;
           ctx.globalAlpha = 0.28;
-          ctx.fillRect(lb.x + lb.w * 0.3, tailTop, lb.w * 0.4, tailBottom - tailTop);
+          ctx.fillRect(lb.x + lb.w * 0.32, tailTop, lb.w * 0.36, tailBottom - tailTop);
           ctx.globalAlpha = 1;
         }
       }
 
-      // Cue capsule
-      const padH = cue.type === 'climax' ? 14 : 11;
-      const pillY = Math.max(4, Math.min(h - 14, y - padH / 2));
+      // 16px Cue capsule with descriptive movement label
+      const padH = cue.type === 'climax' ? 18 : 16;
+      const pillW = Math.max(16, lb.w - 10);
+      const pillX = lb.x + (lb.w - pillW) * 0.5;
+      const pillY = Math.max(trackTop + 1, Math.min(h - padH - 3, y - padH / 2));
+
       ctx.fillStyle = lb.color;
       ctx.beginPath();
-      ctx.roundRect(lb.x + 10, pillY, lb.w - 20, padH, 5);
+      ctx.roundRect(pillX, pillY, pillW, padH, 6);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(4, 8, 16, 0.72)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-      ctx.fillStyle = '#080e18';
-      ctx.font = '700 9px "JetBrains Mono", monospace';
+      const pillText = cue.label ?? (cue.type === 'climax' ? 'SPACE · SURGE' : lb.keyLabel);
+      ctx.fillStyle = '#070d16';
+      ctx.font = '700 9.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(cue.type === 'climax' ? 'SURGE' : lb.label, lb.x + lb.w / 2, pillY + padH / 2 + 0.5);
+      ctx.fillText(pillText, lb.x + lb.w / 2, pillY + padH / 2 + 0.5, Math.max(12, pillW - 6));
     }
 
     // Floating Judgment Callouts
@@ -1257,7 +1371,7 @@ export class ConsoleUI {
     for (const c of this.director.getCallouts()) {
       const age = (nowMs - c.timestamp) / 850;
       const lb = laneBounds[Math.min(8, Math.max(0, c.laneIndex))];
-      const y = hitY - 18 - age * 34;
+      const y = Math.max(trackTop + 8, hitY - 18 - age * 34);
       ctx.globalAlpha = Math.max(0, 1 - age);
       ctx.fillStyle =
         c.judgment === 'perfect'
@@ -1271,6 +1385,29 @@ export class ConsoleUI {
       ctx.textAlign = 'center';
       ctx.fillText(c.text, lb.x + lb.w / 2, y);
       ctx.globalAlpha = 1;
+    }
+
+    // Waiting-for-YouTube overlay prompt when paused/cued
+    if (this.audio.isExternalClockPaused() && this.currentMusicSource === 'youtube') {
+      const waitMsg = this.yt.hasUserPlayedOnce()
+        ? '❚❚ YouTube Paused — Click ▶ in video to resume Director cues'
+        : '▶ Click Play in YouTube video (or press 1–8 / Offline Synth) to start beat cues';
+      ctx.font = '600 11.5px "Outfit", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const boxW = Math.min(w - 24, ctx.measureText(waitMsg).width + 32);
+      const boxH = 28;
+      const boxX = (w - boxW) * 0.5;
+      const boxY = headerH + (hitY - headerH) * 0.42 - boxH * 0.5;
+      ctx.fillStyle = 'rgba(6, 12, 22, 0.86)';
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 212, 232, 0.6)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#e8f4fc';
+      ctx.fillText(waitMsg, w * 0.5, boxY + boxH * 0.5 + 0.5, boxW - 16);
     }
 
     ctx.restore();

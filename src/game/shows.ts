@@ -114,9 +114,10 @@ function buildNewGenesisShow(): ShowDefinition {
 
   choreography.push(
     {
+      // 0:08–0:22 Intro: Screen shimmer, Geyser centerpiece & opening V-Fans
       beat: 0,
-      durationBeats: 28,
-      banks: { screen: 0.85, fan: 0.72, matrix: 0.55 },
+      durationBeats: 32,
+      banks: { screen: 0.9, geyser: 0.72, fan: 0.72, matrix: 0.48 },
       palette: 'neogenesis',
       projection: 'cyber',
       fanStyle: 'sheet',
@@ -128,20 +129,21 @@ function buildNewGenesisShow(): ShowDefinition {
       bannerSubtitle: 'Real Track Sync · 85 Canal City Nozzles',
     },
     {
-      beat: 28,
-      durationBeats: 28,
-      banks: { matrix: 0.82, swing: 0.78, fan: 0.85, ring: 0.68, screen: 0.85 },
+      // 0:22–0:32 Verse 1 Build: S-Whips, Rings & Matrix Wave
+      beat: 32,
+      durationBeats: 24,
+      banks: { matrix: 0.8, swing: 0.8, fan: 0.85, ring: 0.7, screen: 0.85 },
       fanStyle: 'dual',
       swingMode: 'whip',
       chaseMode: 'ltr',
     },
     {
-      // 0:32–0:44 Twin tall flanking plumes + Punch accents
+      // 0:32–0:44 Twin tall flanking plumes, Straight Wall & Punch Pairs
       beat: 56,
       durationBeats: 28,
-      banks: { matrix: 0.88, geyser: 0.85, punch: 0.82, fan: 0.9, screen: 0.9 },
+      banks: { matrix: 0.92, geyser: 0.88, punch: 0.82, fan: 0.9, screen: 0.9 },
       fanStyle: 'peacock',
-      punchPattern: 'alternate',
+      punchPattern: 'center-pair',
       swingMode: 'fan',
       chaseMode: 'center-out',
       punchOnBeats: [0, 2],
@@ -171,9 +173,10 @@ function buildNewGenesisShow(): ShowDefinition {
       bannerSubtitle: 'Punch Shooters & Sweeping Side Arches',
     },
     {
+      // 1:16–1:58 Verse 2 / Dance Break
       beat: 156,
       durationBeats: 96,
-      banks: { fan: 0.82, matrix: 0.78, swing: 0.88, ring: 0.85, screen: 0.88, punch: 0.75 },
+      banks: { fan: 0.84, matrix: 0.78, swing: 0.88, ring: 0.85, screen: 0.88, punch: 0.75 },
       palette: 'prism',
       projection: 'aurora',
       fanStyle: 'peacock',
@@ -185,7 +188,7 @@ function buildNewGenesisShow(): ShowDefinition {
       // 1:58–2:09 Left-side solo 35m Long Side Arch sweep over low dancing jets
       beat: 252,
       durationBeats: 24,
-      banks: { arch: 1.0, fan: 0.7, matrix: 0.45, screen: 0.8 },
+      banks: { arch: 1.0, fan: 0.72, matrix: 0.45, screen: 0.8 },
       palette: 'neogenesis',
       projection: 'cyber',
       archMode: 'left',
@@ -195,7 +198,7 @@ function buildNewGenesisShow(): ShowDefinition {
       bannerSubtitle: '35m Outer Cannon Spanning the Canal',
     },
     {
-      // 2:09–2:20 Right-side answering 35m Long Side Arch sweep
+      // 2:09–2:22 Right-side answering 35m Long Side Arch sweep
       beat: 276,
       durationBeats: 26,
       banks: { arch: 1.0, fan: 0.75, matrix: 0.5, swing: 0.65, screen: 0.8 },
@@ -205,33 +208,57 @@ function buildNewGenesisShow(): ShowDefinition {
       chaseMode: 'rtl',
     },
     {
-      // 2:20–3:15 Bridge & Chorus 2: Alternating Side Arches + Punch Volleys
+      // 2:22–3:08 Calm Bridge: Aqua Screen projection, Peacock Fans, Bouquet Rings & gentle swells
       beat: 302,
-      durationBeats: 124,
+      durationBeats: 106,
+      banks: {
+        screen: 0.86,
+        fan: 0.78,
+        ring: 0.76,
+        matrix: 0.62,
+        swing: 0.68,
+        geyser: 0.6,
+        arch: 0.55,
+      },
+      palette: 'sakura',
+      projection: 'aurora',
+      fanStyle: 'peacock',
+      swingMode: 'wave',
+      archMode: 'alternate',
+      chaseMode: 'center-out',
+      bannerTitle: 'GLOWING CANAL BRIDGE',
+      bannerSubtitle: 'Aqua Screen Projection & Shimmering Rings',
+    },
+    {
+      // 3:08–3:30 Final Crescendo: Straight Matrix Wall rising with Punch Volleys
+      beat: 408,
+      durationBeats: 48,
       banks: {
         punch: 0.94,
         fan: 0.94,
-        matrix: 0.9,
+        matrix: 0.96,
         swing: 0.92,
         ring: 0.88,
-        geyser: 0.88,
+        geyser: 0.9,
         screen: 0.92,
-        arch: 0.95,
+        arch: 0.92,
       },
       palette: 'neogenesis',
       projection: 'cyber',
       fanStyle: 'dual',
       punchPattern: 'step',
-      swingMode: 'whip',
-      archMode: 'alternate',
-      chaseMode: 'center-out',
+      swingMode: 'cross',
+      archMode: 'sweep',
+      chaseMode: 'all',
       punchOnBeats: [0, 2],
       climax: true,
+      bannerTitle: 'FINAL CRESCENDO',
+      bannerSubtitle: 'Straight Wall Rising into 3:30 Bridge',
     },
     {
-      // 3:15–3:46 Iconic 3:30 Dual Crossing Side Long Arches + 85-Nozzle Grand Finale!
-      beat: 426,
-      durationBeats: 72,
+      // 3:30–3:46 Iconic Dual Crossing Side Long Arches + 85-Nozzle Grand Finale!
+      beat: 456,
+      durationBeats: 42,
       banks: {
         punch: 1.0,
         fan: 1.0,
@@ -258,34 +285,102 @@ function buildNewGenesisShow(): ShowDefinition {
   );
 
   let cueId = 1;
-  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
-    cues.push({ id: cueId++, beat, bank, durationBeats, type });
+  const push = (
+    beat: number,
+    bank: CueEvent['bank'],
+    durationBeats: number,
+    type: CueEvent['type'],
+    extra: Partial<Omit<CueEvent, 'id' | 'beat' | 'bank' | 'durationBeats' | 'type'>> = {}
+  ) => {
+    cues.push({ id: cueId++, beat, bank, durationBeats, type, ...extra });
   };
 
-  for (let b = 8; b < 490; b += 6) {
-    const seg = Math.floor(b / 6) % 9;
-    if (b === 84 || b === 132 || b === 252 || b === 302 || b === 426 || b === 468) {
-      push(b, 'climax', 2, 'climax');
-    } else if (seg === 0) {
-      push(b, 'fan', 3, 'hold');
-    } else if (seg === 1) {
-      push(b, 'punch', 1, 'tap');
-    } else if (seg === 2) {
-      push(b, 'arch', 4, 'hold');
-    } else if (seg === 3) {
-      push(b, 'matrix', 3, 'hold');
-    } else if (seg === 4) {
-      push(b, 'swing', 3.5, 'hold');
-    } else if (seg === 5) {
-      push(b, 'punch', 1, 'tap');
-    } else if (seg === 6) {
-      push(b, 'ring', 2.5, 'tap');
-    } else if (seg === 7) {
-      push(b, 'geyser', 3.5, 'hold');
-    } else {
-      push(b, 'arch', 4, 'hold');
-    }
-  }
+  // 0:08–0:22 Intro (Beats 0..32)
+  push(4, 'screen', 6, 'hold', { label: '7 · SCREEN' });
+  push(10, 'geyser', 4, 'hold', { label: '6 · GEYSER' });
+  push(16, 'fan', 4, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(22, 'matrix', 4, 'hold', { chaseMode: 'center-out', label: '3 · MATRIX' });
+  push(28, 'fan', 3, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+
+  // 0:22–0:32 Verse 1 Build (Beats 32..56)
+  push(32, 'swing', 4, 'hold', { swingMode: 'whip', label: '4 · S-WHIP' });
+  push(38, 'ring', 2.5, 'tap', { label: '5 · RING' });
+  push(44, 'matrix', 4, 'hold', { chaseMode: 'ltr', label: '3 · MATRIX' });
+  push(50, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+
+  // 0:32–0:44 Pre-Chorus Flanking Pillars & Punch Pairs (Beats 56..84)
+  push(56, 'matrix', 4, 'hold', { chaseMode: 'all', label: '3 · WALL' });
+  push(62, 'geyser', 4, 'hold', { label: '6 · GEYSER' });
+  push(68, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(72, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(76, 'fan', 3.5, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(80, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
+
+  // 0:44–1:16 Chorus 1 (Beats 84..156)
+  push(84, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(90, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+  push(96, 'swing', 4, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+  push(104, 'arch', 5, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(112, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(118, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
+  push(124, 'arch', 5, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
+  push(132, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(138, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(144, 'geyser', 4, 'hold', { label: '6 · GEYSER' });
+  push(150, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+
+  // 1:16–1:58 Verse 2 / Shimmer Dance (Beats 156..252)
+  push(156, 'screen', 5, 'hold', { label: '7 · SCREEN' });
+  push(164, 'swing', 4.5, 'hold', { swingMode: 'whip', label: '4 · S-WHIP' });
+  push(172, 'fan', 4, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(180, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(188, 'matrix', 4.5, 'hold', { chaseMode: 'rtl', label: '3 · MATRIX' });
+  push(196, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(202, 'swing', 4.5, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+  push(210, 'fan', 4, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(218, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
+  push(226, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(234, 'matrix', 4.5, 'hold', { chaseMode: 'center-out', label: '3 · WALL' });
+  push(242, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
+
+  // 1:58–2:09 Left-side 35m Long Arch Solo (Beats 252..276)
+  push(252, 'arch', 8, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(262, 'fan', 4, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(268, 'matrix', 4, 'hold', { chaseMode: 'ltr', label: '3 · MATRIX' });
+
+  // 2:09–2:22 Right-side Answering 35m Long Arch Solo (Beats 276..302)
+  push(276, 'arch', 8, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
+  push(286, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(294, 'swing', 4, 'hold', { swingMode: 'fan', label: '4 · S-WHIP' });
+
+  // 2:22–3:08 Calm Bridge (Beats 302..408)
+  push(302, 'screen', 6, 'hold', { label: '7 · SCREEN' });
+  push(312, 'fan', 4.5, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(322, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(330, 'swing', 5, 'hold', { swingMode: 'wave', label: '4 · S-WHIP' });
+  push(340, 'matrix', 4.5, 'hold', { chaseMode: 'wave', label: '3 · MATRIX' });
+  push(350, 'arch', 6, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(360, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
+  push(370, 'fan', 4, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(378, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(386, 'arch', 6, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
+  push(396, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(402, 'swing', 4, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+
+  // 3:08–3:30 Final Crescendo Wall (Beats 408..456)
+  push(408, 'matrix', 5, 'hold', { chaseMode: 'all', label: '3 · WALL' });
+  push(416, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(424, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+  push(430, 'swing', 4.5, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+  push(438, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
+  push(446, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
+
+  // 3:30–3:46 Dual Crossing Side Long Arch Finale (Beats 456..496)
+  push(456, 'arch', 8, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(466, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(472, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+  push(478, 'arch', 6, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(486, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
 
   return {
     id: 'new-genesis',
@@ -293,7 +388,7 @@ function buildNewGenesisShow(): ShowDefinition {
     subtitle: '19:00 Aqua Panorama · Synced to Real YouTube Track',
     jpTitle: '新時代（Ado）',
     youtubeId: '__xQgvgZaLs',
-    youtubeStartSec: 7,
+    youtubeStartSec: 8,
     bpm,
     totalBeats,
     timeSignature: 4,
@@ -488,40 +583,55 @@ function buildValkyrieShow(): ShowDefinition {
   );
 
   let cueId = 1;
-  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
-    cues.push({ id: cueId++, beat, bank, durationBeats, type });
+  const push = (
+    beat: number,
+    bank: CueEvent['bank'],
+    durationBeats: number,
+    type: CueEvent['type'],
+    extra: Partial<Omit<CueEvent, 'id' | 'beat' | 'bank' | 'durationBeats' | 'type'>> = {}
+  ) => {
+    cues.push({ id: cueId++, beat, bank, durationBeats, type, ...extra });
   };
 
-  push(8, 'fan', 4, 'hold');
-  push(12, 'swing', 4, 'hold');
-  push(16, 'punch', 1, 'tap');
-  push(20, 'matrix', 3, 'hold');
-  push(24, 'arch', 4, 'hold');
-  push(28, 'ring', 2, 'tap');
-  push(32, 'climax', 2, 'climax');
-  push(36, 'swing', 4, 'hold');
-  push(42, 'punch', 1, 'tap');
-  push(44, 'fan', 3, 'hold');
-  push(48, 'punch', 1, 'tap');
-  push(52, 'geyser', 4, 'hold');
-  push(58, 'arch', 4, 'hold');
-  push(64, 'climax', 2, 'climax');
-  push(68, 'fan', 4, 'hold');
-  push(74, 'punch', 1, 'tap');
-  push(78, 'swing', 4, 'hold');
-  push(84, 'ring', 2, 'tap');
-  push(88, 'punch', 1, 'tap');
-  push(96, 'climax', 2, 'climax');
-  push(100, 'arch', 4, 'hold');
-  push(106, 'fan', 2, 'tap');
-  push(112, 'climax', 2, 'climax');
-  push(116, 'punch', 1, 'tap');
-  push(120, 'swing', 4, 'hold');
-  push(126, 'arch', 4, 'hold');
-  push(132, 'punch', 1, 'tap');
-  push(136, 'geyser', 4, 'hold');
-  push(144, 'climax', 2, 'climax');
-  push(148, 'punch', 1, 'tap');
+  // Intro (Beats 0..16)
+  push(4, 'matrix', 4, 'hold', { chaseMode: 'wave', label: '3 · MATRIX' });
+  push(8, 'fan', 4, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(12, 'swing', 4, 'hold', { swingMode: 'whip', label: '4 · S-WHIP' });
+
+  // Main Ride (Beats 16..64)
+  push(16, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(20, 'matrix', 3.5, 'hold', { chaseMode: 'center-out', label: '3 · MATRIX' });
+  push(24, 'arch', 4.5, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(28, 'ring', 2.5, 'tap', { label: '5 · RING' });
+  push(32, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(36, 'swing', 4.5, 'hold', { swingMode: 'whip', label: '4 · S-WHIP' });
+  push(42, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
+  push(46, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(52, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
+  push(58, 'arch', 4.5, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
+
+  // Valkyrie Crescendo (Beats 64..112)
+  push(64, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(68, 'fan', 4, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(74, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+  push(78, 'swing', 4.5, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+  push(84, 'ring', 2.5, 'tap', { label: '5 · RING' });
+  push(88, 'screen', 4.5, 'hold', { label: '7 · SCREEN' });
+  push(94, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(98, 'arch', 4.5, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(104, 'matrix', 4, 'hold', { chaseMode: 'wave', label: '3 · WALL' });
+  push(108, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+
+  // Grand Brass Finale (Beats 112..160)
+  push(112, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(116, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+  push(120, 'swing', 4.5, 'hold', { swingMode: 'whip', label: '4 · S-WHIP' });
+  push(126, 'arch', 5, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(132, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+  push(136, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
+  push(144, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(148, 'arch', 5, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(154, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
 
   return {
     id: 'valkyrie',
@@ -664,18 +774,50 @@ function buildGoodbyeShow(): ShowDefinition {
   );
 
   let cueId = 1;
-  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
-    cues.push({ id: cueId++, beat, bank, durationBeats, type });
+  const push = (
+    beat: number,
+    bank: CueEvent['bank'],
+    durationBeats: number,
+    type: CueEvent['type'],
+    extra: Partial<Omit<CueEvent, 'id' | 'beat' | 'bank' | 'durationBeats' | 'type'>> = {}
+  ) => {
+    cues.push({ id: cueId++, beat, bank, durationBeats, type, ...extra });
   };
-  for (let b = 8; b < 208; b += 4) {
-    if (b === 56 || b === 128 || b === 176 || b === 200) push(b, 'climax', 2, 'climax');
-    else if ((b / 4) % 6 === 0) push(b, 'fan', 3, 'hold');
-    else if ((b / 4) % 6 === 1) push(b, 'arch', 3.5, 'hold');
-    else if ((b / 4) % 6 === 2) push(b, 'geyser', 3, 'hold');
-    else if ((b / 4) % 6 === 3) push(b, 'punch', 1, 'tap');
-    else if ((b / 4) % 6 === 4) push(b, 'swing', 3, 'hold');
-    else push(b, 'ring', 2, 'tap');
-  }
+
+  // Intro Ballad (Beats 0..56)
+  push(6, 'screen', 5, 'hold', { label: '7 · SCREEN' });
+  push(12, 'fan', 4.5, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(20, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(28, 'matrix', 4.5, 'hold', { chaseMode: 'center-out', label: '3 · MATRIX' });
+  push(36, 'arch', 6, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(44, 'fan', 4, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(50, 'swing', 4, 'hold', { swingMode: 'fan', label: '4 · S-WHIP' });
+
+  // Rising Duet (Beats 56..128)
+  push(56, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(62, 'fan', 4.5, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(70, 'swing', 5, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+  push(78, 'geyser', 5, 'hold', { label: '6 · GEYSER' });
+  push(86, 'arch', 6, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
+  push(94, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(102, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(108, 'matrix', 4.5, 'hold', { chaseMode: 'wave', label: '3 · WALL' });
+  push(116, 'arch', 5, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(122, 'screen', 4.5, 'hold', { label: '7 · SCREEN' });
+
+  // Soaring Aria Finale (Beats 128..216)
+  push(128, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(134, 'arch', 6, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(142, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(148, 'geyser', 5, 'hold', { label: '6 · GEYSER' });
+  push(156, 'swing', 5, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+  push(164, 'fan', 4.5, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(172, 'ring', 2.5, 'tap', { label: '5 · RING' });
+  push(176, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(182, 'arch', 6, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(190, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+  push(198, 'geyser', 5, 'hold', { label: '6 · GEYSER' });
+  push(204, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
 
   return {
     id: 'goodbye',
@@ -835,30 +977,51 @@ function buildBlueDanubeShow(): ShowDefinition {
   );
 
   let cueId = 1;
-  const push = (beat: number, bank: CueEvent['bank'], durationBeats: number, type: CueEvent['type']) => {
-    cues.push({ id: cueId++, beat, bank, durationBeats, type });
+  const push = (
+    beat: number,
+    bank: CueEvent['bank'],
+    durationBeats: number,
+    type: CueEvent['type'],
+    extra: Partial<Omit<CueEvent, 'id' | 'beat' | 'bank' | 'durationBeats' | 'type'>> = {}
+  ) => {
+    cues.push({ id: cueId++, beat, bank, durationBeats, type, ...extra });
   };
 
-  for (let b = 6; b < 180; b += 6) {
-    const idx = (b / 6) % 7;
-    if (b === 48 || b === 96 || b === 144 || b === 168) {
-      push(b, 'climax', 2, 'climax');
-    } else if (idx === 0) {
-      push(b, 'fan', 4.5, 'hold');
-    } else if (idx === 1) {
-      push(b, 'swing', 4.5, 'hold');
-    } else if (idx === 2) {
-      push(b, 'arch', 4.5, 'hold');
-    } else if (idx === 3) {
-      push(b, 'ring', 3, 'hold');
-    } else if (idx === 4) {
-      push(b, 'matrix', 4.5, 'hold');
-    } else if (idx === 5) {
-      push(b, 'punch', 1.5, 'tap');
-    } else {
-      push(b, 'geyser', 4.5, 'hold');
-    }
-  }
+  // Waltz Opening (Beats 0..48)
+  push(6, 'fan', 4.5, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(12, 'screen', 5, 'hold', { label: '7 · SCREEN' });
+  push(18, 'swing', 4.5, 'hold', { swingMode: 'fan', label: '4 · S-WHIP' });
+  push(24, 'matrix', 4.5, 'hold', { chaseMode: 'wave', label: '3 · MATRIX' });
+  push(30, 'arch', 5, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(36, 'fan', 4.5, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(42, 'arch', 5, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
+
+  // Blooming Waltz (Beats 48..96)
+  push(48, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(54, 'fan', 4.5, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(60, 'swing', 4.5, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+  push(66, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(72, 'matrix', 4.5, 'hold', { chaseMode: 'center-out', label: '3 · MATRIX' });
+  push(78, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(84, 'arch', 5, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(90, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
+
+  // Danube Grand Finale (Beats 96..192)
+  push(96, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(102, 'fan', 4.5, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(108, 'swing', 4.5, 'hold', { swingMode: 'wave', label: '4 · S-WHIP' });
+  push(114, 'arch', 5.5, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(120, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(126, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
+  push(132, 'matrix', 4.5, 'hold', { chaseMode: 'wave', label: '3 · WALL' });
+  push(138, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
+  push(144, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(150, 'arch', 5.5, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(156, 'swing', 4.5, 'hold', { swingMode: 'wave', label: '4 · CROSS' });
+  push(162, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
+  push(168, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(174, 'fan', 4.5, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(180, 'arch', 5.5, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
 
   return {
     id: 'blue-danube',

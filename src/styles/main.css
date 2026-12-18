@@ -331,7 +331,7 @@ select:focus-visible {
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   overflow: hidden;
-  height: 128px;
+  height: 148px;
 }
 
 #cue-highway {
