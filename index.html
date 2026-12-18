@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Canal City Hakata — 3D Dancing Water &amp; Aqua Panorama</title>
+    <meta
+      name="description"
+      content="Interactive 3D water fountain control and rhythm-director game inspired by Canal City Hakata's Sun Plaza Stage, 81 Dancing Water nozzles, and the 2,500-inch Aqua Panorama."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1220'/%3E%3Cpath d='M16 5v22M10 10c2 5 4 10 6 17M22 10c-2 5-4 10-6 17' stroke='%2338d4e8' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='7' r='2.5' fill='%23e8b85c'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene-canvas" aria-label="3D Canal City Hakata Sun Plaza Stage water fountain canvas"></canvas>
+
+      <div id="hud-overlay">
+        <!-- Top Floating Architectural Bar -->
+        <header class="top-bar">
+          <div class="brand-cluster">
+            <div class="brand-mark" aria-hidden="true"></div>
+            <div class="brand-text">
+              <span class="brand-title">CANAL CITY HAKATA</span>
+              <span class="brand-sub">Sun Plaza Stage · 81 Nozzles</span>
+            </div>
+
+            <div class="mode-switch" role="group" aria-label="Game Mode">
+              <button type="button" class="mode-btn" data-mode="director" aria-pressed="false">
+                Director
+              </button>
+              <button type="button" class="mode-btn" data-mode="sandbox" aria-pressed="true">
+                Live Console
+              </button>
+              <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false">
+                Showcase
+              </button>
+            </div>
+          </div>
+
+          <!-- Show Track & Score HUD (Director & Showcase) -->
+          <div class="show-hud" id="show-hud" hidden>
+            <label class="sr-only" for="show-select">Select Water Show</label>
+            <select id="show-select" class="show-select"></select>
+
+            <div class="score-readout" id="score-readout">
+              <div class="metric">
+                <span class="metric-label">SCORE</span>
+                <span class="metric-value mono" id="hud-score">000000</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">COMBO</span>
+                <span class="metric-value mono" id="hud-combo">0x</span>
+              </div>
+              <div class="metric hype-metric">
+                <span class="metric-label">HYPE</span>
+                <div class="hype-track">
+                  <div class="hype-fill" id="hud-hype-fill"></div>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" class="takeover-btn" id="takeover-btn" hidden>
+              Take Over Control
+            </button>
+          </div>
+
+          <!-- Venue & Camera Toolbar (Modern Web Guidance Toolbar Pattern) -->
+          <div
+            class="venue-toolbar"
+            role="toolbar"
+            focusgroup="toolbar wrap"
+            aria-label="Camera, Lighting, and Audio Controls"
+            aria-controls="scene-canvas"
+          >
+            <div role="group" aria-label="Camera Presets" class="tb-group">
+              <button type="button" class="tb-btn" data-cam="stage" aria-pressed="true" title="B1F Sun Plaza Stage View (V)">
+                Stage
+              </button>
+              <button type="button" class="tb-btn" data-cam="nozzle" aria-pressed="false" title="WET Nozzle Close-Up View (V)">
+                Nozzles
+              </button>
+              <button type="button" class="tb-btn" data-cam="balcony" aria-pressed="false" title="3F Canyon Balcony View (V)">
+                Balcony
+              </button>
+              <button type="button" class="tb-btn" data-cam="atrium" aria-pressed="false" title="Wide Atrium Overview (V)">
+                Atrium
+              </button>
+              <button type="button" class="tb-btn" data-cam="auto" aria-pressed="false" title="Cinematic Auto Orbit">
+                Auto
+              </button>
+            </div>
+
+            <span role="separator" aria-orientation="vertical" class="tb-sep"></span>
+
+            <div role="group" aria-label="Time of Day" class="tb-group">
+              <button type="button" class="tb-btn" data-tod="night" aria-pressed="true" title="Night Illumination">
+                Night
+              </button>
+              <button type="button" class="tb-btn" data-tod="dusk" aria-pressed="false" title="Hakata Twilight Dusk">
+                Dusk
+              </button>
+              <button type="button" class="tb-btn" data-tod="day" aria-pressed="false" title="Daylight Dancing Water">
+                Day
+              </button>
+            </div>
+
+            <span role="separator" aria-orientation="vertical" class="tb-sep"></span>
+
+            <div role="group" aria-label="Audio and Guide" class="tb-group">
+              <button type="button" class="tb-btn" id="mute-btn" aria-pressed="false" title="Mute / Unmute Audio (M)">
+                Sound On
+              </button>
+              <button
+                type="button"
+                class="tb-btn"
+                id="guide-btn"
+                command="show-modal"
+                commandfor="guide-dialog"
+                title="Hardware Specs &amp; Controls Guide"
+              >
+                Guide
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <p id="live-status" role="status" class="sr-only"></p>
+
+        <!-- Bottom Console Area -->
+        <div class="bottom-deck-wrap">
+          <!-- 60fps Beat Cue Highway (Visible in Show Director mode) -->
+          <div class="cue-highway-wrap" id="cue-highway-wrap" hidden>
+            <canvas id="cue-highway" width="960" height="156" aria-label="Rhythm cue highway"></canvas>
+          </div>
+
+          <!-- Collapsible Live Mixer & Choreography Drawer -->
+          <section class="mixer-drawer" id="mixer-drawer" hidden aria-label="Fountain Choreography and Lighting Console">
+            <div class="drawer-grid">
+              <!-- Column 1: Sliders -->
+              <div class="drawer-col">
+                <div class="slider-row">
+                  <div class="slider-head">
+                    <label for="slider-pressure">Master Pressure</label>
+                    <output for="slider-pressure" id="out-pressure" class="mono">100%</output>
+                  </div>
+                  <input type="range" id="slider-pressure" min="25" max="135" step="1" value="100" aria-valuetext="100 percent" />
+                </div>
+
+                <div class="slider-row">
+                  <div class="slider-head">
+                    <label for="slider-aim">Oarsmen Aim (Q / E)</label>
+                    <output for="slider-aim" id="out-aim" class="mono">0°</output>
+                  </div>
+                  <input type="range" id="slider-aim" min="-100" max="100" step="1" value="0" aria-valuetext="Center 0 degrees" />
+                </div>
+
+                <div class="slider-row">
+                  <div class="slider-head">
+                    <label for="slider-chase">Chase / Sweep Speed</label>
+                    <output for="slider-chase" id="out-chase" class="mono">1.0x</output>
+                  </div>
+                  <input type="range" id="slider-chase" min="30" max="260" step="5" value="100" aria-valuetext="1.0x speed" />
+                </div>
+
+                <div class="slider-row">
+                  <div class="slider-head">
+                    <label for="slider-volume">Audio Volume</label>
+                    <output for="slider-volume" id="out-volume" class="mono">72%</output>
+                  </div>
+                  <input type="range" id="slider-volume" min="0" max="100" step="1" value="72" aria-valuetext="72 percent" />
+                </div>
+              </div>
+
+              <!-- Column 2: Oarsmen & Mini Chase Patterns + Trigger Mode -->
+              <div class="drawer-col">
+                <div class="control-block">
+                  <span class="block-label">Pad Trigger Mode</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold (Momentary)</button>
+                    <button type="button" class="pill-btn" data-trigger="latch" aria-pressed="false">Latch (Toggle)</button>
+                  </div>
+                </div>
+
+                <div class="control-block">
+                  <span class="block-label">Oarsmen Articulation</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-oars="fan" aria-pressed="true">Fan</button>
+                    <button type="button" class="pill-btn" data-oars="crisscross" aria-pressed="false">Crisscross</button>
+                    <button type="button" class="pill-btn" data-oars="wave" aria-pressed="false">Wave</button>
+                    <button type="button" class="pill-btn" data-oars="helix" aria-pressed="false">Helix</button>
+                    <button type="button" class="pill-btn" data-oars="manual" aria-pressed="false">Manual</button>
+                  </div>
+                </div>
+
+                <div class="control-block">
+                  <span class="block-label">Shooter Chase Pattern</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-chase="center-out" aria-pressed="true">Center-Out</button>
+                    <button type="button" class="pill-btn" data-chase="ltr" aria-pressed="false">L → R</button>
+                    <button type="button" class="pill-btn" data-chase="rtl" aria-pressed="false">R → L</button>
+                    <button type="button" class="pill-btn" data-chase="alternate" aria-pressed="false">Alternate</button>
+                    <button type="button" class="pill-btn" data-chase="all" aria-pressed="false">All Sync</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Column 3: Lighting Palettes, Projection Wall, Formations & Recorder -->
+              <div class="drawer-col">
+                <div class="control-block">
+                  <span class="block-label">Underwater LED Palette</span>
+                  <div class="pill-row" id="palette-pills"></div>
+                </div>
+
+                <div class="control-block">
+                  <span class="block-label">2,500" Aqua Panorama Wall</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-pano="hakata" aria-pressed="true">Hakata Wave</button>
+                    <button type="button" class="pill-btn" data-pano="cyber" aria-pressed="false">Cyber Pulse</button>
+                    <button type="button" class="pill-btn" data-pano="aurora" aria-pressed="false">Aurora</button>
+                    <button type="button" class="pill-btn" data-pano="fireworks" aria-pressed="false">Hanabi</button>
+                    <button type="button" class="pill-btn" data-pano="off" aria-pressed="false">Off</button>
+                    <button type="button" class="pill-btn" id="strobe-btn" aria-pressed="false">Strobe</button>
+                  </div>
+                </div>
+
+                <div class="control-block">
+                  <span class="block-label">Quick Formations &amp; Sequence Recorder</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn formation-btn" data-formation="finale">Grand Finale</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="peacock">Peacock Fan</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="domino">Domino Wave</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Aqua Tree</button>
+                    <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
+                    <button type="button" class="pill-btn" id="rec-btn" aria-pressed="false">Record</button>
+                    <button type="button" class="pill-btn" id="play-rec-btn" aria-disabled="true">Replay</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Primary Bottom Fountain Control Deck -->
+          <footer class="control-deck">
+            <div class="deck-header">
+              <span class="deck-hint">
+                Press <kbd>1</kbd>–<kbd>7</kbd> &amp; <kbd>Space</kbd> or click/drag the canal water · Scroll to zoom · Drag sky to orbit
+              </span>
+              <button
+                type="button"
+                class="drawer-toggle-btn"
+                id="drawer-toggle-btn"
+                aria-expanded="false"
+                aria-controls="mixer-drawer"
+              >
+                Mixer &amp; Choreography
+              </button>
+            </div>
+
+            <div class="pads-row" id="pads-row">
+              <!-- Populated dynamically with the 7 Fountain Banks + Space Climax Pad -->
+            </div>
+          </footer>
+        </div>
+      </div>
+
+      <!-- Native Modal 1: Welcome / Show Selection -->
+      <dialog id="welcome-dialog" aria-labelledby="welcome-title" closedby="any">
+        <div class="dialog-shell welcome-shell">
+          <div class="welcome-head">
+            <p class="eyebrow">FUKUOKA · SUN PLAZA STAGE</p>
+            <h1 id="welcome-title">Canal City 3D Water Show</h1>
+            <p class="welcome-lead">
+              Command all <strong>81 Dancing Water nozzles</strong> across 7 specialized fountain banks beneath
+              the <strong>2,500-inch Aqua Panorama</strong> and Jon Jerde’s iconic terracotta canyon.
+            </p>
+          </div>
+
+          <div class="show-cards" id="welcome-shows"></div>
+
+          <div class="dialog-actions">
+            <button type="button" class="btn-primary" id="start-director-btn" autofocus>
+              Direct Selected Show
+            </button>
+            <button type="button" class="btn-secondary" id="start-sandbox-btn">
+              Open Live Console (Free Play)
+            </button>
+            <button type="button" class="btn-ghost" id="start-showcase-btn">
+              Watch Auto Showcase
+            </button>
+          </div>
+        </div>
+      </dialog>
+
+      <!-- Native Modal 2: Show Results -->
+      <dialog id="results-dialog" aria-labelledby="results-title" closedby="any">
+        <div class="dialog-shell results-shell">
+          <p class="eyebrow">PERFORMANCE COMPLETE</p>
+          <h2 id="results-title">Show Results</h2>
+          <div class="results-grade-wrap">
+            <div class="rank-badge" id="res-rank">S</div>
+            <div class="results-stats">
+              <div class="stat-item"><span>Final Score</span><strong id="res-score" class="mono">0</strong></div>
+              <div class="stat-item"><span>Accuracy</span><strong id="res-acc" class="mono">100%</strong></div>
+              <div class="stat-item"><span>Max Combo</span><strong id="res-combo" class="mono">0x</strong></div>
+              <div class="stat-item"><span>Peak Crowd Hype</span><strong id="res-hype" class="mono">85%</strong></div>
+            </div>
+          </div>
+          <p class="results-breakdown mono" id="res-breakdown"></p>
+          <div class="dialog-actions">
+            <button type="button" class="btn-primary" id="res-replay-btn" autofocus>Replay Show</button>
+            <button type="button" class="btn-secondary" id="res-next-btn">Next Show</button>
+            <button type="button" class="btn-ghost" id="res-sandbox-btn">Open Live Console</button>
+          </div>
+        </div>
+      </dialog>
+
+      <!-- Native Modal 3: Hardware & Controls Guide -->
+      <dialog id="guide-dialog" aria-labelledby="guide-title" closedby="any">
+        <div class="dialog-shell guide-shell">
+          <div class="guide-header">
+            <div>
+              <p class="eyebrow">HARDWARE &amp; CONTROLS</p>
+              <h2 id="guide-title">Canal City 81-Nozzle Specification</h2>
+            </div>
+            <form method="dialog">
+              <button type="submit" value="close" class="btn-ghost" autofocus>Close</button>
+            </form>
+          </div>
+
+          <div class="guide-specs" id="guide-specs"></div>
+
+          <div class="guide-shortcuts">
+            <h3>Keyboard &amp; Mouse Controls</h3>
+            <ul>
+              <li><kbd>1</kbd>–<kbd>7</kbd> Fire the 7 fountain nozzle banks (Hold or Latch mode)</li>
+              <li><kbd>Space</kbd> Trigger Synchronized Climax Surge &amp; 24m Air Shooter Volley</li>
+              <li><kbd>Q</kbd> / <kbd>E</kbd> Steer Swinging Oarsmen left &amp; right in Manual mode</li>
+              <li><kbd>V</kbd> Cycle Camera Views · <kbd>M</kbd> Mute Audio</li>
+              <li><strong>Click Basin Water</strong> Pulse nearest nozzles &amp; splash ripples · <strong>Shift + Drag Water</strong> Conduct jets live</li>
+            </ul>
+          </div>
+        </div>
+      </dialog>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

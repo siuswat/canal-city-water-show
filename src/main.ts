@@ -1,0 +1,297 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+
+import './styles/main.css';
+import { AudioEngine } from './audio/AudioEngine';
+import { FountainEngine } from './fountain/FountainEngine';
+import { ShowDirector } from './game/ShowDirector';
+import { CanalCityEnvironment } from './scene/CanalCityEnvironment';
+import { CameraPreset, TimeOfDay } from './types/fountain';
+import { ConsoleUI } from './ui/ConsoleUI';
+
+const CAMERA_PRESETS: Record<
+  Exclude<CameraPreset, 'auto'>,
+  { pos: [number, number, number]; target: [number, number, number] }
+> = {
+  stage: { pos: [0, 4.4, 19.5], target: [0, 6.2, -3.5] },
+  nozzle: { pos: [-10.5, 2.0, 7.0], target: [1.5, 2.1, -1.0] },
+  balcony: { pos: [13.2, 11.4, 15.8], target: [0, 4.5, -1.5] },
+  atrium: { pos: [0, 18.5, 22.0], target: [0, 4.0, -3.5] },
+};
+
+const PRESET_ORDER: CameraPreset[] = ['stage', 'nozzle', 'balcony', 'atrium', 'auto'];
+
+function main(): void {
+  const canvas = document.getElementById('scene-canvas') as HTMLCanvasElement;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(58, width / height, 0.25, 240);
+  camera.position.set(...CAMERA_PRESETS.stage.pos);
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width, height);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.02;
+
+  // Post-processing with selective UnrealBloomPass for glowing water & Aqua Panorama
+  const composer = new EffectComposer(renderer);
+  const renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
+
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(width, height),
+    0.26, // strength
+    0.44, // radius
+    0.86 // threshold
+  );
+  composer.addPass(bloomPass);
+
+  const outputPass = new OutputPass();
+  composer.addPass(outputPass);
+
+  // OrbitControls inside the Canal City canyon
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(...CAMERA_PRESETS.stage.target);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.minDistance = 5;
+  controls.maxDistance = 42;
+  controls.minPolarAngle = 0.22;
+  controls.maxPolarAngle = Math.PI * 0.485;
+  controls.update();
+
+  // Core Systems
+  const audio = new AudioEngine();
+  const env = new CanalCityEnvironment(scene);
+  const fountain = new FountainEngine(scene, env.waterSurface, (normX, colorHex, strength) => {
+    env.panorama.triggerBurst(normX, colorHex, strength);
+  });
+
+  let ui: ConsoleUI;
+  const director = new ShowDirector(audio, fountain, env, (results) => {
+    ui.showResults(results);
+  });
+
+  // Smooth Camera Preset Transition State
+  let currentCameraPreset: CameraPreset = 'stage';
+  let camTransitionActive = false;
+  let camTransT = 0;
+  const camStartPos = new THREE.Vector3();
+  const camEndPos = new THREE.Vector3();
+  const camStartTarget = new THREE.Vector3();
+  const camEndTarget = new THREE.Vector3();
+
+  const selectCameraPreset = (preset: CameraPreset) => {
+    currentCameraPreset = preset;
+    if (preset === 'auto') {
+      camTransitionActive = false;
+      return;
+    }
+    const cfg = CAMERA_PRESETS[preset];
+    camStartPos.copy(camera.position);
+    camStartTarget.copy(controls.target);
+    camEndPos.set(...cfg.pos);
+    camEndTarget.set(...cfg.target);
+    camTransT = 0;
+    camTransitionActive = true;
+  };
+
+  // Cancel camera auto/transition if user manually grabs OrbitControls
+  controls.addEventListener('start', () => {
+    camTransitionActive = false;
+    if (currentCameraPreset === 'auto') {
+      currentCameraPreset = 'stage';
+      ui.syncCameraButtons('stage');
+    }
+  });
+
+  const setTimeOfDay = (tod: TimeOfDay) => {
+    env.setTimeOfDay(tod);
+    // Reduce bloom slightly in daylight so sky & sunlit stucco stay natural
+    bloomPass.strength = tod === 'day' ? 0.12 : tod === 'dusk' ? 0.22 : 0.26;
+  };
+
+  ui = new ConsoleUI(director, fountain, env, audio, {
+    onSelectCamera: selectCameraPreset,
+    onCycleCamera: () => {
+      const idx = PRESET_ORDER.indexOf(currentCameraPreset);
+      const next = PRESET_ORDER[(idx + 1) % PRESET_ORDER.length];
+      selectCameraPreset(next);
+      ui.syncCameraButtons(next);
+    },
+    onSetTimeOfDay: setTimeOfDay,
+  });
+
+  // Direct 3D Basin Water Conducting (Click water to pulse nozzles; Shift+Drag to sweep)
+  const raycaster = new THREE.Raycaster();
+  const waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hitPoint = new THREE.Vector3();
+  const ndc = new THREE.Vector2();
+
+  let downX = 0;
+  let downY = 0;
+  let pointerDown = false;
+  let lastSweepTime = 0;
+
+  const raycastWater = (clientX: number, clientY: number): THREE.Vector3 | null => {
+    const rect = canvas.getBoundingClientRect();
+    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raycaster.ray.intersectPlane(waterPlane, hitPoint);
+    if (!hit) return null;
+    if (Math.abs(hit.x) <= 22 && hit.z >= -10 && hit.z <= 8.5) {
+      return hit;
+    }
+    return null;
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    pointerDown = true;
+    downX = e.clientX;
+    downY = e.clientY;
+    if (e.shiftKey) {
+      controls.enabled = false;
+      const pt = raycastWater(e.clientX, e.clientY);
+      if (pt) {
+        audio.ensureStarted();
+        fountain.pulseNearestNozzles(pt.x, pt.z);
+        audio.playMiniSnap();
+      }
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointerDown || !e.shiftKey) return;
+    const now = performance.now();
+    if (now - lastSweepTime < 55) return;
+    const pt = raycastWater(e.clientX, e.clientY);
+    if (pt) {
+      lastSweepTime = now;
+      fountain.pulseNearestNozzles(pt.x, pt.z);
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    controls.enabled = true;
+    if (!pointerDown) return;
+    pointerDown = false;
+    const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (dist < 6 && !e.shiftKey) {
+      const pt = raycastWater(e.clientX, e.clientY);
+      if (pt) {
+        audio.ensureStarted();
+        fountain.pulseNearestNozzles(pt.x, pt.z);
+        audio.playMiniSnap();
+      }
+    }
+  });
+
+  canvas.addEventListener('pointercancel', () => {
+    controls.enabled = true;
+    pointerDown = false;
+  });
+
+  // Responsive Resize
+  window.addEventListener('resize', () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+    composer.setSize(w, h);
+    bloomPass.setSize(w, h);
+  });
+
+  // Expose read-only inspection helper on window for debugging & verification
+  (window as unknown as Record<string, unknown>).__CANAL_CITY__ = {
+    getState: () => {
+      const hud = director.getHUDState();
+      return {
+        mode: hud.mode,
+        playing: hud.playing,
+        showId: hud.show.id,
+        cameraPreset: currentCameraPreset,
+        timeOfDay: env.getTimeOfDay(),
+        nozzleCount: fountain.nozzles.length,
+        activePressures: fountain.getAllCurrentPressures().map((v) => Number(v.toFixed(2))),
+        score: hud.score,
+        combo: hud.combo,
+        hype: Number(hud.hype.toFixed(2)),
+        currentBeat: Number(hud.currentBeat.toFixed(2)),
+      };
+    },
+  };
+
+  // Main Animation Loop
+  let lastTime = performance.now() / 1000;
+  const startTime = lastTime;
+
+  const animate = () => {
+    requestAnimationFrame(animate);
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.05, Math.max(0.001, now - lastTime));
+    lastTime = now;
+    const elapsed = now - startTime;
+
+    // Camera transition / Auto cinematic orbit
+    if (camTransitionActive) {
+      camTransT = Math.min(1, camTransT + dt * 1.45);
+      const ease = 1 - Math.pow(1 - camTransT, 3);
+      camera.position.lerpVectors(camStartPos, camEndPos, ease);
+      controls.target.lerpVectors(camStartTarget, camEndTarget, ease);
+      if (camTransT >= 1) camTransitionActive = false;
+    } else if (currentCameraPreset === 'auto') {
+      const theta = Math.sin(elapsed * 0.24) * 0.72;
+      const r = 17.5 + Math.cos(elapsed * 0.17) * 3.2;
+      const camY = 5.4 + Math.sin(elapsed * 0.31) * 3.4;
+      camera.position.lerp(
+        new THREE.Vector3(Math.sin(theta) * r, camY, Math.cos(theta) * r + 1.5),
+        Math.min(1, dt * 1.8)
+      );
+      controls.target.lerp(new THREE.Vector3(0, 4.8, -2.5), Math.min(1, dt * 1.8));
+    }
+
+    controls.update();
+
+    director.update(dt, elapsed);
+    const hud = director.getHUDState();
+    const energy = audio.getAudioEnergy(dt);
+
+    fountain.setDayFactor(env.getDayFactor());
+    fountain.update(dt, elapsed, hud.beatPhase);
+
+    const totalFlow = fountain.getTotalFlow();
+    audio.updateWaterBed(totalFlow);
+
+    env.update(
+      dt,
+      elapsed,
+      hud.beatPhase,
+      energy,
+      fountain.getPalette(),
+      hud.combo,
+      hud.hype,
+      totalFlow
+    );
+
+    ui.update(dt);
+    composer.render();
+  };
+
+  animate();
+}
+
+main();

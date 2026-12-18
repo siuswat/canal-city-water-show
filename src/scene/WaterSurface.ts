@@ -1,0 +1,230 @@
+import * as THREE from 'three';
+
+const MAX_RIPPLES = 16;
+const BANK_COUNT = 7;
+
+export class WaterSurface {
+  readonly mesh: THREE.Mesh;
+  private readonly material: THREE.ShaderMaterial;
+  private readonly ripples: THREE.Vector4[];
+  private rippleIndex = 0;
+  private currentTime = 0;
+
+  private readonly bankPositions: THREE.Vector3[] = [
+    new THREE.Vector3(0, 0, -2.0),     // shooters
+    new THREE.Vector3(0, 0, 2.8),      // mini
+    new THREE.Vector3(0, 0, 0.2),      // oarsmen
+    new THREE.Vector3(0, 0, -0.5),     // crown
+    new THREE.Vector3(0, 0, 0.0),      // arches
+    new THREE.Vector3(0, 0, -3.5),     // spinners
+    new THREE.Vector3(0, 0, -6.5),     // screen
+  ];
+  private readonly bankColors: THREE.Color[] = Array.from(
+    { length: BANK_COUNT },
+    () => new THREE.Color('#38d4e8')
+  );
+  private readonly bankIntensity: number[] = new Array(BANK_COUNT).fill(0);
+
+  constructor() {
+    this.ripples = Array.from(
+      { length: MAX_RIPPLES },
+      () => new THREE.Vector4(0, 0, -100, 0)
+    );
+
+    const geometry = new THREE.PlaneGeometry(96, 26, 128, 48);
+    geometry.rotateX(-Math.PI / 2);
+
+    this.material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uDayFactor: { value: 0 }, // 0 = night, 0.5 = dusk, 1 = day
+        uSkyHorizon: { value: new THREE.Color('#13223b') },
+        uSkyZenith: { value: new THREE.Color('#070b14') },
+        uSunColor: { value: new THREE.Color('#ffcf78') },
+        uSunPos: { value: new THREE.Vector3(0, 24.5, -1.0) },
+        uRipples: { value: this.ripples },
+        uBankPos: { value: this.bankPositions },
+        uBankColor: { value: this.bankColors },
+        uBankIntensity: { value: this.bankIntensity },
+        uPanoramaTint: { value: new THREE.Color('#38d4e8') },
+      },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+
+        void main() {
+          vUv = uv;
+          vec3 pos = position;
+          float wave = sin(pos.x * 0.42 + uTime * 1.45) * 0.025
+                     + cos(pos.z * 0.65 - uTime * 1.15) * 0.022
+                     + sin((pos.x + pos.z) * 0.9 + uTime * 2.1) * 0.012;
+          pos.y += wave;
+          vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
+          vWorldPos = worldPosition.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uDayFactor;
+        uniform vec3 uSkyHorizon;
+        uniform vec3 uSkyZenith;
+        uniform vec3 uSunColor;
+        uniform vec3 uSunPos;
+        uniform vec4 uRipples[16];
+        uniform vec3 uBankPos[7];
+        uniform vec3 uBankColor[7];
+        uniform float uBankIntensity[7];
+        uniform vec3 uPanoramaTint;
+
+        varying vec3 vWorldPos;
+        varying vec2 vUv;
+
+        // Multi-directional capillary wave height & gradient
+        vec3 evaluateWaves(vec2 p, float t) {
+          float h = 0.0;
+          float dx = 0.0;
+          float dz = 0.0;
+
+          // Canal flow + ambient swell
+          float a1 = p.x * 0.72 + p.y * 0.28 + t * 1.75;
+          h += sin(a1) * 0.032;
+          dx += cos(a1) * 0.72 * 0.032;
+          dz += cos(a1) * 0.28 * 0.032;
+
+          float a2 = -p.x * 0.45 + p.y * 0.95 - t * 2.25;
+          h += sin(a2) * 0.024;
+          dx += -cos(a2) * 0.45 * 0.024;
+          dz += cos(a2) * 0.95 * 0.024;
+
+          float a3 = p.x * 1.65 + p.y * 1.45 + t * 3.1;
+          h += sin(a3) * 0.011;
+          dx += cos(a3) * 1.65 * 0.011;
+          dz += cos(a3) * 1.45 * 0.011;
+
+          // Expanding splash impact ripples
+          for (int i = 0; i < 16; i++) {
+            vec4 rip = uRipples[i];
+            float age = t - rip.z;
+            if (age > 0.0 && age < 2.8 && rip.w > 0.01) {
+              vec2 d = p - rip.xy;
+              float dist = length(d) + 0.001;
+              float radius = age * 4.8;
+              float ring = exp(-pow((dist - radius) * 1.35, 2.0));
+              float fade = (1.0 - age / 2.8) * rip.w;
+              float s = sin((dist - radius) * 7.5);
+              float amp = ring * fade * 0.095;
+              h += s * amp;
+              float deriv = cos((dist - radius) * 7.5) * 7.5 * amp / dist;
+              dx += d.x * deriv;
+              dz += d.y * deriv;
+            }
+          }
+
+          return vec3(dx, dz, h);
+        }
+
+        void main() {
+          vec3 wData = evaluateWaves(vWorldPos.xz, uTime);
+          vec3 N = normalize(vec3(-wData.x * 1.65, 1.0, -wData.y * 1.65));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+
+          float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.6);
+          fresnel = clamp(fresnel * 0.85 + 0.14, 0.0, 1.0);
+
+          // Deep canal water base color modulated by day/night
+          vec3 deepNight = vec3(0.015, 0.042, 0.072);
+          vec3 deepDay = vec3(0.038, 0.16, 0.24);
+          vec3 waterBase = mix(deepNight, deepDay, uDayFactor);
+
+          // Reflected sky + architectural warm glow from flanking canyon
+          vec3 R = reflect(-V, N);
+          float skyGrad = clamp(R.y * 0.65 + 0.25, 0.0, 1.0);
+          vec3 reflSky = mix(uSkyHorizon, uSkyZenith, skyGrad);
+
+          // Subtle warm Jon Jerde terracotta reflection on left/right wings + Aqua Panorama shimmer on rear
+          float wingGlow = smoothstep(8.0, 26.0, abs(vWorldPos.x)) * (1.0 - uDayFactor * 0.65);
+          vec3 canyonWarm = vec3(0.62, 0.29, 0.16) * wingGlow * 0.42;
+
+          float panoProx = exp(-pow((vWorldPos.z + 9.5) * 0.12, 2.0)) * exp(-pow(vWorldPos.x * 0.045, 2.0));
+          vec3 panoRefl = uPanoramaTint * panoProx * (0.36 - uDayFactor * 0.24);
+
+          vec3 color = mix(waterBase, reflSky + canyonWarm + panoRefl, fresnel);
+
+          // Sun sphere / overhead stage specular glint
+          vec3 L = normalize(uSunPos - vWorldPos);
+          vec3 H = normalize(L + V);
+          float ndh = max(dot(N, H), 0.0001);
+          float spec = pow(ndh, 96.0);
+          color += uSunColor * spec * mix(0.85, 0.65, uDayFactor);
+
+          // 7 Underwater LED Illumination Zones + caustic sparkle
+          float ledGlowFactor = mix(1.25, 0.35, uDayFactor);
+          for (int i = 0; i < 7; i++) {
+            float inten = uBankIntensity[i];
+            if (inten > 0.01) {
+              vec2 diff = vWorldPos.xz - uBankPos[i].xz;
+              // Wider spread along X for mini/screen banks
+              float scaleX = (i == 1 || i == 6) ? 0.055 : 0.11;
+              float distSq = diff.x * diff.x * scaleX + diff.y * diff.y * 0.18;
+              float pool = exp(-distSq * 0.72) * inten;
+              float caustic = 0.72 + 0.28 * sin(wData.z * 28.0 + float(i) * 1.7 + uTime * 3.0);
+              color += uBankColor[i] * pool * caustic * ledGlowFactor;
+            }
+          }
+
+          // Subtle foam highlight on steep ripple crests
+          float crest = smoothstep(0.04, 0.12, abs(wData.x) + abs(wData.y));
+          color += vec3(0.65, 0.88, 0.98) * crest * 0.14;
+
+          // Edge transparency fade near underwater floor
+          float alpha = mix(0.86, 0.76, uDayFactor);
+          gl_FragColor = vec4(color, alpha);
+        }
+      `,
+    });
+
+    this.mesh = new THREE.Mesh(geometry, this.material);
+    this.mesh.position.set(0, 0, 0.5);
+    this.mesh.name = 'CanalWaterSurface';
+  }
+
+  addRipple(x: number, z: number, intensity = 0.8): void {
+    this.ripples[this.rippleIndex].set(x, z, this.currentTime, Math.min(1.5, intensity));
+    this.rippleIndex = (this.rippleIndex + 1) % MAX_RIPPLES;
+  }
+
+  setBankLights(
+    colors: THREE.Color[],
+    intensities: number[]
+  ): void {
+    for (let i = 0; i < BANK_COUNT; i++) {
+      if (colors[i]) this.bankColors[i].copy(colors[i]);
+      if (intensities[i] !== undefined) this.bankIntensity[i] = intensities[i];
+    }
+  }
+
+  setPanoramaTint(color: THREE.Color): void {
+    (this.material.uniforms.uPanoramaTint.value as THREE.Color).copy(color);
+  }
+
+  setEnvironment(dayFactor: number, horizon: THREE.Color, zenith: THREE.Color, sunColor: THREE.Color): void {
+    this.material.uniforms.uDayFactor.value = dayFactor;
+    (this.material.uniforms.uSkyHorizon.value as THREE.Color).copy(horizon);
+    (this.material.uniforms.uSkyZenith.value as THREE.Color).copy(zenith);
+    (this.material.uniforms.uSunColor.value as THREE.Color).copy(sunColor);
+  }
+
+  update(time: number): void {
+    this.currentTime = time;
+    this.material.uniforms.uTime.value = time;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.material.dispose();
+  }
+}
