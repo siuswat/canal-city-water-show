@@ -261,14 +261,14 @@ export class ShowDirector {
       const secPerBeat = 60 / this.show.bpm;
       const defaultTapSec =
         bank === 'arch'
-          ? 2.0
+          ? 2.6
           : bank === 'screen'
-            ? 1.8
+            ? 2.4
             : bank === 'swing' || bank === 'fan' || bank === 'geyser' || bank === 'matrix'
-              ? 1.45
+              ? 2.1
               : bank === 'ring'
-                ? 1.05
-                : 0.38;
+                ? 1.8
+                : 0.42;
       const cueSustainSec = hitCue
         ? Math.max(defaultTapSec, Math.min(3.8, hitCue.durationBeats * secPerBeat))
         : defaultTapSec;
@@ -326,14 +326,14 @@ export class ShowDirector {
       const secPerBeat = 60 / this.show.bpm;
       const defaultTapSec =
         bank === 'arch'
-          ? 2.0
+          ? 2.6
           : bank === 'screen'
-            ? 1.8
+            ? 2.4
             : bank === 'swing' || bank === 'fan' || bank === 'geyser' || bank === 'matrix'
-              ? 1.4
+              ? 2.1
               : bank === 'ring'
-                ? 1.0
-                : 0.4;
+                ? 1.8
+                : 0.42;
       const cueSustainSec = hitCue
         ? Math.max(defaultTapSec, Math.min(3.5, hitCue.durationBeats * secPerBeat))
         : defaultTapSec;

@@ -113,6 +113,9 @@ export class FountainEngine {
   private columnMeshes: THREE.Mesh[] = [];
   private columnMats: THREE.ShaderMaterial[] = [];
   private columnNozzles: NozzleNode[] = []; // 20 matrix + 3 geyser = 23
+  private matrixNozzleLevels: number[] = new Array(20).fill(0);
+  private readonly matrixFrontMaxH = [4.6, 7.6, 5.8, 9.6, 7.8, 10.6, 6.4, 8.8, 5.2, 6.9];
+  private readonly matrixRearMaxH = [7.4, 11.8, 9.2, 14.8, 17.2, 16.4, 13.6, 8.8, 12.4, 6.8];
 
   // 4. Swing Whips (12 dynamic ballistic S-curve trails)
   private swingTrails: TrailNode[][] = [];
@@ -1260,12 +1263,10 @@ export class FountainEngine {
     const clamped = THREE.MathUtils.clamp(pressure, 0, 1);
     this.targetPressure[idx] = clamped;
 
-    if (clamped > 0.45 && prev < 0.35) {
+    if (clamped > 0.45 && prev < 0.35 && bank === 'punch') {
       this.bankPulseBoost[idx] = 1.0;
-      if (bank === 'punch') {
-        this.firePunch(this.punchPattern, clamped);
-        this.punchHoldCooldown = 0.54;
-      }
+      this.firePunch(this.punchPattern, clamped);
+      this.punchHoldCooldown = 0.54;
     }
   }
 
@@ -1406,7 +1407,7 @@ export class FountainEngine {
       }
       if (d < 5.5) {
         n.burstTimer = Math.max(n.burstTimer, 0.9);
-        this.bankPulseBoost[n.bankIndex] = Math.max(this.bankPulseBoost[n.bankIndex], 0.95);
+        this.bankPulseBoost[n.bankIndex] = Math.max(this.bankPulseBoost[n.bankIndex], 0.62);
         if (n.bank === 'punch') punchHit = true;
       }
     }
@@ -1507,7 +1508,7 @@ export class FountainEngine {
 
     // 9 discrete parabolic finger jets splayed -38° to +38° in flat front fan plane
     const fingers = 9;
-    const speed = (7.2 + pressure * 3.4) * Math.min(1.2, this.masterPressure);
+    const speed = (3.4 + pressure * 7.2) * Math.min(1.2, this.masterPressure);
     for (let f = 0; f < fingers; f++) {
       const ang = ((f / (fingers - 1)) - 0.5) * 1.32;
       const vx = Math.sin(ang) * speed * 0.72;
@@ -1529,28 +1530,35 @@ export class FountainEngine {
     }
   }
 
-  private getChaseMultiplier(localIdx: number, count: number, time: number): number {
+  private getChaseMultiplier(colIdx: number, rowIdx: number, count: number, time: number): number {
     if (this.chaseMode === 'all') return 1.0;
-    const norm = localIdx / Math.max(1, count - 1);
-    const phase = (time * this.chaseSpeed * 1.15) % 1;
+    const norm = colIdx / Math.max(1, count - 1);
+    const phase = (time * this.chaseSpeed * 0.82) % 1;
+    const rowLag = rowIdx * 0.14;
 
     if (this.chaseMode === 'wave') {
-      return 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(norm * Math.PI * 3.5 - time * 4.5 * this.chaseSpeed));
+      const primary = 0.5 + 0.5 * Math.sin(norm * Math.PI * 3.1 - time * 2.85 * this.chaseSpeed + rowIdx * 1.15);
+      const secondary = 0.5 + 0.5 * Math.cos(norm * Math.PI * 5.4 + time * 1.75 * this.chaseSpeed - rowIdx * 0.72);
+      return THREE.MathUtils.clamp(0.24 + 0.52 * primary + 0.24 * secondary, 0.22, 1.0);
     }
     if (this.chaseMode === 'ltr') {
-      const d = Math.min(Math.abs(norm - phase), 1 - Math.abs(norm - phase));
-      return d < 0.22 ? 1.0 : 0.25;
+      const p = (phase - rowLag + 1) % 1;
+      const d = Math.min(Math.abs(norm - p), 1 - Math.abs(norm - p));
+      return 0.18 + 0.82 * Math.exp(-(d * d) / (2 * 0.14 * 0.14));
     }
     if (this.chaseMode === 'rtl') {
-      const d = Math.min(Math.abs(1 - norm - phase), 1 - Math.abs(1 - norm - phase));
-      return d < 0.22 ? 1.0 : 0.25;
+      const p = (phase - rowLag + 1) % 1;
+      const d = Math.min(Math.abs(1 - norm - p), 1 - Math.abs(1 - norm - p));
+      return 0.18 + 0.82 * Math.exp(-(d * d) / (2 * 0.14 * 0.14));
     }
     if (this.chaseMode === 'center-out') {
       const dc = Math.abs(norm - 0.5) * 2;
-      return Math.abs(dc - phase) < 0.28 ? 1.0 : 0.26;
+      const p = (phase - rowLag + 1) % 1;
+      const d = Math.min(Math.abs(dc - p), 1 - Math.abs(dc - p));
+      return 0.18 + 0.82 * Math.exp(-(d * d) / (2 * 0.18 * 0.18));
     }
-    const flip = Math.floor(time * this.chaseSpeed * 2.5) % 2;
-    return localIdx % 2 === flip ? 1.0 : 0.24;
+    const flip = Math.floor(time * this.chaseSpeed * 1.55) % 2;
+    return (colIdx + rowIdx) % 2 === flip ? 1.0 : 0.22;
   }
 
   update(dt: number, time: number, _beatPhase: number): void {
@@ -1567,20 +1575,27 @@ export class FountainEngine {
       }
     }
 
-    // Smooth valve attack/decay physics per bank
-    const attackRates = [24, 15, 16, 12, 11, 10, 7, 13];
-    const decayRates = [5.5, 6.2, 6.5, 4.8, 4.2, 3.8, 3.2, 4.2];
+    // Smooth rate-limited hydraulic valve slew per bank (punch stays responsive; hydraulic banks rise gracefully)
+    const expAttackRates = [14.0, 3.4, 3.2, 3.2, 3.2, 2.8, 2.8, 3.0];
+    const expDecayRates = [7.0, 3.8, 3.6, 3.4, 3.4, 3.0, 3.0, 3.2];
+    const maxAttackSlew = [3.8, 0.78, 0.65, 0.72, 0.68, 0.55, 0.58, 0.62];
+    const maxDecaySlew = [2.4, 0.95, 0.85, 0.9, 0.85, 0.72, 0.72, 0.78];
 
     for (let i = 0; i < 8; i++) {
-      this.bankPulseBoost[i] = Math.max(0, this.bankPulseBoost[i] - safeDt * 1.5);
+      this.bankPulseBoost[i] = Math.max(0, this.bankPulseBoost[i] - safeDt * 0.95);
       const climaxAdd = this.climaxTimer > 0 ? (i === 0 || i === 5 || i === 7 ? 0.95 : 0.8) : 0;
       const target = Math.min(1.15, Math.max(this.targetPressure[i], this.bankPulseBoost[i], climaxAdd));
-      const rate = target > this.currentPressure[i] ? attackRates[i] : decayRates[i];
-      this.currentPressure[i] = THREE.MathUtils.lerp(
-        this.currentPressure[i],
-        target,
-        Math.min(1, safeDt * rate)
+      const cur = this.currentPressure[i];
+      const isRising = target > cur;
+      const expRate = isRising ? expAttackRates[i] : expDecayRates[i];
+      const alpha = 1 - Math.exp(-safeDt * expRate);
+      const desiredDelta = (target - cur) * alpha;
+      const clampedDelta = THREE.MathUtils.clamp(
+        desiredDelta,
+        -maxDecaySlew[i] * safeDt,
+        maxAttackSlew[i] * safeDt
       );
+      this.currentPressure[i] = THREE.MathUtils.clamp(cur + clampedDelta, 0, 1.15);
     }
 
     const pal = this.getPalette();
@@ -1717,19 +1732,37 @@ export class FountainEngine {
       const mat = this.columnMats[i];
       const isGeyser = n.bank === 'geyser';
 
-      let p = isGeyser
-        ? Math.max(geyserP, n.burstTimer > 0 ? 0.95 : 0)
-        : Math.max(matrixP * this.getChaseMultiplier(n.localIndex % 10, 10, time), n.burstTimer > 0 ? 0.95 : 0);
-
-      if (p < 0.04) {
-        mesh.visible = false;
-        continue;
+      let p: number;
+      let maxH: number;
+      if (isGeyser) {
+        p = Math.max(geyserP, n.burstTimer > 0 ? 0.95 : 0);
+        if (p < 0.04) {
+          mesh.visible = false;
+          continue;
+        }
+        maxH = n.localIndex === 1 ? 25.5 : 18.0;
+      } else {
+        const rowIdx = n.localIndex >= 10 ? 1 : 0;
+        const colIdx = n.localIndex % 10;
+        const targetP = Math.max(
+          matrixP * this.getChaseMultiplier(colIdx, rowIdx, 10, time),
+          n.burstTimer > 0 ? 0.82 : 0
+        );
+        const curLevel = this.matrixNozzleLevels[n.localIndex];
+        const slewRate = targetP > curLevel ? 3.8 : 4.2;
+        const nextLevel = THREE.MathUtils.lerp(curLevel, targetP, 1 - Math.exp(-safeDt * slewRate));
+        this.matrixNozzleLevels[n.localIndex] = nextLevel < 0.004 && targetP === 0 ? 0 : nextLevel;
+        p = this.matrixNozzleLevels[n.localIndex];
+        if (p < 0.025) {
+          mesh.visible = false;
+          continue;
+        }
+        maxH = rowIdx === 0 ? this.matrixFrontMaxH[colIdx] : this.matrixRearMaxH[colIdx];
       }
 
-      const maxH = isGeyser ? (n.localIndex === 1 ? 25.5 : 18.0) : 13.5;
-      const h = Math.max(0.4, p * maxH);
+      const h = Math.max(0.25, p * maxH);
       mesh.visible = true;
-      const wScale = isGeyser ? (n.localIndex === 1 ? 2.5 : 1.9) : 0.9 + p * 0.35;
+      const wScale = isGeyser ? (n.localIndex === 1 ? 2.5 : 1.9) : 0.78 + p * 0.42;
       mesh.scale.set(wScale, h, wScale);
 
       mat.uniforms.uTime.value = time;
@@ -1883,8 +1916,8 @@ export class FountainEngine {
       mat.uniforms.uDayFactor.value = this.dayFactor;
       (mat.uniforms.uColor.value as THREE.Color).set(pal.colors[(i + 1) % 3]);
 
-      const vVert = 9.2 + p * 4.5;
-      const vOut = 2.2 + p * 1.4;
+      const vVert = 3.8 + p * 9.8;
+      const vOut = 1.0 + p * 2.6;
       const totalFlight = (2 * vVert) / -GRAVITY;
       const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
       const dirX = Math.cos(n.yaw);
@@ -1926,10 +1959,11 @@ export class FountainEngine {
 
       const rawP = Math.max(archBaseP * modeGate, n.burstTimer > 0 ? 0.95 : 0);
       const isActive = rawP > 0.05;
-      if (isActive) {
-        this.archProgress[i] = Math.min(1.0, this.archProgress[i] + safeDt * 1.48);
+      const targetProg = isActive ? Math.min(1.0, rawP * 1.15) : 0;
+      if (this.archProgress[i] < targetProg) {
+        this.archProgress[i] = Math.min(targetProg, this.archProgress[i] + safeDt * 0.72);
       } else {
-        this.archProgress[i] = Math.max(0.0, this.archProgress[i] - safeDt * 2.4);
+        this.archProgress[i] = Math.max(targetProg, this.archProgress[i] - safeDt * 1.15);
       }
 
       const prog = this.archProgress[i];
