@@ -182,7 +182,8 @@ export class ShowDirector {
       this.audio.stopShow();
       this.isShowRunning = false;
       this.fountain.applyFormation('stop');
-      this.env.panorama.setBanner('LIVE CONSOLE', '85 Canal City Nozzles Ready', 2.4);
+      this.fountain.setChaseMode('wave');
+      this.env.panorama.setBanner('LIVE CONSOLE', '101 Canal City Nozzles Ready', 2.4);
       return;
     }
 

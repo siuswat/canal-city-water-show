@@ -14,7 +14,7 @@ import {
  * - 0:32–0:44 Twin tall flanking columns & low dance
  * - 0:44–1:16 Chorus 1 Punch Shooters + Side Long Arches
  * - 1:58–2:20 Iconic Left-to-Right & Right-to-Left solo 35m Side Long Arch sweeps
- * - 3:30–3:46 Dual Crossing Side Long Arches + 85-Nozzle Grand Finale
+ * - 3:30–3:46 Dual Crossing Side Long Arches + 101-Nozzle Grand Finale
  */
 function buildNewGenesisShow(): ShowDefinition {
   const bpm = 136;
@@ -126,7 +126,7 @@ function buildNewGenesisShow(): ShowDefinition {
       chaseMode: 'center-out',
       punchOnBeats: [0],
       bannerTitle: 'ADO — 新時代 (NEW GENESIS)',
-      bannerSubtitle: 'Real Track Sync · 85 Canal City Nozzles',
+      bannerSubtitle: 'Real Track Sync · 101 Canal City Nozzles',
     },
     {
       // 0:22–0:32 Verse 1 Build: S-Whips, Rings & Matrix Wave
@@ -256,7 +256,7 @@ function buildNewGenesisShow(): ShowDefinition {
       bannerSubtitle: 'Straight Wall Rising into 3:30 Bridge',
     },
     {
-      // 3:30–3:46 Iconic Dual Crossing Side Long Arches + 85-Nozzle Grand Finale!
+      // 3:30–3:46 Iconic Dual Crossing Side Long Arches + 101-Nozzle Grand Finale!
       beat: 456,
       durationBeats: 42,
       banks: {
@@ -279,7 +279,7 @@ function buildNewGenesisShow(): ShowDefinition {
       punchOnBeats: [0, 2],
       climax: true,
       bannerTitle: 'DUAL CROSSING ARCH FINALE',
-      bannerSubtitle: 'Both 35m Side Cannons × All 85 Nozzles',
+      bannerSubtitle: 'Both 35m Side Cannons × All 101 Nozzles',
     }
   );
 
@@ -577,7 +577,7 @@ function buildValkyrieShow(): ShowDefinition {
       strobe: false,
       climax: true,
       bannerTitle: 'GRAND BRASS FINALE',
-      bannerSubtitle: 'All 85 Canal City Nozzles',
+      bannerSubtitle: 'All 101 Canal City Nozzles',
     }
   );
 

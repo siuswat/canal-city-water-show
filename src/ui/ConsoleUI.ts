@@ -289,7 +289,7 @@ export class ConsoleUI {
     this.climaxPad = document.createElement('button');
     this.climaxPad.type = 'button';
     this.climaxPad.className = 'climax-pad';
-    this.climaxPad.title = 'Climax Surge (All 85 nozzles: 25m Punch + 35m Arches, Spacebar)';
+    this.climaxPad.title = 'Climax Surge (All 101 nozzles: 25m Punch + 35m Arches, Spacebar)';
     this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
     this.climaxPad.innerHTML = `
       <div class="pad-top">

@@ -109,13 +109,22 @@ export class FountainEngine {
   private fanSheetMats: THREE.ShaderMaterial[] = [];
   private fanNozzles: NozzleNode[] = [];
 
-  // 3. Straight Matrix (20 dynamic vertical liquid columns) & 6. Super Geysers (3 tall liquid columns)
+  // 3. Straight Matrix (36 dynamic vertical liquid columns) & 6. Super Geysers (3 tall liquid columns)
   private columnMeshes: THREE.Mesh[] = [];
   private columnMats: THREE.ShaderMaterial[] = [];
-  private columnNozzles: NozzleNode[] = []; // 20 matrix + 3 geyser = 23
-  private matrixNozzleLevels: number[] = new Array(20).fill(0);
-  private readonly matrixFrontMaxH = [4.6, 7.6, 5.8, 9.6, 7.8, 10.6, 6.4, 8.8, 5.2, 6.9];
-  private readonly matrixRearMaxH = [7.4, 11.8, 9.2, 14.8, 17.2, 16.4, 13.6, 8.8, 12.4, 6.8];
+  private columnNozzles: NozzleNode[] = []; // 36 matrix + 3 geyser = 39
+  private readonly matrixColsPerRow = 18;
+  private matrixNozzleLevels: number[] = new Array(36).fill(0);
+  // 18 foreground frothy foaming plumes (2.0m - 4.8m undulating crest line)
+  private readonly matrixFrontMaxH = [
+    2.1, 2.8, 2.4, 3.4, 3.9, 3.1, 4.3, 3.6, 4.8,
+    4.4, 3.5, 4.1, 3.0, 3.7, 2.7, 3.2, 2.3, 2.0,
+  ];
+  // 18 rear sweeping organ-pipe / staircase columns (5.4m - 16.8m double-peak wave)
+  private readonly matrixRearMaxH = [
+    14.8, 16.4, 13.6, 11.4, 9.6, 7.8, 6.4, 5.4, 7.6,
+    10.2, 12.8, 15.2, 16.8, 14.4, 11.8, 9.2, 11.2, 13.2,
+  ];
 
   // 4. Swing Whips (12 dynamic ballistic S-curve trails)
   private swingTrails: TrailNode[][] = [];
@@ -150,6 +159,7 @@ export class FountainEngine {
   private pAge = new Float32Array(MAX_PARTICLES);
   private pLife = new Float32Array(MAX_PARTICLES);
   private pDrag = new Float32Array(MAX_PARTICLES);
+  private pOpacity = new Float32Array(MAX_PARTICLES);
   private pCanRipple = new Uint8Array(MAX_PARTICLES);
   private writeCursor = 0;
   private rippleCooldown = 0;
@@ -238,19 +248,22 @@ export class FountainEngine {
       this.fanNozzles.push(node);
     }
 
-    // 3. Straight Matrix (20) — Two parallel curving rows (10 front row + 10 rear row)
+    // 3. Straight Matrix (36) — Two parallel curving rows (18 frothy front plumes + 18 tall rear columns)
     for (let row = 0; row < 2; row++) {
-      for (let i = 0; i < 10; i++) {
-        const frac = i / 9;
-        const x = THREE.MathUtils.lerp(-13.4, 13.4, frac);
-        const baseZ = row === 0 ? 1.1 : -2.2;
+      for (let i = 0; i < this.matrixColsPerRow; i++) {
+        const frac = i / (this.matrixColsPerRow - 1);
+        const x =
+          row === 0
+            ? THREE.MathUtils.lerp(-13.8, 13.8, frac)
+            : THREE.MathUtils.lerp(-13.4, 13.4, frac);
+        const baseZ = row === 0 ? 1.55 : -1.75;
         const curveZ = baseZ - Math.pow((frac - 0.5) * 2, 2) * 0.85;
         const node: NozzleNode = {
           id: id++,
           bank: 'matrix',
           bankIndex: 2,
-          localIndex: row * 10 + i,
-          bankCount: 20,
+          localIndex: row * this.matrixColsPerRow + i,
+          bankCount: this.matrixColsPerRow * 2,
           pos: new THREE.Vector3(x, -0.16, curveZ),
           yaw: 0,
           pitch: 0,
@@ -393,17 +406,17 @@ export class FountainEngine {
       this.group.add(pipe);
     }
 
-    // Submerged cylindrical housing bodies for all 85 nozzles
+    // Submerged cylindrical housing bodies for all 101 nozzles (recessed beneath the pool floor)
     const bodyGeo = new THREE.CylinderGeometry(0.14, 0.21, 0.42, 12);
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: '#3c4654',
-      roughness: 0.35,
+      color: '#232b36',
+      roughness: 0.42,
       metalness: 0.85,
     });
     this.nozzleBodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, this.nozzles.length);
     for (let i = 0; i < this.nozzles.length; i++) {
       const n = this.nozzles[i];
-      this.dummy.position.set(n.pos.x, n.pos.y - 0.12, n.pos.z);
+      this.dummy.position.set(n.pos.x, n.pos.y - 0.16, n.pos.z);
       this.dummy.rotation.set(0, 0, 0);
       const scale =
         n.bank === 'punch'
@@ -412,9 +425,11 @@ export class FountainEngine {
           ? 1.75
           : n.bank === 'geyser'
           ? 1.6
+          : n.bank === 'matrix'
+          ? 0.72
           : n.bank === 'fan'
           ? 0.9
-          : 1.05;
+          : 1.0;
       this.dummy.scale.set(scale, scale, scale);
       this.dummy.updateMatrix();
       this.nozzleBodyMesh.setMatrixAt(i, this.dummy.matrix);
@@ -422,22 +437,28 @@ export class FountainEngine {
     this.nozzleBodyMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.nozzleBodyMesh);
 
-    // Signature White Circular Submerged Ring Fixtures (KOEI / @fountainchannel4418 signature!)
-    const whiteGeo = new THREE.TorusGeometry(0.32, 0.065, 8, 20);
+    // Sleek submerged circular nozzle collars
+    const whiteGeo = new THREE.TorusGeometry(0.22, 0.028, 8, 18);
     whiteGeo.rotateX(Math.PI / 2);
     const whiteMat = new THREE.MeshStandardMaterial({
-      color: '#e8eff7',
-      emissive: '#9cb8d4',
-      emissiveIntensity: 0.28,
+      color: '#b8cadb',
+      emissive: '#5d8ca8',
+      emissiveIntensity: 0.14,
       roughness: 0.3,
     });
     this.whiteRingMesh = new THREE.InstancedMesh(whiteGeo, whiteMat, this.nozzles.length);
     for (let i = 0; i < this.nozzles.length; i++) {
       const n = this.nozzles[i];
-      this.dummy.position.set(n.pos.x, -0.14, n.pos.z);
+      this.dummy.position.set(n.pos.x, -0.22, n.pos.z);
       this.dummy.rotation.set(0, 0, 0);
       const scale =
-        n.bank === 'punch' || n.bank === 'arch' ? 1.45 : n.bank === 'geyser' ? 1.35 : 0.95;
+        n.bank === 'matrix'
+          ? 0.8
+          : n.bank === 'punch' || n.bank === 'arch'
+          ? 1.25
+          : n.bank === 'geyser'
+          ? 1.15
+          : 0.85;
       this.dummy.scale.setScalar(scale);
       this.dummy.updateMatrix();
       this.whiteRingMesh.setMatrixAt(i, this.dummy.matrix);
@@ -445,20 +466,31 @@ export class FountainEngine {
     this.whiteRingMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.whiteRingMesh);
 
-    // 85 Inner Active RGB LED Collars
-    const ledGeo = new THREE.TorusGeometry(0.22, 0.048, 8, 18);
-    ledGeo.rotateX(Math.PI / 2);
-    const ledMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    // 101 Submerged glowing circular underwater spotlight discs
+    const ledGeo = new THREE.RingGeometry(0.05, 0.21, 18);
+    ledGeo.rotateX(-Math.PI / 2);
+    const ledMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.86,
+    });
     this.ledRingMesh = new THREE.InstancedMesh(ledGeo, ledMat, this.nozzles.length);
     for (let i = 0; i < this.nozzles.length; i++) {
       const n = this.nozzles[i];
-      this.dummy.position.set(n.pos.x, -0.1, n.pos.z);
+      this.dummy.position.set(n.pos.x, -0.21, n.pos.z);
       this.dummy.rotation.set(0, 0, 0);
-      const scale = n.bank === 'punch' || n.bank === 'arch' ? 1.4 : n.bank === 'geyser' ? 1.3 : 0.95;
+      const scale =
+        n.bank === 'matrix'
+          ? 0.85
+          : n.bank === 'punch' || n.bank === 'arch'
+          ? 1.3
+          : n.bank === 'geyser'
+          ? 1.2
+          : 0.9;
       this.dummy.scale.setScalar(scale);
       this.dummy.updateMatrix();
       this.ledRingMesh.setMatrixAt(i, this.dummy.matrix);
-      this.ledRingMesh.setColorAt(i, new THREE.Color('#132232'));
+      this.ledRingMesh.setColorAt(i, new THREE.Color('#1f505e'));
     }
     this.ledRingMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.ledRingMesh);
@@ -773,13 +805,90 @@ export class FountainEngine {
   }
 
   private buildColumnMeshes(): void {
-    // 20 Straight Matrix columns + 3 Super Geysers = 23 vertical liquid columns
-    const colGeo = new THREE.CylinderGeometry(0.065, 0.14, 1, 10, 4, true);
-    colGeo.translate(0, 0.5, 0);
+    // 36 Straight Matrix columns + 3 Super Geysers = 39 vertical 3-shell aerated water jets
+    const RAD = 14;
+    const H_SEGS = 22;
+    const V_SEGS = 14;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const shells: number[] = [];
+    const indices: number[] = [];
+
+    // Shell 0: Rising aerated stem + billowing frothy crown (unit y in [0..1])
+    let baseVert = 0;
+    for (let j = 0; j <= H_SEGS; j++) {
+      const v = j / H_SEGS;
+      for (let k = 0; k <= RAD; k++) {
+        const u = k / RAD;
+        const theta = u * Math.PI * 2;
+        positions.push(Math.cos(theta), v, Math.sin(theta));
+        uvs.push(u, v);
+        shells.push(0.0);
+      }
+    }
+    for (let j = 0; j < H_SEGS; j++) {
+      for (let k = 0; k < RAD; k++) {
+        const a = baseVert + j * (RAD + 1) + k;
+        const b = a + 1;
+        const c = a + (RAD + 1);
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+
+    // Shell 1: Concentric downward-cascading translucent falling-water mist veil
+    baseVert = positions.length / 3;
+    for (let j = 0; j <= V_SEGS; j++) {
+      const v = j / V_SEGS;
+      for (let k = 0; k <= RAD; k++) {
+        const u = k / RAD;
+        const theta = u * Math.PI * 2;
+        positions.push(Math.cos(theta), v, Math.sin(theta));
+        uvs.push(u, v);
+        shells.push(1.0);
+      }
+    }
+    for (let j = 0; j < V_SEGS; j++) {
+      for (let k = 0; k < RAD; k++) {
+        const a = baseVert + j * (RAD + 1) + k;
+        const b = a + 1;
+        const c = a + (RAD + 1);
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+
+    // Shell 2: Pool-surface aerated splash boil collar
+    baseVert = positions.length / 3;
+    const ringFracs = [0.04, 0.52, 1.0];
+    for (let r = 0; r < ringFracs.length; r++) {
+      const frac = ringFracs[r];
+      for (let k = 0; k <= RAD; k++) {
+        const u = k / RAD;
+        const theta = u * Math.PI * 2;
+        positions.push(Math.cos(theta) * frac, 0.0, Math.sin(theta) * frac);
+        uvs.push(u, frac);
+        shells.push(2.0);
+      }
+    }
+    for (let r = 0; r < ringFracs.length - 1; r++) {
+      for (let k = 0; k < RAD; k++) {
+        const a = baseVert + r * (RAD + 1) + k;
+        const b = a + 1;
+        const c = a + (RAD + 1);
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+
+    const colGeo = new THREE.BufferGeometry();
+    colGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    colGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    colGeo.setAttribute('aShell', new THREE.Float32BufferAttribute(shells, 1));
+    colGeo.setIndex(indices);
 
     for (let i = 0; i < this.columnNozzles.length; i++) {
       const n = this.columnNozzles[i];
-      const isGeyser = n.bank === 'geyser';
       const mat = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
@@ -791,12 +900,70 @@ export class FountainEngine {
           uIntensity: { value: 0 },
           uDayFactor: { value: 0 },
           uPhase: { value: i * 0.41 },
+          uHeight: { value: 1.0 },
+          uRadius: { value: 1.0 },
+          uCrownScale: { value: 1.0 },
         },
         vertexShader: /* glsl */ `
+          attribute float aShell;
+          uniform float uTime;
+          uniform float uPhase;
+          uniform float uHeight;
+          uniform float uRadius;
+          uniform float uCrownScale;
           varying vec2 vUv;
+          varying float vShell;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+
           void main() {
             vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vShell = aShell;
+            float theta = atan(position.z, position.x);
+            vec3 pos = position;
+            vec3 localNorm = vec3(0.0, 1.0, 0.0);
+
+            if (aShell < 0.5) {
+              float v = clamp(position.y, 0.0, 1.0);
+              float worldY = v * uHeight;
+              float crownStart = mix(0.60, 0.78, clamp((uHeight - 2.5) / 12.0, 0.0, 1.0));
+              float crownT = clamp((v - crownStart) / max(0.08, 1.0 - crownStart), 0.0, 1.0);
+              float shaftR = mix(0.052, 0.112, pow(max(v, 0.0001), 0.72)) * uRadius;
+              float crownArch = sin(crownT * 3.14159265);
+              float crownBloom = pow(max(crownArch, 0.0001), 0.78) * (0.145 * uCrownScale);
+              float tipClose = smoothstep(1.0, 0.86, v);
+              float baseR = (shaftR * tipClose) + crownBloom;
+
+              float turbAmp = (0.012 + 0.042 * smoothstep(0.25, 0.92, v) + 0.032 * crownArch) * uRadius;
+              float wave1 = sin(v * 20.0 - uTime * 24.0 + theta * 3.0 + uPhase);
+              float wave2 = cos(v * 31.0 - uTime * 17.5 - theta * 5.0 + uPhase * 1.7);
+              float r = max(0.002, baseR + (wave1 * 0.6 + wave2 * 0.4) * turbAmp);
+
+              float swayX = sin(uTime * 3.2 + uPhase + v * 4.5) * 0.035 * v * v * min(uHeight * 0.14, 1.4);
+              float swayZ = cos(uTime * 2.7 + uPhase * 1.3 + v * 3.8) * 0.035 * v * v * min(uHeight * 0.14, 1.4);
+              pos = vec3(position.x * r + swayX, worldY, position.z * r + swayZ);
+              localNorm = normalize(vec3(position.x, smoothstep(0.84, 1.0, v) * 1.8, position.z));
+            } else if (aShell < 1.5) {
+              float v = clamp(position.y, 0.0, 1.0);
+              float worldY = v * uHeight * 0.96;
+              float fallT = 1.0 - v;
+              float topR = 0.15 * uCrownScale;
+              float bottomR = (0.34 + min(uHeight, 12.0) * 0.032) * uRadius * (0.85 + 0.25 * uCrownScale);
+              float baseR = mix(topR, bottomR, pow(max(fallT, 0.0001), 0.52));
+              float wisp = sin(theta * 6.0 + v * 12.0 + uTime * 9.5 + uPhase) * 0.038 * uRadius;
+              float r = max(0.02, baseR + wisp * (0.4 + 0.6 * fallT));
+              pos = vec3(position.x * r, worldY, position.z * r);
+              localNorm = normalize(vec3(position.x, 0.22, position.z));
+            } else {
+              float splashR = (0.44 + min(uHeight, 14.0) * 0.036) * uRadius * (0.85 + 0.22 * uCrownScale);
+              pos = vec3(position.x * splashR, 0.045, position.z * splashR);
+              localNorm = vec3(0.0, 1.0, 0.0);
+            }
+
+            vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+            vNormalView = normalize(normalMatrix * localNorm);
+            vViewDir = -mv.xyz / max(length(mv.xyz), 0.0001);
+            gl_Position = projectionMatrix * mv;
           }
         `,
         fragmentShader: /* glsl */ `
@@ -806,25 +973,66 @@ export class FountainEngine {
           uniform float uDayFactor;
           uniform float uPhase;
           varying vec2 vUv;
+          varying float vShell;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
 
           void main() {
             if (uIntensity <= 0.02) discard;
-            float flow = 0.78 + 0.22 * sin(vUv.y * 26.0 - uTime * 22.0 + uPhase);
-            float rib = 0.82 + 0.18 * cos(vUv.x * 18.0);
-            float topFade = smoothstep(1.0, 0.72, vUv.y);
-            float ledZone = smoothstep(0.65, 0.08, vUv.y) * (1.0 - uDayFactor * 0.58);
-            vec3 col = mix(vec3(0.93, 0.98, 1.0), uColor, ledZone) * flow * rib;
-            float alpha = topFade * flow * min(0.86, uIntensity * 0.85);
-            gl_FragColor = vec4(col, alpha);
+            float rim = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+
+            if (vShell < 0.5) {
+              float edgeSoft = smoothstep(0.06, 0.58, rim);
+              float streakA = 0.72 + 0.28 * sin(vUv.x * 34.0 + uPhase + sin(vUv.y * 16.0 - uTime * 26.0));
+              float streakB = 0.76 + 0.24 * cos(vUv.x * 52.0 - vUv.y * 24.0 + uTime * 19.0 - uPhase * 1.3);
+              float frothBurst = 0.74 + 0.26 * sin(vUv.y * 22.0 - uTime * 28.0 + sin(vUv.x * 18.0 + uPhase));
+              float foamTex = clamp(streakA * 0.45 + streakB * 0.35 + frothBurst * 0.35, 0.45, 1.15);
+
+              float crownMask = smoothstep(0.56, 0.84, vUv.y);
+              float baseFade = smoothstep(0.0, 0.035, vUv.y);
+              float topFade = smoothstep(1.0, 0.86, vUv.y);
+
+              float shaftAlpha = mix(0.46, 0.62, foamTex * 0.6);
+              float crownAlpha = mix(0.68, 0.88, clamp(foamTex * 0.8, 0.0, 1.0));
+              float bodyAlpha = mix(shaftAlpha, crownAlpha, crownMask);
+              float alpha = clamp(edgeSoft * baseFade * topFade * bodyAlpha * min(1.05, uIntensity), 0.0, 0.90);
+
+              float ledReach = smoothstep(0.62, 0.04, vUv.y) * (1.0 - uDayFactor * 0.86);
+              vec3 waterWhite = mix(vec3(0.88, 0.95, 0.99), vec3(0.97, 0.99, 1.0), crownMask);
+              vec3 ledTint = mix(waterWhite, uColor, 0.58);
+              vec3 col = mix(waterWhite, ledTint, ledReach) * clamp(0.84 + 0.24 * foamTex, 0.75, 1.12);
+              gl_FragColor = vec4(col, alpha);
+            } else if (vShell < 1.5) {
+              float veilFresnel = pow(max(rim, 0.0001), 1.25);
+              float rainFilaments = 0.58 + 0.42 * sin(vUv.x * 48.0 + sin(vUv.y * 14.0 + uTime * 11.5 + uPhase));
+              float fallBands = 0.62 + 0.38 * cos(vUv.y * 16.0 + uTime * 12.5 + uPhase * 0.7);
+              float vEnv = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+              float upperWeight = mix(0.65, 1.0, smoothstep(0.15, 0.75, vUv.y));
+              float alpha = clamp(veilFresnel * rainFilaments * fallBands * vEnv * upperWeight * 0.30 * min(1.0, uIntensity), 0.0, 0.32);
+
+              float baseBounce = smoothstep(0.32, 0.02, vUv.y) * (1.0 - uDayFactor * 0.85) * 0.26;
+              vec3 col = mix(vec3(0.92, 0.97, 1.0), uColor, baseBounce);
+              gl_FragColor = vec4(col, alpha);
+            } else {
+              float r = vUv.y;
+              float radialFade = smoothstep(1.0, 0.35, r) * smoothstep(0.06, 0.22, r);
+              float angle = vUv.x * 6.2831853;
+              float churn = 0.68 + 0.32 * sin(angle * 10.0 + uTime * 9.0 + uPhase) * cos(angle * 6.0 - uTime * 6.5);
+              float froth = radialFade * churn * clamp(0.75 + 0.25 * sin(r * 18.0 - uTime * 11.0), 0.4, 1.0);
+              float alpha = clamp(froth * 0.58 * min(1.0, uIntensity), 0.0, 0.62);
+              float nightGlow = (1.0 - uDayFactor * 0.82) * 0.22;
+              vec3 col = mix(vec3(0.93, 0.98, 1.0), uColor, nightGlow);
+              gl_FragColor = vec4(col, alpha);
+            }
           }
         `,
       });
 
       const mesh = new THREE.Mesh(colGeo, mat);
       mesh.position.set(n.pos.x, 0.0, n.pos.z);
-      if (isGeyser) {
-        mesh.scale.set(2.4, 1, 2.4);
-      }
+      mesh.scale.set(1, 1, 1);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 2;
       mesh.visible = false;
       this.group.add(mesh);
       this.columnMeshes.push(mesh);
@@ -888,9 +1096,10 @@ export class FountainEngine {
             float crossCore = 1.0 - abs(vUv.y - 0.5) * 2.0;
             crossCore = pow(max(clamp(crossCore, 0.0, 1.0), 0.0001), 1.1);
             float tailFade = smoothstep(1.0, 0.65, vUv.x) * smoothstep(0.0, 0.04, vUv.x);
-            float ledZone = smoothstep(0.55, 0.05, vUv.x) * (1.0 - uDayFactor * 0.62);
-            vec3 col = mix(vec3(0.95, 0.98, 1.0), uColor, ledZone);
-            gl_FragColor = vec4(col, crossCore * tailFade * uOpacity);
+            float streak = 0.82 + 0.18 * sin(vUv.x * 46.0 + abs(vUv.y - 0.5) * 14.0);
+            float ledZone = smoothstep(0.55, 0.05, vUv.x) * (1.0 - uDayFactor * 0.84);
+            vec3 col = mix(vec3(0.93, 0.98, 1.0), uColor, ledZone * 0.72) * streak;
+            gl_FragColor = vec4(col, crossCore * tailFade * uOpacity * 0.88);
           }
         `,
       });
@@ -956,9 +1165,10 @@ export class FountainEngine {
             float crossCore = 1.0 - abs(vUv.y - 0.5) * 2.0;
             crossCore = pow(max(clamp(crossCore, 0.0, 1.0), 0.0001), 1.15);
             float ends = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.78, vUv.x);
-            float ledZone = smoothstep(0.65, 0.05, vUv.x) * (1.0 - uDayFactor * 0.6);
-            vec3 col = mix(vec3(0.94, 0.98, 1.0), uColor, ledZone);
-            gl_FragColor = vec4(col, crossCore * ends * uOpacity);
+            float streak = 0.82 + 0.18 * sin(vUv.x * 42.0 + abs(vUv.y - 0.5) * 14.0);
+            float ledZone = smoothstep(0.65, 0.05, vUv.x) * (1.0 - uDayFactor * 0.84);
+            vec3 col = mix(vec3(0.93, 0.98, 1.0), uColor, ledZone * 0.72) * streak;
+            gl_FragColor = vec4(col, crossCore * ends * uOpacity * 0.88);
           }
         `,
       });
@@ -1157,7 +1367,7 @@ export class FountainEngine {
     this.particleMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       uniforms: {
         uMap: { value: dropletTex },
         uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
@@ -1176,7 +1386,7 @@ export class FountainEngine {
           vAlpha = aAlpha;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
           float dist = max(1.0, -mvPosition.z);
-          gl_PointSize = clamp(aSize * uPixelRatio * (205.0 / dist), 1.5, 48.0);
+          gl_PointSize = clamp(aSize * uPixelRatio * (190.0 / dist), 1.6, 44.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -1473,7 +1683,8 @@ export class FountainEngine {
     size: number,
     life: number,
     drag: number,
-    canRipple: boolean
+    canRipple: boolean,
+    opacity = 0.88
   ): void {
     const i = this.writeCursor;
     this.writeCursor = (this.writeCursor + 1) % MAX_PARTICLES;
@@ -1492,10 +1703,11 @@ export class FountainEngine {
     this.pCol[i3 + 2] = color.b;
 
     this.pSize[i] = size;
-    this.pAlpha[i] = 1.0;
+    this.pAlpha[i] = opacity;
     this.pAge[i] = 0;
     this.pLife[i] = life;
     this.pDrag[i] = drag;
+    this.pOpacity[i] = opacity;
     this.pCanRipple[i] = canRipple ? 1 : 0;
   }
 
@@ -1537,7 +1749,7 @@ export class FountainEngine {
     const rowLag = rowIdx * 0.14;
 
     if (this.chaseMode === 'wave') {
-      const primary = 0.5 + 0.5 * Math.sin(norm * Math.PI * 3.1 - time * 2.85 * this.chaseSpeed + rowIdx * 1.15);
+      const primary = 0.5 + 0.5 * Math.sin(norm * Math.PI * 2.35 - time * 2.85 * this.chaseSpeed + rowIdx * 1.15);
       const secondary = 0.5 + 0.5 * Math.cos(norm * Math.PI * 5.4 + time * 1.75 * this.chaseSpeed - rowIdx * 0.72);
       return THREE.MathUtils.clamp(0.24 + 0.52 * primary + 0.24 * secondary, 0.22, 1.0);
     }
@@ -1601,7 +1813,7 @@ export class FountainEngine {
     const pal = this.getPalette();
     const strobeGain = this.strobeEnabled ? (Math.sin(time * 28) > 0 ? 1.2 : 0.25) : 1.0;
 
-    // Update all 85 LED collar rings
+    // Update all 101 submerged spotlight rings
     for (let idx = 0; idx < this.nozzles.length; idx++) {
       const n = this.nozzles[idx];
       if (n.burstTimer > 0) n.burstTimer = Math.max(0, n.burstTimer - safeDt);
@@ -1618,9 +1830,13 @@ export class FountainEngine {
       }
 
       if (effectiveP > 0.04) {
-        this.tempColor.set(colorHex).multiplyScalar(Math.min(1.4, (0.5 + effectiveP * 0.95) * strobeGain));
+        this.tempColor2.set('#d8f6ff');
+        this.tempColor
+          .set(colorHex)
+          .lerp(this.tempColor2, 0.25)
+          .multiplyScalar(Math.min(1.4, (0.55 + effectiveP * 0.9) * strobeGain));
       } else {
-        this.tempColor.set('#101c2b');
+        this.tempColor.set(this.dayFactor > 0.5 ? '#3e8e9c' : '#1f505e');
       }
       this.ledRingMesh.setColorAt(idx, this.tempColor);
     }
@@ -1723,9 +1939,10 @@ export class FountainEngine {
       }
     }
 
-    // --- 3 & 6. Update 20 Straight Matrix Columns + 3 Super Geysers ---
+    // --- 3 & 6. Update 36 Straight Matrix Columns + 3 Super Geysers ---
     const matrixP = this.currentPressure[2] * this.masterPressure;
     const geyserP = this.currentPressure[5] * this.masterPressure;
+    const colsPerRow = this.matrixColsPerRow;
     for (let i = 0; i < this.columnNozzles.length; i++) {
       const n = this.columnNozzles[i];
       const mesh = this.columnMeshes[i];
@@ -1734,6 +1951,7 @@ export class FountainEngine {
 
       let p: number;
       let maxH: number;
+      let rowIdx = 1;
       if (isGeyser) {
         p = Math.max(geyserP, n.burstTimer > 0 ? 0.95 : 0);
         if (p < 0.04) {
@@ -1742,10 +1960,10 @@ export class FountainEngine {
         }
         maxH = n.localIndex === 1 ? 25.5 : 18.0;
       } else {
-        const rowIdx = n.localIndex >= 10 ? 1 : 0;
-        const colIdx = n.localIndex % 10;
+        rowIdx = n.localIndex >= colsPerRow ? 1 : 0;
+        const colIdx = n.localIndex % colsPerRow;
         const targetP = Math.max(
-          matrixP * this.getChaseMultiplier(colIdx, rowIdx, 10, time),
+          matrixP * this.getChaseMultiplier(colIdx, rowIdx, colsPerRow, time),
           n.burstTimer > 0 ? 0.82 : 0
         );
         const curLevel = this.matrixNozzleLevels[n.localIndex];
@@ -1762,31 +1980,87 @@ export class FountainEngine {
 
       const h = Math.max(0.25, p * maxH);
       mesh.visible = true;
-      const wScale = isGeyser ? (n.localIndex === 1 ? 2.5 : 1.9) : 0.78 + p * 0.42;
-      mesh.scale.set(wScale, h, wScale);
+      mesh.scale.set(1, 1, 1);
 
       mat.uniforms.uTime.value = time;
       mat.uniforms.uIntensity.value = Math.min(1.0, p * strobeGain);
       mat.uniforms.uDayFactor.value = this.dayFactor;
+      mat.uniforms.uHeight.value = h;
+      if (isGeyser) {
+        mat.uniforms.uRadius.value = n.localIndex === 1 ? 1.85 : 1.45;
+        mat.uniforms.uCrownScale.value = n.localIndex === 1 ? 2.1 : 1.65;
+      } else if (rowIdx === 0) {
+        mat.uniforms.uRadius.value = 0.92 + p * 0.22;
+        mat.uniforms.uCrownScale.value = 1.38 + p * 0.34;
+      } else {
+        mat.uniforms.uRadius.value = 0.86 + p * 0.24;
+        mat.uniforms.uCrownScale.value = 1.05 + p * 0.32;
+      }
       (mat.uniforms.uColor.value as THREE.Color).set(pal.colors[i % 3]);
 
-      // Sparkling apex breakup spray droplets at top of liquid column
-      if (Math.random() < (isGeyser ? 0.9 : 0.45)) {
-        this.tempColor.set('#eef9ff');
-        if (this.dayFactor < 0.5) this.tempColor.lerp(mat.uniforms.uColor.value as THREE.Color, 0.45);
-        this.spawnParticle(
-          n.pos.x + (Math.random() - 0.5) * 0.28,
-          h * (0.85 + Math.random() * 0.16),
-          n.pos.z + (Math.random() - 0.5) * 0.28,
-          (Math.random() - 0.5) * 1.4,
-          1.2 + Math.random() * 2.2,
-          (Math.random() - 0.5) * 1.4,
-          this.tempColor,
-          isGeyser ? 0.95 : 0.52,
-          0.72,
-          0.2,
-          true
-        );
+      // Multi-tier spray: crisp falling crown droplets + airy mist + surface splash beads
+      if (p > 0.08) {
+        this.tempColor.set('#f3faff');
+        if (this.dayFactor < 0.5) {
+          this.tempColor.lerp(mat.uniforms.uColor.value as THREE.Color, 0.22);
+        }
+
+        const dropCount = isGeyser ? 2 : p > 0.52 ? 2 : Math.random() < p * 1.35 ? 1 : 0;
+        for (let k = 0; k < dropCount; k++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spread = 0.22 + Math.random() * 0.26;
+          const outSpeed = 0.9 + Math.random() * 1.3;
+          this.spawnParticle(
+            n.pos.x + Math.cos(ang) * spread,
+            h * (0.8 + Math.random() * 0.21),
+            n.pos.z + Math.sin(ang) * spread,
+            Math.cos(ang) * outSpeed,
+            0.4 + Math.random() * 1.6,
+            Math.sin(ang) * outSpeed,
+            this.tempColor,
+            isGeyser ? 0.44 : 0.26 + Math.random() * 0.16,
+            0.85 + Math.min(1.15, h * 0.068),
+            0.16,
+            true,
+            0.92
+          );
+        }
+
+        if (Math.random() < (isGeyser ? 0.9 : 0.42 * p)) {
+          this.spawnParticle(
+            n.pos.x + (Math.random() - 0.5) * 0.45,
+            h * (0.62 + Math.random() * 0.36),
+            n.pos.z + (Math.random() - 0.5) * 0.45,
+            (Math.random() - 0.5) * 1.1,
+            0.35 + Math.random() * 0.9,
+            (Math.random() - 0.5) * 1.1,
+            this.tempColor,
+            isGeyser ? 1.55 : 0.85 + Math.random() * 0.45,
+            0.72 + Math.random() * 0.35,
+            1.35,
+            false,
+            0.28
+          );
+        }
+
+        if (Math.random() < (isGeyser ? 0.85 : 0.34 * p)) {
+          const ang = Math.random() * Math.PI * 2;
+          const rOff = Math.random() * 0.42;
+          this.spawnParticle(
+            n.pos.x + Math.cos(ang) * rOff,
+            0.1,
+            n.pos.z + Math.sin(ang) * rOff,
+            Math.cos(ang) * (0.7 + Math.random() * 1.1),
+            1.5 + Math.random() * 1.9,
+            Math.sin(ang) * (0.7 + Math.random() * 1.1),
+            this.tempColor,
+            0.22 + Math.random() * 0.16,
+            0.45 + Math.random() * 0.22,
+            0.3,
+            false,
+            0.78
+          );
+        }
       }
     }
 
@@ -2147,7 +2421,7 @@ export class FountainEngine {
       const t = nextAge / life;
       const fadeIn = Math.min(1, t * 8.0);
       const fadeOut = Math.pow(Math.max(1 - t, 0.0001), 1.15);
-      this.pAlpha[i] = fadeIn * fadeOut * (this.dayFactor > 0.55 ? 0.78 : 0.62);
+      this.pAlpha[i] = fadeIn * fadeOut * this.pOpacity[i] * (this.dayFactor > 0.55 ? 0.92 : 0.78);
 
       if (this.pCanRipple[i] && nextY <= 0.0 && this.pVel[i3 + 1] < -2.0) {
         this.pCanRipple[i] = 0;

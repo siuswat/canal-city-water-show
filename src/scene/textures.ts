@@ -172,9 +172,9 @@ export function createWaterDropletTexture(): THREE.CanvasTexture {
 
   const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
   grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
-  grad.addColorStop(0.28, 'rgba(240, 252, 255, 0.88)');
-  grad.addColorStop(0.62, 'rgba(190, 238, 255, 0.34)');
-  grad.addColorStop(1, 'rgba(140, 210, 255, 0.0)');
+  grad.addColorStop(0.22, 'rgba(246, 252, 255, 0.92)');
+  grad.addColorStop(0.5, 'rgba(214, 242, 255, 0.36)');
+  grad.addColorStop(1, 'rgba(180, 226, 255, 0.0)');
 
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);

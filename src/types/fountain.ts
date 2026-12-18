@@ -87,12 +87,12 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     name: 'Straight Matrix',
     jpName: 'ストレート噴水列',
     shortName: 'Straight Row',
-    count: 20,
+    count: 36,
     key: '3',
     defaultColor: '#5cf2d6',
-    maxHeightMeters: 14,
+    maxHeightMeters: 17,
     description:
-      '20 vertical straight columns in two parallel curving canal rows, each seated inside a white circular submerged LED ring housing.',
+      '36 vertical aerated water columns in two dense curving canal rows (18 frothy foreground plumes + 18 tall tiered staircase columns), each with a recessed underwater spotlight ring.',
   },
   {
     id: 'swing',
@@ -161,7 +161,7 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
   },
 ] as const;
 
-export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 85
+export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 101
 
 export interface PaletteSpec {
   id: PaletteId;
