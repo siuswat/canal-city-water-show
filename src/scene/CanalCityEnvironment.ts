@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AudioEnergy, PaletteSpec, TimeOfDay } from '../types/fountain';
+import { buildRealisticAudience } from './AudienceBuilder';
 import {
   AquaPanoramaRenderer,
   createGlassFacadeTexture,
@@ -35,8 +36,7 @@ export class CanalCityEnvironment {
   private coveStripMats: THREE.MeshBasicMaterial[] = [];
   private movingBeams: MovingBeam[] = [];
 
-  private spectatorMesh!: THREE.InstancedMesh;
-  private readonly dummy = new THREE.Object3D();
+  private audienceDispose: (() => void) | null = null;
   private readonly tempColor = new THREE.Color();
 
   private timeOfDay: TimeOfDay = 'night';
@@ -148,9 +148,9 @@ export class CanalCityEnvironment {
     this.dirLight.position.set(16, 36, 22);
     this.group.add(this.dirLight);
 
-    // Warm architectural fill from Sun Plaza stage & basin center LED bounce
-    this.stageFillLight = new THREE.PointLight('#ffbf78', 1.8, 42, 1.4);
-    this.stageFillLight.position.set(0, 6.5, 13);
+    // Warm architectural fill from Sun Plaza stage & waterfront promenade
+    this.stageFillLight = new THREE.PointLight('#ffd29a', 2.8, 48, 1.3);
+    this.stageFillLight.position.set(0, 7.2, 16.5);
     this.group.add(this.stageFillLight);
 
     this.basinGlowLight = new THREE.PointLight('#38d4e8', 2.4, 34, 1.4);
@@ -627,59 +627,9 @@ export class CanalCityEnvironment {
   }
 
   private buildBalconyCrowd(): void {
-    // 220 spectators along B1F canal promenade + 1F/2F curved balconies
-    const positions: { pos: THREE.Vector3; angle: number }[] = [];
-
-    // B1F waterfront spectators along left/right of Sun Plaza stage
-    for (let i = 0; i < 64; i++) {
-      const side = i < 32 ? -1 : 1;
-      const idx = i % 32;
-      const x = side * (7.2 + idx * 0.52);
-      const z = 11.7 + (i % 3) * 0.45;
-      positions.push({
-        pos: new THREE.Vector3(x, 0.65, z),
-        angle: Math.atan2(-x, -z),
-      });
-    }
-
-    // 1F, 2F, 3F curved amphitheater balcony spectators
-    for (let tier = 0; tier < 3; tier++) {
-      const y = 2.45 + tier * 3.85;
-      const r = 18.8 + tier * 0.9;
-      for (const side of [-1, 1]) {
-        for (let k = 0; k < 26; k++) {
-          const frac = 0.2 + (k / 25) * 0.54;
-          const ang = (side === 1 ? frac : Math.PI + frac) * Math.PI;
-          const x = Math.sin(ang) * r;
-          const z = Math.cos(ang) * r + 4.0;
-          positions.push({
-            pos: new THREE.Vector3(x, y, z),
-            angle: Math.atan2(-x, -z),
-          });
-        }
-      }
-    }
-
-    const personGeo = new THREE.CapsuleGeometry(0.2, 0.72, 4, 8);
-    const personMat = new THREE.MeshStandardMaterial({
-      color: '#1d2330',
-      roughness: 0.85,
-      metalness: 0.08,
-    });
-    this.spectatorMesh = new THREE.InstancedMesh(personGeo, personMat, positions.length);
-    this.spectatorMesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-    for (let i = 0; i < positions.length; i++) {
-      const p = positions[i];
-      const scaleY = 0.88 + (i % 5) * 0.06;
-      const yaw = p.angle + Math.sin(i * 1.7) * 0.14;
-      this.dummy.position.set(p.pos.x, p.pos.y + 0.56, p.pos.z);
-      this.dummy.rotation.set(0, yaw, 0);
-      this.dummy.scale.set(1, scaleY, 1);
-      this.dummy.updateMatrix();
-      this.spectatorMesh.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.spectatorMesh.instanceMatrix.needsUpdate = true;
-    this.group.add(this.spectatorMesh);
+    const audience = buildRealisticAudience();
+    this.group.add(audience.group);
+    this.audienceDispose = audience.dispose;
   }
 
   private buildMovingBeams(): void {
@@ -806,7 +756,7 @@ export class CanalCityEnvironment {
     this.dirLight.intensity = THREE.MathUtils.lerp(0.95, 1.95, df);
     this.dirLight.position.set(16, THREE.MathUtils.lerp(36, 52, df), THREE.MathUtils.lerp(22, 18, df));
 
-    this.stageFillLight.intensity = THREE.MathUtils.lerp(1.9, 0.45, df);
+    this.stageFillLight.intensity = THREE.MathUtils.lerp(2.8, 0.55, df);
     this.sunSphereMat.emissiveIntensity = THREE.MathUtils.lerp(1.5, 0.55, df);
 
     // Storefront glow & cove lights dim gracefully in daylight
@@ -871,5 +821,6 @@ export class CanalCityEnvironment {
   dispose(): void {
     this.waterSurface.dispose();
     this.panorama.texture.dispose();
+    this.audienceDispose?.();
   }
 }
