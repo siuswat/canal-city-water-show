@@ -5,7 +5,8 @@ export type BankId =
   | 'swing'
   | 'ring'
   | 'geyser'
-  | 'screen';
+  | 'screen'
+  | 'arch';
 
 export type PaletteId =
   | 'hakata'
@@ -23,8 +24,9 @@ export type ProjectionTheme = 'hakata' | 'cyber' | 'aurora' | 'fireworks' | 'off
 export type FanStyle = 'sheet' | 'peacock' | 'dual';
 export type PunchPattern = 'volley' | 'center-pair' | 'sweep-lr' | 'alternate' | 'step';
 export type SwingMode = 'whip' | 'cross' | 'fan' | 'wave' | 'manual';
+export type ArchMode = 'bridge' | 'sweep' | 'left' | 'right' | 'alternate';
 export type ChaseMode = 'wave' | 'ltr' | 'rtl' | 'center-out' | 'alternate' | 'all';
-export type FormationId = 'finale' | 'fan-punch' | 'whip-cross' | 'aquatree' | 'stop';
+export type FormationId = 'finale' | 'fan-punch' | 'side-arch' | 'whip-cross' | 'aquatree' | 'stop';
 export type MusicSourceMode = 'builtin' | 'youtube' | 'audiofile';
 export type HitJudgment = 'perfect' | 'great' | 'good' | 'miss';
 
@@ -49,6 +51,7 @@ export const BANK_ORDER: readonly BankId[] = [
   'ring',
   'geyser',
   'screen',
+  'arch',
 ] as const;
 
 export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
@@ -143,9 +146,22 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     description:
       '14 rear semicircular manifold nozzles creating the wide water-curtain projection veil in front of Grand Hyatt Fukuoka.',
   },
+  {
+    id: 'arch',
+    index: 7,
+    name: 'Side Long Arches',
+    jpName: '両サイド超ロングアーチ',
+    shortName: 'Side Arches',
+    count: 4,
+    key: '8',
+    defaultColor: '#69f0ff',
+    maxHeightMeters: 16,
+    description:
+      '4 outer left and right long-range parabolic cannons launching colossal 35m luminous water bridges all the way across the plaza.',
+  },
 ] as const;
 
-export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 81
+export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 85
 
 export interface PaletteSpec {
   id: PaletteId;
@@ -253,6 +269,7 @@ export interface ChoreographyEvent {
   fanStyle?: FanStyle;
   punchPattern?: PunchPattern;
   swingMode?: SwingMode;
+  archMode?: ArchMode;
   chaseMode?: ChaseMode;
   projection?: ProjectionTheme;
   strobe?: boolean;
@@ -281,6 +298,8 @@ export interface ShowDefinition {
   title: string;
   subtitle: string;
   jpTitle: string;
+  youtubeId: string;
+  youtubeStartSec: number;
   bpm: number;
   totalBeats: number;
   timeSignature: 3 | 4;
@@ -303,6 +322,7 @@ export interface RecordedEvent {
     | 'fanStyle'
     | 'punchPattern'
     | 'swingMode'
+    | 'archMode'
     | 'chaseMode'
     | 'formation'
     | 'aim';

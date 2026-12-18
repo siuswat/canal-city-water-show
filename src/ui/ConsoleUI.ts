@@ -1,9 +1,11 @@
 import { AudioEngine } from '../audio/AudioEngine';
+import { YouTubeSync } from '../audio/YouTubeSync';
 import { FountainEngine } from '../fountain/FountainEngine';
 import { ShowDirector } from '../game/ShowDirector';
 import { SHOWS } from '../game/shows';
 import { CanalCityEnvironment } from '../scene/CanalCityEnvironment';
 import {
+  ArchMode,
   BANK_ORDER,
   CameraPreset,
   ChaseMode,
@@ -16,6 +18,7 @@ import {
   PaletteId,
   ProjectionTheme,
   PunchPattern,
+  ShowDefinition,
   ShowResults,
   SwingMode,
   TimeOfDay,
@@ -33,6 +36,7 @@ export class ConsoleUI {
   private readonly fountain: FountainEngine;
   private readonly env: CanalCityEnvironment;
   private readonly audio: AudioEngine;
+  private readonly yt = new YouTubeSync();
   private readonly callbacks: ConsoleCallbacks;
 
   private padElements: HTMLButtonElement[] = [];
@@ -60,9 +64,10 @@ export class ConsoleUI {
   private playRecBtn!: HTMLButtonElement;
   private strobeBtn!: HTMLButtonElement;
 
-  // Music & YouTube Sync Dock elements
+  // Real Music & YouTube Sync Dock elements
   private musicBtn!: HTMLButtonElement;
   private musicDockEl!: HTMLElement;
+  private dockSizeBtn!: HTMLButtonElement;
   private closeMusicDockBtn!: HTMLButtonElement;
   private paneBuiltinEl!: HTMLElement;
   private paneYoutubeEl!: HTMLElement;
@@ -70,7 +75,7 @@ export class ConsoleUI {
   private ytPresetsEl!: HTMLElement;
   private ytUrlInput!: HTMLInputElement;
   private ytLoadBtn!: HTMLButtonElement;
-  private ytIframe!: HTMLIFrameElement;
+  private ytStatusEl!: HTMLElement;
   private audioFileInput!: HTMLInputElement;
   private mp3PlayBtn!: HTMLButtonElement;
   private mp3PauseBtn!: HTMLButtonElement;
@@ -89,8 +94,9 @@ export class ConsoleUI {
   private sliderVolume!: HTMLInputElement;
 
   private selectedWelcomeShowId = SHOWS[0].id;
-  private currentMusicSource: MusicSourceMode = 'builtin';
-  private currentYtId = YOUTUBE_PRESETS[0].id;
+  private currentMusicSource: MusicSourceMode = 'youtube';
+  private currentYtId = SHOWS[0].youtubeId;
+  private isDockCompact = false;
   private climaxFlashTimer = 0;
   private activeQKey = false;
   private activeEKey = false;
@@ -114,6 +120,20 @@ export class ConsoleUI {
     this.bindEvents();
     this.syncAllSliders();
     this.refreshModeLayout();
+
+    // Default to Real YouTube track audio (silent electronic synth)
+    this.audio.setSynthSilenced(true);
+    this.yt.setVolume(this.audio.getMasterVolume());
+    this.yt.setMuted(this.audio.isMuted());
+    this.yt.init('yt-player-host', {
+      onReady: () => {
+        this.ytStatusEl.textContent = 'Ready · Real YouTube Track';
+      },
+      onError: () => {
+        this.ytStatusEl.textContent = 'YouTube unavailable here · Use MP3 or Offline Synth';
+      },
+    });
+    this.ytUrlInput.value = `https://www.youtube.com/watch?v=${this.currentYtId}`;
 
     // Open atmospheric Welcome dialog on initial load
     this.welcomeDialog.showModal();
@@ -142,6 +162,7 @@ export class ConsoleUI {
 
     this.musicBtn = document.getElementById('music-btn') as HTMLButtonElement;
     this.musicDockEl = document.getElementById('music-dock')!;
+    this.dockSizeBtn = document.getElementById('dock-size-btn') as HTMLButtonElement;
     this.closeMusicDockBtn = document.getElementById('close-music-dock-btn') as HTMLButtonElement;
     this.paneBuiltinEl = document.getElementById('pane-builtin')!;
     this.paneYoutubeEl = document.getElementById('pane-youtube')!;
@@ -149,7 +170,7 @@ export class ConsoleUI {
     this.ytPresetsEl = document.getElementById('yt-presets')!;
     this.ytUrlInput = document.getElementById('yt-url-input') as HTMLInputElement;
     this.ytLoadBtn = document.getElementById('yt-load-btn') as HTMLButtonElement;
-    this.ytIframe = document.getElementById('yt-iframe') as HTMLIFrameElement;
+    this.ytStatusEl = document.getElementById('yt-status')!;
     this.audioFileInput = document.getElementById('audio-file-input') as HTMLInputElement;
     this.mp3PlayBtn = document.getElementById('mp3-play-btn') as HTMLButtonElement;
     this.mp3PauseBtn = document.getElementById('mp3-pause-btn') as HTMLButtonElement;
@@ -210,13 +231,13 @@ export class ConsoleUI {
       btn.textContent = preset.label;
       btn.setAttribute('aria-pressed', String(idx === 0));
       btn.addEventListener('click', () => {
-        this.loadYouTubeVideo(preset.id);
         this.switchMusicSource('youtube');
+        this.loadYouTubeVideo(preset.id, preset.id === '__xQgvgZaLs' ? 7 : 0, true);
       });
       this.ytPresetsEl.appendChild(btn);
     });
 
-    // Build 7 Tactile Fountain Pads + Space Climax Pad
+    // Build 8 Tactile Fountain Pads + Space Climax Pad (9 total)
     const padsRow = document.getElementById('pads-row')!;
     for (let i = 0; i < FOUNTAIN_BANKS.length; i++) {
       const spec = FOUNTAIN_BANKS[i];
@@ -253,7 +274,7 @@ export class ConsoleUI {
       padsRow.appendChild(pad);
     }
 
-    // 8th pad: Space Climax Surge
+    // 9th pad: Space Climax Surge
     this.climaxPad = document.createElement('button');
     this.climaxPad.type = 'button';
     this.climaxPad.className = 'climax-pad';
@@ -261,10 +282,10 @@ export class ConsoleUI {
     this.climaxPad.innerHTML = `
       <div class="pad-top">
         <span class="pad-key">SPACE</span>
-        <span class="pad-count">ALL 81</span>
+        <span class="pad-count">ALL 85</span>
       </div>
       <div class="pad-name">Climax Surge</div>
-      <div class="climax-sub">25m Punch Cannon Volley</div>
+      <div class="climax-sub">25m Punch + 35m Arches</div>
       <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
     `;
     this.climaxMeterFill = this.climaxPad.querySelector('.pad-meter-fill') as HTMLDivElement;
@@ -385,12 +406,13 @@ export class ConsoleUI {
       this.director.startMode(mode === 'sandbox' ? 'director' : mode, id);
       this.refreshModeLayout();
       this.syncControllerPills();
+      this.syncShowMusic(this.director.getShow(), true);
       this.announce(`Started show ${this.director.getShow().title}`);
     });
 
-    // Take Over Control in Showcase mode
+    // Take Over Control in Showcase mode (preserve active YouTube/MP3 music!)
     this.takeoverBtn.addEventListener('click', () => {
-      this.switchMode('sandbox');
+      this.switchMode('sandbox', true);
     });
 
     // Camera presets in toolbar
@@ -413,13 +435,16 @@ export class ConsoleUI {
       });
     });
 
-    // Music / YouTube dock toggle
+    // Music / YouTube dock toggle & compact/full switcher
     this.musicBtn.addEventListener('click', () => {
       const open = this.musicDockEl.hasAttribute('hidden');
-      this.setMusicDockOpen(open);
+      this.setMusicDockOpen(open, false);
+    });
+    this.dockSizeBtn.addEventListener('click', () => {
+      this.setMusicDockCompact(!this.isDockCompact);
     });
     this.closeMusicDockBtn.addEventListener('click', () => {
-      this.setMusicDockOpen(false);
+      this.setMusicDockOpen(false, this.isDockCompact);
     });
 
     document.querySelectorAll<HTMLButtonElement>('[data-music-src]').forEach((btn) => {
@@ -432,8 +457,8 @@ export class ConsoleUI {
     const handleYtInput = () => {
       const id = this.extractYouTubeId(this.ytUrlInput.value);
       if (id) {
-        this.loadYouTubeVideo(id);
         this.switchMusicSource('youtube');
+        this.loadYouTubeVideo(id, id === '__xQgvgZaLs' ? 7 : 0, true);
       } else {
         this.announce('Invalid YouTube URL or 11-character video ID');
       }
@@ -526,7 +551,9 @@ export class ConsoleUI {
 
     this.bindSlider(this.sliderVolume, (val) => {
       this.audio.ensureStarted();
-      this.audio.setMasterVolume(val / 100);
+      const vol = val / 100;
+      this.audio.setMasterVolume(vol);
+      this.yt.setVolume(vol);
       document.getElementById('out-volume')!.textContent = `${val}%`;
       this.sliderVolume.setAttribute('aria-valuetext', `${val} percent`);
     });
@@ -560,6 +587,16 @@ export class ConsoleUI {
         this.director.setPunchPattern(pattern);
         this.syncPunchButtons(pattern);
         this.announce(`Punch shooter pattern set to ${btn.textContent?.trim()}`);
+      });
+    });
+
+    // Side Long Arch mode pills
+    document.querySelectorAll<HTMLButtonElement>('[data-arch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.arch as ArchMode;
+        this.director.setArchMode(mode);
+        this.syncArchButtons(mode);
+        this.announce(`Side Long Arches set to ${btn.textContent?.trim()}`);
       });
     });
 
@@ -603,7 +640,7 @@ export class ConsoleUI {
       btn.addEventListener('click', () => {
         const f = btn.dataset.formation as FormationId;
         if (this.director.getMode() !== 'sandbox') {
-          this.switchMode('sandbox');
+          this.switchMode('sandbox', true);
         }
         this.director.applyFormation(f);
         this.syncControllerPills();
@@ -613,7 +650,7 @@ export class ConsoleUI {
 
     // Recorder & Replay buttons
     this.recBtn.addEventListener('click', () => {
-      if (this.director.getMode() !== 'sandbox') this.switchMode('sandbox');
+      if (this.director.getMode() !== 'sandbox') this.switchMode('sandbox', true);
       const nowRec = this.director.toggleRecording();
       this.recBtn.setAttribute('aria-pressed', String(nowRec));
       this.recBtn.textContent = nowRec ? 'Stop Rec' : 'Record';
@@ -623,7 +660,7 @@ export class ConsoleUI {
 
     this.playRecBtn.addEventListener('click', () => {
       if (this.playRecBtn.getAttribute('aria-disabled') === 'true') return;
-      if (this.director.getMode() !== 'sandbox') this.switchMode('sandbox');
+      if (this.director.getMode() !== 'sandbox') this.switchMode('sandbox', true);
       const started = this.director.playRecording();
       this.playRecBtn.setAttribute('aria-pressed', String(started));
       this.announce(started ? 'Replaying recorded sequence' : 'No sequence recorded');
@@ -649,6 +686,7 @@ export class ConsoleUI {
       this.director.startMode('director', this.director.getShow().id);
       this.refreshModeLayout();
       this.syncControllerPills();
+      this.syncShowMusic(this.director.getShow(), true);
     });
     document.getElementById('res-next-btn')!.addEventListener('click', () => {
       this.resultsDialog.close('next');
@@ -658,19 +696,20 @@ export class ConsoleUI {
       this.director.startMode('director', nextShow.id);
       this.refreshModeLayout();
       this.syncControllerPills();
+      this.syncShowMusic(this.director.getShow(), true);
     });
     document.getElementById('res-sandbox-btn')!.addEventListener('click', () => {
       this.resultsDialog.close('sandbox');
       this.switchMode('sandbox');
     });
 
-    // Keyboard bindings
+    // Keyboard bindings (keys 1..8 + Space)
     window.addEventListener('keydown', (e) => {
       if (document.querySelector('dialog[open]')) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
-      if (e.key >= '1' && e.key <= '7') {
+      if (e.key >= '1' && e.key <= '8') {
         if (e.repeat) return;
         const idx = Number(e.key) - 1;
         this.director.triggerBankDown(BANK_ORDER[idx]);
@@ -690,7 +729,7 @@ export class ConsoleUI {
     });
 
     window.addEventListener('keyup', (e) => {
-      if (e.key >= '1' && e.key <= '7') {
+      if (e.key >= '1' && e.key <= '8') {
         const idx = Number(e.key) - 1;
         this.director.triggerBankUp(BANK_ORDER[idx]);
       } else if (e.key === 'q' || e.key === 'Q') {
@@ -701,7 +740,8 @@ export class ConsoleUI {
     });
   }
 
-  private setMusicDockOpen(open: boolean): void {
+  private setMusicDockOpen(open: boolean, compact = this.isDockCompact): void {
+    this.setMusicDockCompact(compact);
     if (open) {
       this.musicDockEl.removeAttribute('hidden');
     } else {
@@ -710,6 +750,23 @@ export class ConsoleUI {
     this.musicBtn.setAttribute('aria-pressed', String(open));
     this.musicBtn.setAttribute('aria-expanded', String(open));
     this.announce(open ? 'Music and YouTube Sync dock opened' : 'Music and YouTube Sync dock closed');
+  }
+
+  private setMusicDockCompact(compact: boolean): void {
+    this.isDockCompact = compact;
+    this.musicDockEl.classList.toggle('compact', compact);
+    this.dockSizeBtn.setAttribute('aria-pressed', String(compact));
+    this.dockSizeBtn.textContent = compact ? 'Controls' : 'Compact';
+  }
+
+  private syncShowMusic(show: ShowDefinition, autoplay: boolean): void {
+    if (this.currentMusicSource === 'youtube') {
+      this.audio.setSynthSilenced(true);
+      this.setMusicDockOpen(true, true);
+      this.loadYouTubeVideo(show.youtubeId, show.youtubeStartSec, autoplay);
+    } else if (this.currentMusicSource === 'builtin') {
+      this.audio.setSynthSilenced(false);
+    }
   }
 
   private switchMusicSource(src: MusicSourceMode): void {
@@ -723,17 +780,22 @@ export class ConsoleUI {
     this.paneAudioFileEl.toggleAttribute('hidden', src !== 'audiofile');
 
     if (src === 'builtin') {
-      this.ytIframe.removeAttribute('src');
+      this.yt.pause();
       this.audio.pauseAudioFile();
+      this.audio.setExternalClockTime(null, false);
       this.audio.setSynthSilenced(false);
     } else if (src === 'youtube') {
       this.audio.pauseAudioFile();
       this.audio.setSynthSilenced(true);
-      if (!this.ytIframe.getAttribute('src')) {
-        this.loadYouTubeVideo(this.currentYtId);
+      if (this.director.isRunning()) {
+        const show = this.director.getShow();
+        this.loadYouTubeVideo(show.youtubeId, show.youtubeStartSec, true);
+      } else if (!this.yt.getCurrentVideoId()) {
+        this.loadYouTubeVideo(this.currentYtId, SHOWS[0].youtubeStartSec, false);
       }
     } else {
-      this.ytIframe.removeAttribute('src');
+      this.yt.pause();
+      this.audio.setExternalClockTime(null, false);
       this.audio.setSynthSilenced(true);
       this.syncAudioFileButtons();
     }
@@ -741,9 +803,13 @@ export class ConsoleUI {
     this.announce(`Music source set to ${src}`);
   }
 
-  private loadYouTubeVideo(videoId: string): void {
+  private loadYouTubeVideo(videoId: string, startSeconds = 0, autoplay = true): void {
     this.currentYtId = videoId;
-    this.ytIframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`;
+    if (autoplay) {
+      this.yt.loadAndPlay(videoId, startSeconds);
+    } else {
+      this.yt.cueVideo(videoId, startSeconds);
+    }
     document.querySelectorAll<HTMLButtonElement>('[data-yt-id]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.ytId === videoId));
     });
@@ -819,14 +885,25 @@ export class ConsoleUI {
     if (mode === 'sandbox') {
       this.mixerDrawerEl.removeAttribute('hidden');
       this.drawerToggleBtn.setAttribute('aria-expanded', 'true');
+    } else {
+      this.syncShowMusic(this.director.getShow(), true);
     }
     this.syncControllerPills();
   }
 
-  switchMode(mode: GameMode): void {
+  switchMode(mode: GameMode, preserveAudio = false): void {
     this.director.startMode(mode, this.showSelectEl.value);
     this.refreshModeLayout();
     this.syncControllerPills();
+
+    if (mode === 'sandbox') {
+      if (!preserveAudio && this.currentMusicSource === 'youtube') {
+        this.yt.pause();
+        this.audio.setExternalClockTime(null, false);
+      }
+    } else {
+      this.syncShowMusic(this.director.getShow(), true);
+    }
     this.announce(`Switched to ${mode} mode`);
   }
 
@@ -835,6 +912,7 @@ export class ConsoleUI {
     this.syncPanoramaButtons(this.env.panorama.getTheme());
     this.syncFanButtons(this.fountain.getFanStyle());
     this.syncPunchButtons(this.fountain.getPunchPattern());
+    this.syncArchButtons(this.fountain.getArchMode());
     this.syncSwingButtons(this.fountain.getSwingMode());
     this.syncChaseButtons(this.fountain.getChaseMode());
     this.strobeBtn.setAttribute('aria-pressed', String(this.fountain.getStrobe()));
@@ -855,7 +933,6 @@ export class ConsoleUI {
       this.scoreReadoutEl.removeAttribute('hidden');
       this.cueWrapEl.removeAttribute('hidden');
       this.takeoverBtn.setAttribute('hidden', '');
-      // Collapse mixer drawer so Director beat highway & 3D stage have maximum breathing room
       this.mixerDrawerEl.setAttribute('hidden', '');
       this.drawerToggleBtn.setAttribute('aria-expanded', 'false');
     } else {
@@ -878,6 +955,7 @@ export class ConsoleUI {
     this.audio.ensureStarted();
     const nextMuted = !this.audio.isMuted();
     this.audio.setMuted(nextMuted);
+    this.yt.setMuted(nextMuted);
     this.muteBtn.setAttribute('aria-pressed', String(nextMuted));
     this.muteBtn.textContent = nextMuted ? 'Muted' : 'Sound On';
     this.announce(nextMuted ? 'Audio muted' : 'Audio unmuted');
@@ -910,6 +988,12 @@ export class ConsoleUI {
   private syncPunchButtons(pattern: PunchPattern): void {
     document.querySelectorAll<HTMLButtonElement>('[data-punch]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.punch === pattern));
+    });
+  }
+
+  private syncArchButtons(mode: ArchMode): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-arch]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.arch === mode));
     });
   }
 
@@ -971,6 +1055,37 @@ export class ConsoleUI {
       this.climaxFlashTimer = Math.max(0, this.climaxFlashTimer - dt);
     }
 
+    // Real YouTube Playback Clock Synchronization
+    if (this.currentMusicSource === 'youtube') {
+      const show = this.director.getShow();
+      const st = this.yt.getState();
+      if (this.director.isRunning()) {
+        if (this.yt.isActivelyPlaying()) {
+          const trackTime = Math.max(0, this.yt.getCurrentTime() - show.youtubeStartSec);
+          this.audio.setExternalClockTime(trackTime, false);
+          this.ytStatusEl.textContent = `● Synced · ${this.formatAudioTime(this.yt.getCurrentTime())} / ${this.formatAudioTime(this.yt.getDuration())}`;
+        } else if (st === 'paused' && this.yt.hasUserPlayedOnce()) {
+          const trackTime = Math.max(0, this.yt.getCurrentTime() - show.youtubeStartSec);
+          this.audio.setExternalClockTime(trackTime, true);
+          this.ytStatusEl.textContent = 'Paused · Click ▶ inside video';
+        } else {
+          this.audio.setExternalClockTime(null, false);
+          this.ytStatusEl.textContent =
+            st === 'buffering'
+              ? 'Buffering YouTube track…'
+              : st === 'unavailable'
+              ? 'YouTube unavailable here · Upload MP3 or choose Offline Synth'
+              : 'Click ▶ in video for real audio';
+        }
+      } else {
+        this.audio.setExternalClockTime(null, false);
+        this.ytStatusEl.textContent =
+          st === 'playing'
+            ? `● Playing · ${this.formatAudioTime(this.yt.getCurrentTime())}`
+            : 'Ready · Real YouTube Track';
+      }
+    }
+
     if (this.currentMusicSource === 'audiofile' || !this.musicDockEl.hasAttribute('hidden')) {
       this.syncAudioFileButtons();
     }
@@ -979,8 +1094,8 @@ export class ConsoleUI {
     const pressures = this.fountain.getAllCurrentPressures();
     const pal = this.fountain.getPalette();
 
-    // Update 7 Pad meters & active glow
-    for (let i = 0; i < 7; i++) {
+    // Update all 8 Pad meters & active glow
+    for (let i = 0; i < 8; i++) {
       const pad = this.padElements[i];
       const fill = this.padMeterFills[i];
       const p = Math.min(1, pressures[i]);
@@ -1032,12 +1147,12 @@ export class ConsoleUI {
     const h = rect.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Match the 7fr + 1.35fr grid of .pads-row below!
-    const totalUnits = 8.35;
+    // Match the 8fr + 1.25fr grid of .pads-row below!
+    const totalUnits = 9.25;
     const unitW = w / totalUnits;
     const laneBounds: { x: number; w: number; color: string; label: string }[] = [];
     const pal = this.fountain.getPalette();
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       laneBounds.push({
         x: i * unitW,
         w: unitW,
@@ -1046,8 +1161,8 @@ export class ConsoleUI {
       });
     }
     laneBounds.push({
-      x: 7 * unitW,
-      w: 1.35 * unitW,
+      x: 8 * unitW,
+      w: 1.25 * unitW,
       color: '#e8b85c',
       label: 'SPACE',
     });
@@ -1105,7 +1220,7 @@ export class ConsoleUI {
       const timeUntil = (cue.beat - currentBeat) * secPerBeat;
       if (timeUntil > lookAheadSec + 0.3 || timeUntil < -0.5) continue;
 
-      const laneIdx = cue.bank === 'climax' ? 7 : BANK_ORDER.indexOf(cue.bank);
+      const laneIdx = cue.bank === 'climax' ? 8 : BANK_ORDER.indexOf(cue.bank);
       const lb = laneBounds[laneIdx];
       const y = hitY - timeUntil * pixelsPerSec;
 
@@ -1141,7 +1256,7 @@ export class ConsoleUI {
     const nowMs = performance.now();
     for (const c of this.director.getCallouts()) {
       const age = (nowMs - c.timestamp) / 850;
-      const lb = laneBounds[Math.min(7, Math.max(0, c.laneIndex))];
+      const lb = laneBounds[Math.min(8, Math.max(0, c.laneIndex))];
       const y = hitY - 18 - age * 34;
       ctx.globalAlpha = Math.max(0, 1 - age);
       ctx.fillStyle =

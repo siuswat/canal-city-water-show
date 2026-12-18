@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  ArchMode,
   BANK_ORDER,
   BankId,
   ChaseMode,
@@ -17,7 +18,7 @@ import { createWaterDropletTexture } from '../scene/textures';
 interface NozzleNode {
   id: number;
   bank: BankId;
-  bankIndex: number; // 0..6
+  bankIndex: number; // 0..7
   localIndex: number;
   bankCount: number;
   pos: THREE.Vector3;
@@ -56,6 +57,8 @@ interface TrailNode {
 const MAX_PARTICLES = 22000;
 const GRAVITY = -15.2;
 const SWING_TRAIL_LEN = 44;
+const ARCH_SEGS = 44;
+const ARCH_SIDES = 8;
 
 export class FountainEngine {
   readonly group = new THREE.Group();
@@ -65,10 +68,10 @@ export class FountainEngine {
   private readonly onShooterImpact?: (normX: number, colorHex: string, strength: number) => void;
   private readonly onPunchShock?: (strength: number) => void;
 
-  // Per-bank control & smooth valve physics
-  private targetPressure: number[] = new Array(7).fill(0);
-  private currentPressure: number[] = new Array(7).fill(0);
-  private bankPulseBoost: number[] = new Array(7).fill(0);
+  // Per-bank control & smooth valve physics (8 banks)
+  private targetPressure: number[] = new Array(8).fill(0);
+  private currentPressure: number[] = new Array(8).fill(0);
+  private bankPulseBoost: number[] = new Array(8).fill(0);
   private masterPressure = 1.0;
 
   // Authentic choreography controls
@@ -76,6 +79,7 @@ export class FountainEngine {
   private fanStyle: FanStyle = 'dual';
   private punchPattern: PunchPattern = 'volley';
   private swingMode: SwingMode = 'whip';
+  private archMode: ArchMode = 'bridge';
   private manualAim = 0; // -1..+1
   private chaseMode: ChaseMode = 'wave';
   private chaseSpeed = 1.0;
@@ -91,6 +95,7 @@ export class FountainEngine {
   private ledRingMesh!: THREE.InstancedMesh;
   private swingBarrelMesh!: THREE.InstancedMesh;
   private fanTipMesh!: THREE.InstancedMesh;
+  private archBarrelMesh!: THREE.InstancedMesh;
   private readonly dummy = new THREE.Object3D();
   private readonly tempColor = new THREE.Color();
   private readonly tempColor2 = new THREE.Color();
@@ -125,6 +130,12 @@ export class FountainEngine {
   private mistCurtainMesh!: THREE.Mesh;
   private mistCurtainMat!: THREE.ShaderMaterial;
 
+  // 8. Side Long Arches (4 outer left/right cannons shooting 35m arches across the canal)
+  private archNozzles: NozzleNode[] = [];
+  private archMeshes: THREE.Mesh[] = [];
+  private archMats: THREE.ShaderMaterial[] = [];
+  private archProgress: number[] = [0, 0, 0, 0];
+
   // Pooled Spray / Breakup / Peacock Particle System
   private particlePoints!: THREE.Points;
   private particleMat!: THREE.ShaderMaterial;
@@ -142,10 +153,10 @@ export class FountainEngine {
 
   // WaterSurface underwater LED pool buffers
   private readonly bankSurfaceColors: THREE.Color[] = Array.from(
-    { length: 7 },
+    { length: 8 },
     () => new THREE.Color('#38d4e8')
   );
-  private readonly bankSurfaceIntensity: number[] = new Array(7).fill(0);
+  private readonly bankSurfaceIntensity: number[] = new Array(8).fill(0);
 
   constructor(
     scene: THREE.Scene,
@@ -166,6 +177,7 @@ export class FountainEngine {
     this.buildSwingWhipRibbons();
     this.buildBouquetRingRibbons();
     this.buildWaterScreenCurtain();
+    this.buildSideArchMeshes();
     this.buildParticleSystem();
   }
 
@@ -335,6 +347,32 @@ export class FountainEngine {
         burstTimer: 0,
       });
     }
+
+    // 8. Side Long Arches (4) — Outer left & right heavy monitor cannons shooting 31m across canal
+    const archConfigs = [
+      { x: -17.4, z: -0.25, dirX: 1, elev: 1.0 },
+      { x: -15.8, z: -1.65, dirX: 1, elev: 1.05 },
+      { x: 17.4, z: -0.25, dirX: -1, elev: 1.0 },
+      { x: 15.8, z: -1.65, dirX: -1, elev: 1.05 },
+    ];
+    for (let i = 0; i < archConfigs.length; i++) {
+      const cfg = archConfigs[i];
+      const node: NozzleNode = {
+        id: id++,
+        bank: 'arch',
+        bankIndex: 7,
+        localIndex: i,
+        bankCount: 4,
+        pos: new THREE.Vector3(cfg.x, -0.04, cfg.z),
+        yaw: cfg.dirX,
+        pitch: cfg.elev,
+        targetYaw: cfg.dirX,
+        targetPitch: cfg.elev,
+        burstTimer: 0,
+      };
+      this.nozzles.push(node);
+      this.archNozzles.push(node);
+    }
   }
 
   private buildNozzleHardware(): void {
@@ -346,13 +384,13 @@ export class FountainEngine {
 
     // Submerged curved stainless manifold pipes visible through shallow turquoise canal
     for (const zPipe of [4.0, 2.3, 0.9, -0.7, -2.3]) {
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 28, 12), pipeMat);
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 38, 12), pipeMat);
       pipe.rotation.z = Math.PI / 2;
       pipe.position.set(0, -0.38, zPipe);
       this.group.add(pipe);
     }
 
-    // Submerged cylindrical housing bodies for all 81 nozzles
+    // Submerged cylindrical housing bodies for all 85 nozzles
     const bodyGeo = new THREE.CylinderGeometry(0.14, 0.21, 0.42, 12);
     const bodyMat = new THREE.MeshStandardMaterial({
       color: '#3c4654',
@@ -364,7 +402,16 @@ export class FountainEngine {
       const n = this.nozzles[i];
       this.dummy.position.set(n.pos.x, n.pos.y - 0.12, n.pos.z);
       this.dummy.rotation.set(0, 0, 0);
-      const scale = n.bank === 'punch' ? 1.85 : n.bank === 'geyser' ? 1.6 : n.bank === 'fan' ? 0.9 : 1.05;
+      const scale =
+        n.bank === 'punch'
+          ? 1.85
+          : n.bank === 'arch'
+          ? 1.75
+          : n.bank === 'geyser'
+          ? 1.6
+          : n.bank === 'fan'
+          ? 0.9
+          : 1.05;
       this.dummy.scale.set(scale, scale, scale);
       this.dummy.updateMatrix();
       this.nozzleBodyMesh.setMatrixAt(i, this.dummy.matrix);
@@ -386,7 +433,8 @@ export class FountainEngine {
       const n = this.nozzles[i];
       this.dummy.position.set(n.pos.x, -0.14, n.pos.z);
       this.dummy.rotation.set(0, 0, 0);
-      const scale = n.bank === 'punch' ? 1.45 : n.bank === 'geyser' ? 1.35 : 0.95;
+      const scale =
+        n.bank === 'punch' || n.bank === 'arch' ? 1.45 : n.bank === 'geyser' ? 1.35 : 0.95;
       this.dummy.scale.setScalar(scale);
       this.dummy.updateMatrix();
       this.whiteRingMesh.setMatrixAt(i, this.dummy.matrix);
@@ -394,7 +442,7 @@ export class FountainEngine {
     this.whiteRingMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.whiteRingMesh);
 
-    // 81 Inner Active RGB LED Collars
+    // 85 Inner Active RGB LED Collars
     const ledGeo = new THREE.TorusGeometry(0.22, 0.048, 8, 18);
     ledGeo.rotateX(Math.PI / 2);
     const ledMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
@@ -403,7 +451,7 @@ export class FountainEngine {
       const n = this.nozzles[i];
       this.dummy.position.set(n.pos.x, -0.1, n.pos.z);
       this.dummy.rotation.set(0, 0, 0);
-      const scale = n.bank === 'punch' ? 1.4 : n.bank === 'geyser' ? 1.3 : 0.95;
+      const scale = n.bank === 'punch' || n.bank === 'arch' ? 1.4 : n.bank === 'geyser' ? 1.3 : 0.95;
       this.dummy.scale.setScalar(scale);
       this.dummy.updateMatrix();
       this.ledRingMesh.setMatrixAt(i, this.dummy.matrix);
@@ -442,6 +490,27 @@ export class FountainEngine {
     }
     this.fanTipMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.fanTipMesh);
+
+    // 4 Oversized Angled Long-Range Side Monitor Cannons on Outer Flanks
+    const archBarrelGeo = new THREE.CylinderGeometry(0.105, 0.165, 1.28, 12);
+    archBarrelGeo.translate(0, 0.55, 0);
+    const archBarrelMat = new THREE.MeshStandardMaterial({
+      color: '#1d2430',
+      roughness: 0.32,
+      metalness: 0.88,
+    });
+    this.archBarrelMesh = new THREE.InstancedMesh(archBarrelGeo, archBarrelMat, 4);
+    this.archBarrelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < this.archNozzles.length; i++) {
+      const n = this.archNozzles[i];
+      this.dummy.position.set(n.pos.x, -0.05, n.pos.z);
+      this.dummy.rotation.set(0, 0, -n.yaw * (Math.PI / 2 - n.pitch));
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.updateMatrix();
+      this.archBarrelMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.archBarrelMesh.instanceMatrix.needsUpdate = true;
+    this.group.add(this.archBarrelMesh);
   }
 
   private buildPunchShooterMeshes(): void {
@@ -960,6 +1029,113 @@ export class FountainEngine {
     this.group.add(this.mistCurtainMesh);
   }
 
+  private buildSideArchMeshes(): void {
+    const vertCount = (ARCH_SEGS + 1) * ARCH_SIDES;
+    const indices: number[] = [];
+    for (let s = 0; s < ARCH_SEGS; s++) {
+      const r0 = s * ARCH_SIDES;
+      const r1 = (s + 1) * ARCH_SIDES;
+      for (let k = 0; k < ARCH_SIDES; k++) {
+        const kNext = (k + 1) % ARCH_SIDES;
+        const a = r0 + k;
+        const b = r0 + kNext;
+        const c = r1 + k;
+        const d = r1 + kNext;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+
+    for (let i = 0; i < this.archNozzles.length; i++) {
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array(vertCount * 3);
+      const normals = new Float32Array(vertCount * 3);
+      const uvs = new Float32Array(vertCount * 2);
+
+      for (let s = 0; s <= ARCH_SEGS; s++) {
+        const u = s / ARCH_SEGS;
+        for (let k = 0; k < ARCH_SIDES; k++) {
+          const idx = s * ARCH_SIDES + k;
+          uvs[idx * 2] = u;
+          uvs[idx * 2 + 1] = k / ARCH_SIDES;
+        }
+      }
+
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.NormalBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uColor: { value: new THREE.Color('#69f0ff') },
+          uAlpha: { value: 0 },
+          uProgress: { value: 0 },
+          uDayFactor: { value: 0 },
+          uPhase: { value: i * 1.41 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vNormalView = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mv.xyz);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uColor;
+          uniform float uAlpha;
+          uniform float uProgress;
+          uniform float uDayFactor;
+          uniform float uPhase;
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+
+          void main() {
+            if (uAlpha <= 0.01 || vUv.x > uProgress) discard;
+
+            float rim = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+            float core = pow(max(rim, 0.0001), 0.72);
+
+            // High-velocity longitudinal pressurized water streaks & mist granulation
+            float flow1 = 0.76 + 0.24 * sin(vUv.x * 36.0 - uTime * 26.0 + uPhase + sin(vUv.y * 12.566));
+            float flow2 = 0.84 + 0.16 * cos(vUv.y * 25.132 + vUv.x * 22.0 - uTime * 17.0);
+            float froth = flow1 * flow2;
+
+            // Launch base takes deep underwater spotlight tint; high crest turns frothy luminous white
+            float ledZone = smoothstep(0.48, 0.04, vUv.x) * (1.0 - uDayFactor * 0.65);
+            vec3 mistWhite = vec3(0.95, 0.99, 1.0);
+            vec3 col = mix(mistWhite, mix(uColor, mistWhite, 0.28), ledZone) * froth;
+
+            float baseFade = smoothstep(0.0, 0.025, vUv.x);
+            float tipFade = smoothstep(uProgress, max(0.0, uProgress - 0.1), vUv.x);
+            float plumeBreakup = mix(1.0, 0.76, smoothstep(0.45, 0.98, vUv.x));
+            float alpha = clamp(core * froth * baseFade * tipFade * plumeBreakup * uAlpha, 0.0, 0.94);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.group.add(mesh);
+
+      this.archMeshes.push(mesh);
+      this.archMats.push(mat);
+    }
+  }
+
   private buildParticleSystem(): void {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
@@ -1147,6 +1323,14 @@ export class FountainEngine {
     return this.swingMode;
   }
 
+  setArchMode(mode: ArchMode): void {
+    this.archMode = mode;
+  }
+
+  getArchMode(): ArchMode {
+    return this.archMode;
+  }
+
   setManualAim(aim: number): void {
     this.manualAim = THREE.MathUtils.clamp(aim, -1, 1);
   }
@@ -1191,7 +1375,7 @@ export class FountainEngine {
 
   triggerClimaxSurge(): void {
     this.climaxTimer = 1.65;
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       this.bankPulseBoost[i] = 1.0;
     }
     this.firePunch('volley', 1.35);
@@ -1233,27 +1417,32 @@ export class FountainEngine {
 
   applyFormation(formation: FormationId): void {
     if (formation === 'stop') {
-      for (let i = 0; i < 7; i++) this.targetPressure[i] = 0;
+      for (let i = 0; i < 8; i++) this.targetPressure[i] = 0;
       return;
     }
     if (formation === 'finale') {
-      this.targetPressure = [0.95, 1.0, 0.95, 0.95, 1.0, 1.0, 0.95];
+      this.targetPressure = [0.95, 1.0, 0.95, 0.95, 1.0, 1.0, 0.95, 1.0];
       this.fanStyle = 'dual';
       this.swingMode = 'cross';
+      this.archMode = 'bridge';
       this.chaseMode = 'wave';
       this.triggerClimaxSurge();
     } else if (formation === 'fan-punch') {
-      this.targetPressure = [0.9, 1.0, 0.7, 0.4, 0.55, 0.45, 0.6];
+      this.targetPressure = [0.9, 1.0, 0.7, 0.4, 0.55, 0.45, 0.6, 0.0];
       this.fanStyle = 'sheet';
       this.punchPattern = 'alternate';
       this.firePunch('volley', 1.1);
+    } else if (formation === 'side-arch') {
+      this.targetPressure = [0.0, 0.72, 0.45, 0.0, 0.4, 0.35, 0.5, 1.0];
+      this.archMode = 'bridge';
+      this.fanStyle = 'sheet';
     } else if (formation === 'whip-cross') {
-      this.targetPressure = [0.25, 0.65, 0.8, 1.0, 0.75, 0.55, 0.4];
+      this.targetPressure = [0.25, 0.65, 0.8, 1.0, 0.75, 0.55, 0.4, 0.6];
       this.swingMode = 'whip';
       this.chaseMode = 'center-out';
     } else if (formation === 'aquatree') {
       // Classic Canal City inter-show illuminated Aqua Tree
-      this.targetPressure = [0.0, 0.55, 0.65, 0.0, 0.85, 0.75, 0.85];
+      this.targetPressure = [0.0, 0.55, 0.65, 0.0, 0.85, 0.75, 0.85, 0.0];
       this.fanStyle = 'peacock';
       this.chaseMode = 'all';
     }
@@ -1261,8 +1450,8 @@ export class FountainEngine {
 
   getTotalFlow(): number {
     let sum = 0;
-    for (let i = 0; i < 7; i++) sum += this.currentPressure[i];
-    return Math.min(1, sum / 4.2);
+    for (let i = 0; i < 8; i++) sum += this.currentPressure[i];
+    return Math.min(1, sum / 4.6);
   }
 
   private spawnParticle(
@@ -1372,12 +1561,12 @@ export class FountainEngine {
     }
 
     // Smooth valve attack/decay physics per bank
-    const attackRates = [24, 15, 16, 12, 11, 10, 7];
-    const decayRates = [5.5, 6.2, 6.5, 4.8, 4.2, 3.8, 3.2];
+    const attackRates = [24, 15, 16, 12, 11, 10, 7, 13];
+    const decayRates = [5.5, 6.2, 6.5, 4.8, 4.2, 3.8, 3.2, 4.2];
 
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       this.bankPulseBoost[i] = Math.max(0, this.bankPulseBoost[i] - safeDt * 1.5);
-      const climaxAdd = this.climaxTimer > 0 ? (i === 0 || i === 5 ? 0.95 : 0.8) : 0;
+      const climaxAdd = this.climaxTimer > 0 ? (i === 0 || i === 5 || i === 7 ? 0.95 : 0.8) : 0;
       const target = Math.min(1.15, Math.max(this.targetPressure[i], this.bankPulseBoost[i], climaxAdd));
       const rate = target > this.currentPressure[i] ? attackRates[i] : decayRates[i];
       this.currentPressure[i] = THREE.MathUtils.lerp(
@@ -1390,7 +1579,7 @@ export class FountainEngine {
     const pal = this.getPalette();
     const strobeGain = this.strobeEnabled ? (Math.sin(time * 28) > 0 ? 1.2 : 0.25) : 1.0;
 
-    // Update all 81 LED collar rings
+    // Update all 85 LED collar rings
     for (let idx = 0; idx < this.nozzles.length; idx++) {
       const n = this.nozzles[idx];
       if (n.burstTimer > 0) n.burstTimer = Math.max(0, n.burstTimer - safeDt);
@@ -1714,6 +1903,181 @@ export class FountainEngine {
     (this.mistCurtainMat.uniforms.uColorA.value as THREE.Color).set(pal.colors[0]);
     (this.mistCurtainMat.uniforms.uColorB.value as THREE.Color).set(pal.colors[1]);
 
+    // --- 8. Update 4 Outer Side Long Arch Cannons (35m Parabolic Bridges) ---
+    const archBaseP = this.currentPressure[7] * this.masterPressure;
+    const altSideIdx = Math.floor((time * Math.max(0.5, this.chaseSpeed)) / 3.2) % 2;
+
+    for (let i = 0; i < this.archNozzles.length; i++) {
+      const n = this.archNozzles[i];
+      const isLeft = i < 2;
+      let modeGate = 1.0;
+      if (this.archMode === 'left') modeGate = isLeft ? 1.0 : 0.0;
+      else if (this.archMode === 'right') modeGate = !isLeft ? 1.0 : 0.0;
+      else if (this.archMode === 'alternate') {
+        modeGate = (isLeft ? altSideIdx === 0 : altSideIdx === 1) ? 1.0 : 0.0;
+      }
+
+      const rawP = Math.max(archBaseP * modeGate, n.burstTimer > 0 ? 0.95 : 0);
+      const isActive = rawP > 0.05;
+      if (isActive) {
+        this.archProgress[i] = Math.min(1.0, this.archProgress[i] + safeDt * 1.48);
+      } else {
+        this.archProgress[i] = Math.max(0.0, this.archProgress[i] - safeDt * 2.4);
+      }
+
+      const prog = this.archProgress[i];
+      const mesh = this.archMeshes[i];
+      const mat = this.archMats[i];
+
+      const elev =
+        this.archMode === 'sweep'
+          ? n.pitch + Math.sin(time * 0.95 * this.chaseSpeed + (isLeft ? 0 : Math.PI * 0.35)) * 0.14
+          : n.pitch;
+      const speed =
+        (this.archMode === 'sweep'
+          ? 22.3 + Math.cos(time * 0.8 * this.chaseSpeed + i * 0.6) * 1.2
+          : 22.8 + (Math.min(1.2, rawP) - 1.0) * 1.8) * Math.min(1.14, 0.8 + this.masterPressure * 0.2);
+
+      // Rotate physical monitor cannon barrel inward toward canal center
+      this.dummy.position.set(n.pos.x, -0.05, n.pos.z);
+      this.dummy.rotation.set(0, 0, -n.yaw * (Math.PI / 2 - elev));
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.updateMatrix();
+      this.archBarrelMesh.setMatrixAt(i, this.dummy.matrix);
+
+      if (prog <= 0.015) {
+        mesh.visible = false;
+        continue;
+      }
+
+      mesh.visible = true;
+      const vx0 = n.yaw * speed * Math.cos(elev);
+      const vy0 = speed * Math.sin(elev);
+      const vz0 = i % 2 === 0 ? -0.15 : 0.35;
+      const startX = n.pos.x + n.yaw * Math.cos(elev) * 1.05;
+      const y0 = -0.05 + Math.sin(elev) * 1.05;
+      const disc = Math.max(0.01, vy0 * vy0 - 2 * GRAVITY * y0);
+      const totalFlight = (-vy0 - Math.sqrt(disc)) / GRAVITY;
+
+      const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      const normAttr = mesh.geometry.attributes.normal as THREE.BufferAttribute;
+      const posArr = posAttr.array as Float32Array;
+      const normArr = normAttr.array as Float32Array;
+
+      for (let s = 0; s <= ARCH_SEGS; s++) {
+        const u = s / ARCH_SEGS;
+        const t = u * totalFlight;
+        const cx = startX + vx0 * t;
+        const cy = Math.max(-0.08, y0 + vy0 * t + 0.5 * GRAVITY * t * t);
+        const cz = n.pos.z + vz0 * t;
+
+        const vyT = vy0 + GRAVITY * t;
+        const tLen = Math.max(0.001, Math.hypot(vx0, vyT, vz0));
+        const tx = vx0 / tLen;
+        const ty = vyT / tLen;
+        const tz = vz0 / tLen;
+
+        let u1x = -ty;
+        let u1y = tx;
+        let u1z = 0;
+        const u1Len = Math.hypot(u1x, u1y);
+        if (u1Len < 0.001) {
+          u1x = 1;
+          u1y = 0;
+        } else {
+          u1x /= u1Len;
+          u1y /= u1Len;
+        }
+        // u2 = T x u1
+        const u2x = ty * u1z - tz * u1y;
+        const u2y = tz * u1x - tx * u1z;
+        const u2z = tx * u1y - ty * u1x;
+
+        const rad = (0.14 + u * 0.28) * (0.78 + Math.min(1.15, rawP) * 0.24);
+
+        for (let k = 0; k < ARCH_SIDES; k++) {
+          const ang = (k / ARCH_SIDES) * Math.PI * 2;
+          const c = Math.cos(ang);
+          const sn = Math.sin(ang);
+          const nx = c * u1x + sn * u2x;
+          const ny = c * u1y + sn * u2y;
+          const nz = c * u1z + sn * u2z;
+
+          const base = (s * ARCH_SIDES + k) * 3;
+          posArr[base] = cx + nx * rad;
+          posArr[base + 1] = cy + ny * rad;
+          posArr[base + 2] = cz + nz * rad;
+          normArr[base] = nx;
+          normArr[base + 1] = ny;
+          normArr[base + 2] = nz;
+        }
+      }
+      posAttr.needsUpdate = true;
+      normAttr.needsUpdate = true;
+
+      const archColorHex = pal.colors[(i + 1) % 3];
+      mat.uniforms.uTime.value = time;
+      mat.uniforms.uProgress.value = prog;
+      mat.uniforms.uAlpha.value = Math.min(0.92, Math.max(0.18, rawP) * 0.9 * strobeGain);
+      mat.uniforms.uDayFactor.value = this.dayFactor;
+      (mat.uniforms.uColor.value as THREE.Color).set(archColorHex);
+
+      // Feathered gravity rain curtain & mist beneath the flying water bridge
+      if (isActive && Math.random() < 0.72) {
+        const uDrop = 0.26 + Math.random() * Math.max(0.05, prog - 0.28);
+        const tDrop = uDrop * totalFlight;
+        const dx = startX + vx0 * tDrop;
+        const dy = y0 + vy0 * tDrop + 0.5 * GRAVITY * tDrop * tDrop;
+        const dz = n.pos.z + vz0 * tDrop;
+
+        this.tempColor.set('#eaf7ff');
+        if (this.dayFactor < 0.45 && uDrop < 0.6) {
+          this.tempColor.lerp(this.tempColor2.set(archColorHex), 0.35);
+        }
+        this.spawnParticle(
+          dx + (Math.random() - 0.5) * 0.5,
+          dy - 0.15,
+          dz + (Math.random() - 0.5) * 0.5,
+          vx0 * 0.18 + (Math.random() - 0.5) * 1.4,
+          -1.8 - Math.random() * 2.5,
+          (Math.random() - 0.5) * 1.4,
+          this.tempColor,
+          0.74,
+          1.25,
+          0.42,
+          false
+        );
+      }
+
+      // Splash plume + ripples where the 35m arch impacts the opposite side of the canal
+      if (prog > 0.88 && isActive) {
+        const landX = startX + vx0 * totalFlight;
+        const landZ = n.pos.z + vz0 * totalFlight;
+        if (Math.random() < 0.6) {
+          this.tempColor.set('#f2faff');
+          if (this.dayFactor < 0.4) this.tempColor.lerp(this.tempColor2.set(archColorHex), 0.28);
+          this.spawnParticle(
+            landX + (Math.random() - 0.5) * 1.2,
+            0.25,
+            landZ + (Math.random() - 0.5) * 1.2,
+            (Math.random() - 0.5) * 3.8,
+            3.2 + Math.random() * 3.4,
+            (Math.random() - 0.5) * 3.8,
+            this.tempColor,
+            0.88,
+            0.78,
+            0.48,
+            true
+          );
+        }
+        if (this.rippleCooldown <= 0) {
+          this.waterSurface.addRipple(landX, landZ, 0.9);
+          this.rippleCooldown = 0.08;
+        }
+      }
+    }
+    this.archBarrelMesh.instanceMatrix.needsUpdate = true;
+
     // Step all pooled spray/peacock particles
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const age = this.pAge[i];
@@ -1759,7 +2123,7 @@ export class FountainEngine {
     (this.particlePoints.geometry.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
 
     // Update WaterSurface underwater LED illumination zones
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       this.bankSurfaceColors[i].set(pal.colors[i % 3]);
       this.bankSurfaceIntensity[i] = Math.min(1.25, this.currentPressure[i] * this.masterPressure);
     }
@@ -1783,6 +2147,8 @@ export class FountainEngine {
     for (const m of this.swingRibbonMats) m.dispose();
     for (const m of this.ringMeshes) m.geometry.dispose();
     for (const m of this.ringMats) m.dispose();
+    for (const m of this.archMeshes) m.geometry.dispose();
+    for (const m of this.archMats) m.dispose();
     this.mistCurtainMesh.geometry.dispose();
     this.mistCurtainMat.dispose();
   }

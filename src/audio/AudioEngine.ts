@@ -31,7 +31,7 @@ export class AudioEngine {
   private mediaSource: MediaElementAudioSourceNode | null = null;
   private audioObjectUrl: string | null = null;
   private audioFileName = '';
-  private synthSilenced = false;
+  private synthSilenced = true;
 
   private muted = false;
   private masterVolume = 0.72;
@@ -40,6 +40,8 @@ export class AudioEngine {
   private currentShow: ShowDefinition | null = null;
   private isPlaying = false;
   private showStartCtxTime = 0;
+  private externalTimeSec: number | null = null;
+  private externalPaused = false;
   private schedulerTimer: number | null = null;
   private nextNoteIndex = 0;
   private nextDrumIndex = 0;
@@ -292,6 +294,50 @@ export class AudioEngine {
     osc.stop(now + 0.095);
   }
 
+  playArchRoar(intensity = 1.0): void {
+    if (!this.ctx || !this.compressor || this.muted) return;
+    const now = this.ctx.currentTime;
+    const mult = Math.min(1.35, Math.max(0.5, intensity));
+
+    // Deep hydraulic pump thump
+    const osc = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(92, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.32);
+    og.gain.setValueAtTime(0.32 * mult, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(og);
+    og.connect(this.compressor);
+    if (this.reverbSend) og.connect(this.reverbSend);
+    osc.start(now);
+    osc.stop(now + 0.4);
+
+    // Sweeping high-pressure water bridge surge
+    if (this.noiseBuffer) {
+      const nSrc = this.ctx.createBufferSource();
+      nSrc.buffer = this.noiseBuffer;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(680, now);
+      filt.frequency.exponentialRampToValueAtTime(1250, now + 0.16);
+      filt.frequency.exponentialRampToValueAtTime(320, now + 0.56);
+      filt.Q.value = 0.75;
+
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.linearRampToValueAtTime(0.28 * mult, now + 0.045);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+      nSrc.connect(filt);
+      filt.connect(ng);
+      ng.connect(this.compressor);
+      if (this.reverbSend) ng.connect(this.reverbSend);
+      nSrc.start(now);
+      nSrc.stop(now + 0.6);
+    }
+  }
+
   playHitFeedback(judgment: HitJudgment): void {
     if (!this.ctx || !this.compressor || this.muted) return;
     const now = this.ctx.currentTime;
@@ -404,12 +450,32 @@ export class AudioEngine {
 
   // --- Lookahead Show Sequencer ---
 
+  setExternalClockTime(seconds: number | null, paused: boolean): void {
+    const prevSec = this.externalTimeSec;
+    this.externalTimeSec = seconds;
+    this.externalPaused = paused;
+    if (seconds !== null) {
+      if (this.ctx) {
+        this.showStartCtxTime = this.ctx.currentTime - seconds;
+      }
+      if (this.currentShow && (prevSec === null || Math.abs(seconds - prevSec) > 1.5)) {
+        const beat = Math.max(0, seconds * (this.currentShow.bpm / 60));
+        this.nextNoteIndex = this.currentShow.notes.findIndex((n) => n.beat >= beat);
+        if (this.nextNoteIndex === -1) this.nextNoteIndex = this.currentShow.notes.length;
+        this.nextDrumIndex = this.currentShow.drums.findIndex((d) => d.beat >= beat);
+        if (this.nextDrumIndex === -1) this.nextDrumIndex = this.currentShow.drums.length;
+      }
+    }
+  }
+
   startShow(show: ShowDefinition, startBeat = 0): void {
     this.ensureStarted();
     this.stopShow();
 
     this.currentShow = show;
     this.isPlaying = true;
+    this.externalTimeSec = null;
+    this.externalPaused = false;
     const secPerBeat = 60 / show.bpm;
     this.showStartCtxTime = (this.ctx?.currentTime ?? 0) - startBeat * secPerBeat + 0.12;
 
@@ -426,6 +492,8 @@ export class AudioEngine {
   stopShow(): void {
     this.isPlaying = false;
     this.currentShow = null;
+    this.externalTimeSec = null;
+    this.externalPaused = false;
     if (this.schedulerTimer !== null) {
       clearInterval(this.schedulerTimer);
       this.schedulerTimer = null;
@@ -433,45 +501,69 @@ export class AudioEngine {
   }
 
   getPlaybackTime(): number {
-    if (!this.isPlaying || !this.ctx) return 0;
+    if (!this.isPlaying) return 0;
+    if (this.externalTimeSec !== null) return Math.max(0, this.externalTimeSec);
+    if (!this.ctx) return 0;
     return Math.max(0, this.ctx.currentTime - this.showStartCtxTime);
   }
 
   getCurrentBeat(): number {
-    if (!this.isPlaying || !this.currentShow || !this.ctx) return 0;
+    if (!this.isPlaying || !this.currentShow) return 0;
+    if (this.externalTimeSec !== null) {
+      return Math.max(0, this.externalTimeSec * (this.currentShow.bpm / 60));
+    }
+    if (!this.ctx) return 0;
     const elapsed = this.ctx.currentTime - this.showStartCtxTime;
     return elapsed * (this.currentShow.bpm / 60);
   }
 
   private scheduleAhead(): void {
     if (!this.isPlaying || !this.currentShow || !this.ctx) return;
+    if (this.externalTimeSec !== null && this.externalPaused) return;
 
     const now = this.ctx.currentTime;
     const lookaheadSec = 0.14;
     const secPerBeat = 60 / this.currentShow.bpm;
-    const horizonBeat = (now + lookaheadSec - this.showStartCtxTime) / secPerBeat;
+    const currentBeat = this.getCurrentBeat();
+    const horizonBeat =
+      this.externalTimeSec !== null
+        ? (this.externalTimeSec + lookaheadSec) / secPerBeat
+        : (now + lookaheadSec - this.showStartCtxTime) / secPerBeat;
 
     while (this.nextNoteIndex < this.currentShow.notes.length) {
       const note = this.currentShow.notes[this.nextNoteIndex];
       if (note.beat > horizonBeat) break;
-      const playAt = Math.max(now, this.showStartCtxTime + note.beat * secPerBeat);
-      this.scheduleSynthNote(note, playAt, note.durationBeats * secPerBeat);
+      if (note.beat >= currentBeat - 0.5) {
+        const playAt = Math.max(now, this.showStartCtxTime + note.beat * secPerBeat);
+        this.scheduleSynthNote(note, playAt, note.durationBeats * secPerBeat);
+      }
       this.nextNoteIndex++;
     }
 
     while (this.nextDrumIndex < this.currentShow.drums.length) {
       const hit = this.currentShow.drums[this.nextDrumIndex];
       if (hit.beat > horizonBeat) break;
-      const playAt = Math.max(now, this.showStartCtxTime + hit.beat * secPerBeat);
-      this.scheduleDrumHit(hit, playAt);
+      if (hit.beat >= currentBeat - 0.5) {
+        const playAt = Math.max(now, this.showStartCtxTime + hit.beat * secPerBeat);
+        this.scheduleDrumHit(hit, playAt);
+      }
       this.nextDrumIndex++;
     }
   }
 
   private scheduleSynthNote(note: SynthNote, startTime: number, durSec: number): void {
     if (!this.ctx || !this.synthGain) return;
-    const freq = midiToFreq(note.midi);
     const vel = note.velocity ?? 0.55;
+    if (note.voice === 'timpani' || note.voice === 'bass') {
+      this.virtualBeatEnergy.bass = Math.max(this.virtualBeatEnergy.bass, 0.85 * vel);
+    } else if (note.voice === 'harp' || note.voice === 'arp') {
+      this.virtualBeatEnergy.high = Math.max(this.virtualBeatEnergy.high, 0.68 * vel);
+    } else {
+      this.virtualBeatEnergy.mid = Math.max(this.virtualBeatEnergy.mid, 0.82 * vel);
+    }
+    if (this.synthSilenced) return;
+
+    const freq = midiToFreq(note.midi);
 
     if (note.voice === 'brass') {
       // Heroic orchestral horn/trumpet section (saw + sub triangle + brass filter flare)
@@ -672,6 +764,14 @@ export class AudioEngine {
   private scheduleDrumHit(hit: DrumHit, startTime: number): void {
     if (!this.ctx || !this.synthGain) return;
     const vel = hit.velocity ?? 0.7;
+    if (hit.type === 'kick') {
+      this.virtualBeatEnergy.bass = Math.max(this.virtualBeatEnergy.bass, 0.95 * vel);
+    } else if (hit.type === 'snare') {
+      this.virtualBeatEnergy.mid = Math.max(this.virtualBeatEnergy.mid, 0.85 * vel);
+    } else {
+      this.virtualBeatEnergy.high = Math.max(this.virtualBeatEnergy.high, (hit.type === 'crash' ? 0.95 : 0.6) * vel);
+    }
+    if (this.synthSilenced) return;
 
     if (hit.type === 'kick') {
       const osc = this.ctx.createOscillator();

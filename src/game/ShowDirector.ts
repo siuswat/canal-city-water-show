@@ -2,6 +2,7 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { FountainEngine } from '../fountain/FountainEngine';
 import { CanalCityEnvironment } from '../scene/CanalCityEnvironment';
 import {
+  ArchMode,
   AudioEnergy,
   BANK_ORDER,
   BankId,
@@ -76,11 +77,11 @@ export class ShowDirector {
   private lastChoreoIdx = -1;
   private lastShowcaseBeat = -1;
 
-  // Manual bank state
+  // Manual bank state (8 banks)
   private triggerLatchMode = false;
-  private heldBanks: boolean[] = new Array(7).fill(false);
-  private latchedBanks: boolean[] = new Array(7).fill(false);
-  private manualLevels: number[] = new Array(7).fill(1.0);
+  private heldBanks: boolean[] = new Array(8).fill(false);
+  private latchedBanks: boolean[] = new Array(8).fill(false);
+  private manualLevels: number[] = new Array(8).fill(1.0);
 
   // Sandbox Recorder
   private isRecording = false;
@@ -170,7 +171,7 @@ export class ShowDirector {
       this.audio.stopShow();
       this.isShowRunning = false;
       this.fountain.applyFormation('stop');
-      this.env.panorama.setBanner('LIVE CONSOLE', '81 Canal City Nozzles Ready', 2.4);
+      this.env.panorama.setBanner('LIVE CONSOLE', '85 Canal City Nozzles Ready', 2.4);
       return;
     }
 
@@ -271,11 +272,12 @@ export class ShowDirector {
     this.idleMode = false;
     this.fountain.triggerClimaxSurge();
     this.audio.playPunchCannon(1.3, 8);
+    this.audio.playArchRoar(1.1);
 
     if (this.mode === 'sandbox') {
       this.recordEvent({ kind: 'climax' });
     } else if (this.mode === 'director' && this.isShowRunning) {
-      this.evaluateCueHit('climax', 7);
+      this.evaluateCueHit('climax', 8);
     }
   }
 
@@ -296,17 +298,22 @@ export class ShowDirector {
       this.latchedBanks.fill(false);
     } else if (this.mode === 'sandbox' && this.triggerLatchMode) {
       const map: Record<Exclude<FormationId, 'stop'>, boolean[]> = {
-        finale: [true, true, true, true, true, true, true],
-        'fan-punch': [true, true, true, false, true, false, true],
-        'whip-cross': [false, true, true, true, true, true, false],
-        aquatree: [false, true, true, false, true, true, true],
+        finale: [true, true, true, true, true, true, true, true],
+        'fan-punch': [true, true, true, false, true, false, true, false],
+        'side-arch': [false, true, true, false, true, true, true, true],
+        'whip-cross': [false, true, true, true, true, true, false, true],
+        aquatree: [false, true, true, false, true, true, true, false],
       };
       this.latchedBanks = [...map[formation]];
     }
     this.fountain.applyFormation(formation);
     if (formation === 'finale') {
       this.audio.playPunchCannon(1.25, 8);
+      this.audio.playArchRoar(1.15);
       this.audio.playCrowdCheer(0.85);
+    } else if (formation === 'side-arch') {
+      this.audio.playArchRoar(1.2);
+      this.audio.playFanWhoosh();
     } else if (formation === 'fan-punch') {
       this.audio.playPunchCannon(1.1, 6);
       this.audio.playFanWhoosh();
@@ -343,6 +350,13 @@ export class ShowDirector {
     this.fountain.setSwingMode(mode);
     if (this.mode === 'sandbox') {
       this.recordEvent({ kind: 'swingMode', strValue: mode });
+    }
+  }
+
+  setArchMode(mode: ArchMode): void {
+    this.fountain.setArchMode(mode);
+    if (this.mode === 'sandbox') {
+      this.recordEvent({ kind: 'archMode', strValue: mode });
     }
   }
 
@@ -407,7 +421,7 @@ export class ShowDirector {
   }
 
   private syncManualBankPressures(): void {
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       const active = this.triggerLatchMode ? this.latchedBanks[i] : this.heldBanks[i];
       this.fountain.setBankTarget(BANK_ORDER[i], active ? this.manualLevels[i] : 0);
     }
@@ -416,6 +430,7 @@ export class ShowDirector {
   private playBankSfx(bank: BankId): void {
     if (bank === 'punch') this.audio.playPunchCannon(1.05, 4);
     else if (bank === 'fan') this.audio.playFanWhoosh();
+    else if (bank === 'arch') this.audio.playArchRoar(1.0);
     else if (bank === 'matrix' || bank === 'swing') this.audio.playMatrixSnap();
   }
 
@@ -451,7 +466,7 @@ export class ShowDirector {
       this.perfectCount++;
       this.hype = Math.min(1, this.hype + 0.06);
       const pal = this.fountain.getPalette();
-      const normX = laneIndex === 7 ? 0.5 : (laneIndex + 0.5) / 7;
+      const normX = laneIndex === 8 ? 0.5 : (laneIndex + 0.5) / 8;
       this.env.panorama.triggerBurst(normX, pal.colors[laneIndex % 3], target === 'climax' ? 1.4 : 0.9);
     } else if (bestAbsDiffSec <= 0.23) {
       judgment = 'great';
@@ -517,6 +532,8 @@ export class ShowDirector {
             this.fountain.setPunchPattern(evt.strValue as PunchPattern);
           } else if (evt.kind === 'swingMode' && evt.strValue) {
             this.fountain.setSwingMode(evt.strValue as SwingMode);
+          } else if (evt.kind === 'archMode' && evt.strValue) {
+            this.fountain.setArchMode(evt.strValue as ArchMode);
           } else if (evt.kind === 'chaseMode' && evt.strValue) {
             this.fountain.setChaseMode(evt.strValue as ChaseMode);
           } else if (evt.kind === 'aim' && evt.value !== undefined) {
@@ -538,6 +555,9 @@ export class ShowDirector {
         if (!this.heldBanks[4]) this.fountain.setBankTarget('ring', Math.min(1, energy.overall * 1.1));
         if (!this.heldBanks[5]) this.fountain.setBankTarget('geyser', Math.min(1, energy.bass * 0.95));
         if (!this.heldBanks[6]) this.fountain.setBankTarget('screen', Math.min(1, 0.4 + energy.overall * 0.6));
+        if (!this.heldBanks[7]) {
+          this.fountain.setBankTarget('arch', energy.overall > 0.42 ? Math.min(1, energy.overall * 1.15) : 0);
+        }
       }
     }
 
@@ -565,6 +585,7 @@ export class ShowDirector {
             if (ch.fanStyle) this.fountain.setFanStyle(ch.fanStyle);
             if (ch.punchPattern) this.fountain.setPunchPattern(ch.punchPattern);
             if (ch.swingMode) this.fountain.setSwingMode(ch.swingMode);
+            if (ch.archMode) this.fountain.setArchMode(ch.archMode);
             if (ch.chaseMode) this.fountain.setChaseMode(ch.chaseMode);
             if (ch.strobe !== undefined) this.fountain.setStrobe(ch.strobe);
             if (ch.bannerTitle) {
@@ -573,6 +594,9 @@ export class ShowDirector {
             if (this.mode === 'showcase' && ch.climax) {
               this.fountain.triggerClimaxSurge();
               this.audio.playPunchCannon(1.15, 6);
+              if (ch.banks.arch && ch.banks.arch > 0.5) {
+                this.audio.playArchRoar(1.0);
+              }
             }
           }
 
@@ -629,7 +653,7 @@ export class ShowDirector {
               this.missCount++;
               this.combo = 0;
               this.hype = Math.max(0.1, this.hype - 0.05);
-              const lane = cue.bank === 'climax' ? 7 : BANK_ORDER.indexOf(cue.bank);
+              const lane = cue.bank === 'climax' ? 8 : BANK_ORDER.indexOf(cue.bank);
               this.pushCallout('miss', 'MISS', lane);
               this.audio.playHitFeedback('miss');
             }

@@ -17,7 +17,7 @@ const CAMERA_PRESETS: Record<
   Exclude<CameraPreset, 'auto'>,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  stage: { pos: [0, 4.4, 19.5], target: [0, 6.2, -3.5] },
+  stage: { pos: [0, 4.8, 22.4], target: [0, 6.2, -3.5] },
   nozzle: { pos: [-10.5, 2.0, 7.0], target: [1.5, 2.1, -1.0] },
   balcony: { pos: [13.2, 11.4, 15.8], target: [0, 4.5, -1.5] },
   atrium: { pos: [0, 18.5, 22.0], target: [0, 4.0, -3.5] },

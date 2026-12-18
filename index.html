@@ -3,10 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <title>Canal City Hakata — 3D Dancing Water &amp; Aqua Panorama</title>
     <meta
       name="description"
-      content="Interactive 3D water fountain control and rhythm-director game inspired by Canal City Hakata's Sun Plaza Stage, 81 Dancing Water nozzles, and the 2,500-inch Aqua Panorama."
+      content="Interactive 3D water fountain control and rhythm-director game inspired by Canal City Hakata's Sun Plaza Stage, 85 Dancing Water nozzles including 35m Side Long Arches, and real YouTube music synchronization."
     />
     <link
       rel="icon"
@@ -31,7 +32,7 @@
             <div class="brand-mark" aria-hidden="true"></div>
             <div class="brand-text">
               <span class="brand-title">CANAL CITY HAKATA</span>
-              <span class="brand-sub">Sun Plaza Stage · 81 Nozzles</span>
+              <span class="brand-sub">Sun Plaza Stage · 85 Nozzles</span>
             </div>
 
             <div class="mode-switch" role="group" aria-label="Game Mode">
@@ -122,8 +123,9 @@
                 class="tb-btn"
                 id="music-btn"
                 aria-pressed="false"
+                aria-expanded="false"
                 aria-controls="music-dock"
-                title="Sync Real YouTube Video or Upload MP3 Music"
+                title="Real YouTube Track Player &amp; MP3 / Offline Synth Switcher"
               >
                 Music / YouTube
               </button>
@@ -146,23 +148,26 @@
 
         <p id="live-status" role="status" class="sr-only"></p>
 
-        <!-- Toggleable Real Music & YouTube Sync Floating Dock -->
-        <aside class="music-dock" id="music-dock" hidden aria-label="Real Music and YouTube Sync">
+        <!-- Real Music & YouTube Sync Floating Dock (Defaults to Real YouTube Song) -->
+        <aside class="music-dock" id="music-dock" hidden aria-label="YouTube Music Sync">
           <div class="music-dock-head">
-            <span class="music-dock-title">Music &amp; YouTube Sync</span>
-            <button type="button" class="pill-btn" id="close-music-dock-btn">Close</button>
+            <span class="music-dock-title">YouTube Music Sync</span>
+            <div class="music-dock-actions">
+              <button type="button" class="pill-btn" id="dock-size-btn" aria-pressed="false">Controls</button>
+              <button type="button" class="pill-btn" id="close-music-dock-btn">Close</button>
+            </div>
           </div>
 
-          <div class="pill-row">
-            <button type="button" class="pill-btn" data-music-src="builtin" aria-pressed="true">Built-In Orchestra</button>
-            <button type="button" class="pill-btn" data-music-src="youtube" aria-pressed="false">YouTube Sync</button>
+          <div class="pill-row dock-full-only">
+            <button type="button" class="pill-btn" data-music-src="youtube" aria-pressed="true">Real Song (YouTube)</button>
             <button type="button" class="pill-btn" data-music-src="audiofile" aria-pressed="false">MP3 / Audio File</button>
+            <button type="button" class="pill-btn" data-music-src="builtin" aria-pressed="false">Offline Synth</button>
           </div>
 
-          <!-- YouTube Sync Pane -->
-          <div class="music-pane" id="pane-youtube" hidden>
-            <div class="yt-presets" id="yt-presets"></div>
-            <div class="yt-url-row">
+          <!-- YouTube Sync Pane (Active Default) -->
+          <div class="music-pane" id="pane-youtube">
+            <div class="yt-presets dock-full-only" id="yt-presets"></div>
+            <div class="yt-url-row dock-full-only">
               <label class="sr-only" for="yt-url-input">YouTube URL or Video ID</label>
               <input
                 type="text"
@@ -173,15 +178,11 @@
               <button type="button" class="pill-btn" id="yt-load-btn">Load</button>
             </div>
             <div class="yt-frame-wrap">
-              <iframe
-                id="yt-iframe"
-                title="YouTube Canal City Music Reference Player"
-                allow="autoplay; encrypted-media; picture-in-picture"
-                referrerpolicy="strict-origin-when-cross-origin"
-              ></iframe>
+              <div id="yt-player-host"></div>
             </div>
-            <p class="music-note">
-              Built-in orchestra auto-mutes while YouTube plays; pneumatic Punch Shooter booms &amp; water spray stay live!
+            <div class="yt-status mono" id="yt-status">Ready · Real YouTube Track</div>
+            <p class="music-note dock-full-only">
+              Real YouTube audio drives show synchronization while Punch Cannons, Side Arches &amp; water spray SFX stay live.
             </p>
           </div>
 
@@ -201,9 +202,10 @@
             <div class="mp3-time mono" id="mp3-time">0:00 / 0:00</div>
           </div>
 
-          <div class="music-pane" id="pane-builtin">
+          <!-- Offline Built-In Synth Fallback Pane -->
+          <div class="music-pane" id="pane-builtin" hidden>
             <p class="music-note">
-              Built-in orchestral &amp; concert synth active (Valkyries, Blue Danube, Pomp &amp; Circumstance, New Era). Switch to YouTube Sync or upload your own MP3 anytime.
+              Offline WebAudio synth fallback active (no external network required). Switch back to <strong>Real Song (YouTube)</strong> for authentic Canal City recordings.
             </p>
           </div>
         </aside>
@@ -253,7 +255,7 @@
                 </div>
               </div>
 
-              <!-- Column 2: Fan Style, Punch Pattern, Swing Mode, Matrix Chase -->
+              <!-- Column 2: Fan Style, Punch Pattern, Side Arch Pattern, Swing Mode, Matrix Chase -->
               <div class="drawer-col">
                 <div class="control-block">
                   <span class="block-label">Pad Mode &amp; Fan Nozzle Style</span>
@@ -267,13 +269,20 @@
                 </div>
 
                 <div class="control-block">
-                  <span class="block-label">Punch Shooter Firing Pattern</span>
+                  <span class="block-label">Punch Shooter &amp; Side Long Arch Pattern</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn" data-punch="volley" aria-pressed="true">Volley</button>
                     <button type="button" class="pill-btn" data-punch="center-pair" aria-pressed="false">Center Pair</button>
                     <button type="button" class="pill-btn" data-punch="sweep-lr" aria-pressed="false">Sweep</button>
                     <button type="button" class="pill-btn" data-punch="alternate" aria-pressed="false">Alternate</button>
                     <button type="button" class="pill-btn" data-punch="step" aria-pressed="false">Step</button>
+                  </div>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-arch="bridge" aria-pressed="true">Crossing Bridge</button>
+                    <button type="button" class="pill-btn" data-arch="sweep" aria-pressed="false">Arch Sweep</button>
+                    <button type="button" class="pill-btn" data-arch="left" aria-pressed="false">Left Solo</button>
+                    <button type="button" class="pill-btn" data-arch="right" aria-pressed="false">Right Solo</button>
+                    <button type="button" class="pill-btn" data-arch="alternate" aria-pressed="false">Arch Alt</button>
                   </div>
                 </div>
 
@@ -315,6 +324,7 @@
                   <span class="block-label">Quick Formations &amp; Sequence Recorder</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn formation-btn" data-formation="finale">Grand Finale</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="side-arch">Side Arches</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Fan &amp; Punch</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">Whip Cross</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Aqua Tree</button>
@@ -331,7 +341,7 @@
           <footer class="control-deck">
             <div class="deck-header">
               <span class="deck-hint">
-                Press <kbd>1</kbd>–<kbd>7</kbd> &amp; <kbd>Space</kbd> or click/drag the canal water · Scroll to zoom · Drag sky to orbit
+                Press <kbd>1</kbd>–<kbd>8</kbd> &amp; <kbd>Space</kbd> or click/drag the canal water · Scroll to zoom · Drag sky to orbit
               </span>
               <button
                 type="button"
@@ -356,7 +366,7 @@
             <p class="eyebrow">FUKUOKA · SUN PLAZA STAGE</p>
             <h1 id="welcome-title">Canal City 3D Water Show</h1>
             <p class="welcome-lead">
-              Command all <strong>81 Dancing Water nozzles</strong> — Punch Shooters, V-Fan &amp; Peacock Nozzles, White-Ring Straight Matrix, Swing Whips, Bouquet Rings, Super Geyser, and Water Screen — beneath the <strong>2,500-inch Aqua Panorama</strong>.
+              Command all <strong>85 Dancing Water nozzles</strong> — Punch Shooters, V-Fan &amp; Peacock Nozzles, White-Ring Straight Matrix, Swing Whips, Bouquet Rings, Super Geyser, Water Screen, and twin-flank <strong>35m Side Long Arches</strong> — synced to <strong>Real YouTube Song Audio</strong> by default (or custom MP3 / Offline Synth).
             </p>
           </div>
 
@@ -405,7 +415,7 @@
           <div class="guide-header">
             <div>
               <p class="eyebrow">HARDWARE &amp; CONTROLS</p>
-              <h2 id="guide-title">Canal City 81-Nozzle Specification</h2>
+              <h2 id="guide-title">Canal City 85-Nozzle Specification</h2>
             </div>
             <form method="dialog">
               <button type="submit" value="close" class="btn-ghost" autofocus>Close</button>
@@ -417,10 +427,10 @@
           <div class="guide-shortcuts">
             <h3>Keyboard &amp; Mouse Controls</h3>
             <ul>
-              <li><kbd>1</kbd>–<kbd>7</kbd> Fire all 7 nozzle banks (1: Punch Shooters, 2: Fan Nozzles, 3: Straight Matrix, 4: Swing Whips, 5: Bouquet Rings, 6: Super Geyser, 7: Water Screen)</li>
-              <li><kbd>Space</kbd> Trigger Synchronized Climax Surge &amp; 25m Punch Cannon Volley</li>
+              <li><kbd>1</kbd>–<kbd>8</kbd> Fire all 8 nozzle banks (1: Punch Shooters, 2: Fan Nozzles, 3: Straight Matrix, 4: Swing Whips, 5: Bouquet Rings, 6: Super Geyser, 7: Water Screen, 8: Side Long Arches)</li>
+              <li><kbd>Space</kbd> Trigger Synchronized Climax Surge (25m Punch Volley + 35m Side Arches)</li>
               <li><kbd>Q</kbd> / <kbd>E</kbd> Steer Swing Whips left &amp; right in Manual mode</li>
-              <li><kbd>V</kbd> Cycle Camera Views · <kbd>M</kbd> Mute Audio · <strong>Music / YouTube</strong> Sync with real YouTube shows or your own MP3</li>
+              <li><kbd>V</kbd> Cycle Camera Views · <kbd>M</kbd> Mute Audio · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
               <li><strong>Click Basin Water</strong> Pulse nearest nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Conduct jets live</li>
             </ul>
           </div>
