@@ -162,7 +162,7 @@ export function createGlassFacadeTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Soft bright water droplet / aerated spray sprite texture (128x128).
+ * Procedural 128x128 lacy aerated water-spray cluster texture (mist wisp + foam tufts + 24 crisp micro-droplets).
  */
 export function createWaterDropletTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -170,14 +170,60 @@ export function createWaterDropletTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
-  grad.addColorStop(0.22, 'rgba(246, 252, 255, 0.92)');
-  grad.addColorStop(0.5, 'rgba(214, 242, 255, 0.36)');
-  grad.addColorStop(1, 'rgba(180, 226, 255, 0.0)');
+  // 1. Faint off-center airy mist wisp (keeps clusters cohesive without creating solid white balls)
+  const mistGrad = ctx.createRadialGradient(64, 64, 2, 64, 64, 42);
+  mistGrad.addColorStop(0, 'rgba(240, 250, 255, 0.22)');
+  mistGrad.addColorStop(0.5, 'rgba(220, 245, 255, 0.08)');
+  mistGrad.addColorStop(1, 'rgba(200, 238, 255, 0.0)');
+  ctx.fillStyle = mistGrad;
+  ctx.beginPath();
+  ctx.arc(64, 64, 42, 0, Math.PI * 2);
+  ctx.fill();
 
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
+  let seed = 82917;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // 2. 6 soft tiny frothy foam tufts scattered within 4..28px of center
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2 + (rand() - 0.5) * 0.7;
+    const dist = 4 + rand() * 24;
+    const cx = 64 + Math.cos(ang) * dist;
+    const cy = 64 + Math.sin(ang) * dist;
+    const rad = 6 + rand() * 6;
+    const tuftGrad = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, rad);
+    tuftGrad.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+    tuftGrad.addColorStop(0.6, 'rgba(235, 249, 255, 0.14)');
+    tuftGrad.addColorStop(1, 'rgba(210, 242, 255, 0.0)');
+    ctx.fillStyle = tuftGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 3. 24 crisp glistening micro-droplets scattered organically within 4..52px (elongated scaleY=1.25)
+  for (let i = 0; i < 24; i++) {
+    const ang = rand() * Math.PI * 2;
+    const dist = 4 + Math.sqrt(rand()) * 48;
+    const cx = 64 + Math.cos(ang) * dist;
+    const cy = 64 + Math.sin(ang) * dist;
+    const rad = 1.4 + rand() * 2.4;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, 1.25);
+    const dropGrad = ctx.createRadialGradient(0, 0, 0.2, 0, 0, rad);
+    dropGrad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+    dropGrad.addColorStop(0.55, 'rgba(230, 248, 255, 0.55)');
+    dropGrad.addColorStop(1, 'rgba(200, 238, 255, 0.0)');
+    ctx.fillStyle = dropGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;

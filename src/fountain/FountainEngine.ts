@@ -115,10 +115,10 @@ export class FountainEngine {
   private columnNozzles: NozzleNode[] = []; // 36 matrix + 3 geyser = 39
   private readonly matrixColsPerRow = 18;
   private matrixNozzleLevels: number[] = new Array(36).fill(0);
-  // 18 foreground frothy foaming plumes (2.0m - 4.8m undulating crest line)
+  // 18 foreground frothy foaming plumes (1.5m - 3.8m undulating crest line)
   private readonly matrixFrontMaxH = [
-    2.1, 2.8, 2.4, 3.4, 3.9, 3.1, 4.3, 3.6, 4.8,
-    4.4, 3.5, 4.1, 3.0, 3.7, 2.7, 3.2, 2.3, 2.0,
+    1.6, 2.2, 1.9, 2.7, 3.1, 2.5, 3.4, 2.9, 3.8,
+    3.5, 2.8, 3.3, 2.4, 3.0, 2.1, 2.6, 1.8, 1.5,
   ];
   // 18 rear sweeping organ-pipe / staircase columns (5.4m - 16.8m double-peak wave)
   private readonly matrixRearMaxH = [
@@ -160,6 +160,7 @@ export class FountainEngine {
   private pLife = new Float32Array(MAX_PARTICLES);
   private pDrag = new Float32Array(MAX_PARTICLES);
   private pOpacity = new Float32Array(MAX_PARTICLES);
+  private pAngle = new Float32Array(MAX_PARTICLES);
   private pCanRipple = new Uint8Array(MAX_PARTICLES);
   private writeCursor = 0;
   private rippleCooldown = 0;
@@ -912,6 +913,7 @@ export class FountainEngine {
           uniform float uRadius;
           uniform float uCrownScale;
           varying vec2 vUv;
+          varying vec2 vLocalXZ;
           varying float vShell;
           varying vec3 vNormalView;
           varying vec3 vViewDir;
@@ -926,40 +928,38 @@ export class FountainEngine {
             if (aShell < 0.5) {
               float v = clamp(position.y, 0.0, 1.0);
               float worldY = v * uHeight;
-              float crownStart = mix(0.60, 0.78, clamp((uHeight - 2.5) / 12.0, 0.0, 1.0));
-              float crownT = clamp((v - crownStart) / max(0.08, 1.0 - crownStart), 0.0, 1.0);
-              float shaftR = mix(0.052, 0.112, pow(max(v, 0.0001), 0.72)) * uRadius;
-              float crownArch = sin(crownT * 3.14159265);
-              float crownBloom = pow(max(crownArch, 0.0001), 0.78) * (0.145 * uCrownScale);
-              float tipClose = smoothstep(1.0, 0.86, v);
-              float baseR = (shaftR * tipClose) + crownBloom;
+              float shaftR = mix(0.024, 0.056, pow(max(v, 0.0001), 0.78)) * uRadius;
+              float topDisp = smoothstep(0.70, 0.96, v) * 0.016 * uRadius * uCrownScale;
+              float tipTaper = smoothstep(1.0, 0.91, v);
+              float baseR = (shaftR + topDisp) * (0.25 + 0.75 * tipTaper);
 
-              float turbAmp = (0.012 + 0.042 * smoothstep(0.25, 0.92, v) + 0.032 * crownArch) * uRadius;
-              float wave1 = sin(v * 20.0 - uTime * 24.0 + theta * 3.0 + uPhase);
-              float wave2 = cos(v * 31.0 - uTime * 17.5 - theta * 5.0 + uPhase * 1.7);
+              float turbAmp = (0.005 + 0.018 * v) * uRadius;
+              float wave1 = sin(v * 24.0 - uTime * 26.0 + theta * 3.0 + uPhase);
+              float wave2 = cos(v * 37.0 - uTime * 19.0 - theta * 4.0 + uPhase * 1.7);
               float r = max(0.002, baseR + (wave1 * 0.6 + wave2 * 0.4) * turbAmp);
 
-              float swayX = sin(uTime * 3.2 + uPhase + v * 4.5) * 0.035 * v * v * min(uHeight * 0.14, 1.4);
-              float swayZ = cos(uTime * 2.7 + uPhase * 1.3 + v * 3.8) * 0.035 * v * v * min(uHeight * 0.14, 1.4);
+              float swayX = sin(uTime * 3.0 + uPhase + v * 4.2) * 0.028 * v * v * min(uHeight * 0.12, 1.2);
+              float swayZ = cos(uTime * 2.5 + uPhase * 1.3 + v * 3.6) * 0.028 * v * v * min(uHeight * 0.12, 1.2);
               pos = vec3(position.x * r + swayX, worldY, position.z * r + swayZ);
-              localNorm = normalize(vec3(position.x, smoothstep(0.84, 1.0, v) * 1.8, position.z));
+              localNorm = normalize(vec3(position.x, smoothstep(0.90, 1.0, v) * 1.2, position.z));
             } else if (aShell < 1.5) {
               float v = clamp(position.y, 0.0, 1.0);
-              float worldY = v * uHeight * 0.96;
+              float worldY = v * uHeight * 0.97;
               float fallT = 1.0 - v;
-              float topR = 0.15 * uCrownScale;
-              float bottomR = (0.34 + min(uHeight, 12.0) * 0.032) * uRadius * (0.85 + 0.25 * uCrownScale);
-              float baseR = mix(topR, bottomR, pow(max(fallT, 0.0001), 0.52));
-              float wisp = sin(theta * 6.0 + v * 12.0 + uTime * 9.5 + uPhase) * 0.038 * uRadius;
-              float r = max(0.02, baseR + wisp * (0.4 + 0.6 * fallT));
+              float topR = 0.055 * uRadius * (0.85 + 0.2 * uCrownScale);
+              float bottomR = (0.17 + min(uHeight, 14.0) * 0.015) * uRadius * (0.85 + 0.25 * uCrownScale);
+              float baseR = mix(topR, bottomR, pow(max(fallT, 0.0001), 0.58));
+              float wisp = sin(theta * 5.0 + v * 14.0 + uTime * 10.0 + uPhase) * 0.018 * uRadius;
+              float r = max(0.015, baseR + wisp);
               pos = vec3(position.x * r, worldY, position.z * r);
               localNorm = normalize(vec3(position.x, 0.22, position.z));
             } else {
-              float splashR = (0.44 + min(uHeight, 14.0) * 0.036) * uRadius * (0.85 + 0.22 * uCrownScale);
-              pos = vec3(position.x * splashR, 0.045, position.z * splashR);
+              float splashR = (0.28 + min(uHeight, 12.0) * 0.022) * uRadius * (0.85 + 0.2 * uCrownScale);
+              pos = vec3(position.x * splashR, 0.04, position.z * splashR);
               localNorm = vec3(0.0, 1.0, 0.0);
             }
 
+            vLocalXZ = pos.xz;
             vec4 mv = modelViewMatrix * vec4(pos, 1.0);
             vNormalView = normalize(normalMatrix * localNorm);
             vViewDir = -mv.xyz / max(length(mv.xyz), 0.0001);
@@ -973,55 +973,72 @@ export class FountainEngine {
           uniform float uDayFactor;
           uniform float uPhase;
           varying vec2 vUv;
+          varying vec2 vLocalXZ;
           varying float vShell;
           varying vec3 vNormalView;
           varying vec3 vViewDir;
 
+          float hash21(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+          }
+
+          float vnoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            float a = hash21(i);
+            float b = hash21(i + vec2(1.0, 0.0));
+            float c = hash21(i + vec2(0.0, 1.0));
+            float d = hash21(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+          }
+
           void main() {
             if (uIntensity <= 0.02) discard;
             float rim = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+            float angleCoord = vUv.x * 6.2831853;
+            float ringX = cos(angleCoord);
+            float ringZ = sin(angleCoord);
 
             if (vShell < 0.5) {
-              float edgeSoft = smoothstep(0.06, 0.58, rim);
-              float streakA = 0.72 + 0.28 * sin(vUv.x * 34.0 + uPhase + sin(vUv.y * 16.0 - uTime * 26.0));
-              float streakB = 0.76 + 0.24 * cos(vUv.x * 52.0 - vUv.y * 24.0 + uTime * 19.0 - uPhase * 1.3);
-              float frothBurst = 0.74 + 0.26 * sin(vUv.y * 22.0 - uTime * 28.0 + sin(vUv.x * 18.0 + uPhase));
-              float foamTex = clamp(streakA * 0.45 + streakB * 0.35 + frothBurst * 0.35, 0.45, 1.15);
+              float edgeSoft = smoothstep(0.05, 0.62, rim);
+              float n1 = vnoise(vec2(ringX * 3.8 + uPhase, vUv.y * 22.0 - uTime * 20.0 + ringZ * 1.9));
+              float n2 = vnoise(vec2(ringZ * 7.5 - uPhase, vUv.y * 46.0 - uTime * 28.0 - ringX * 3.5));
+              float aeration = n1 * 0.6 + n2 * 0.4;
+              float threads = 0.55 + 0.45 * vnoise(vec2(ringX * 6.5 + uPhase * 2.0, vUv.y * 10.0 - uTime * 24.0 + ringZ * 3.0));
 
-              float crownMask = smoothstep(0.56, 0.84, vUv.y);
-              float baseFade = smoothstep(0.0, 0.035, vUv.y);
-              float topFade = smoothstep(1.0, 0.86, vUv.y);
+              float upperSpray = smoothstep(0.62, 0.90, vUv.y);
+              float coreDensity = mix(0.32 + 0.22 * threads, smoothstep(0.24, 0.85, aeration) * 0.68, upperSpray);
+              float baseFade = smoothstep(0.0, 0.03, vUv.y);
+              float topFade = smoothstep(1.0, 0.80, vUv.y);
+              float alpha = clamp(edgeSoft * baseFade * topFade * coreDensity * min(1.05, uIntensity), 0.0, 0.72);
 
-              float shaftAlpha = mix(0.46, 0.62, foamTex * 0.6);
-              float crownAlpha = mix(0.68, 0.88, clamp(foamTex * 0.8, 0.0, 1.0));
-              float bodyAlpha = mix(shaftAlpha, crownAlpha, crownMask);
-              float alpha = clamp(edgeSoft * baseFade * topFade * bodyAlpha * min(1.05, uIntensity), 0.0, 0.90);
-
-              float ledReach = smoothstep(0.62, 0.04, vUv.y) * (1.0 - uDayFactor * 0.86);
-              vec3 waterWhite = mix(vec3(0.88, 0.95, 0.99), vec3(0.97, 0.99, 1.0), crownMask);
-              vec3 ledTint = mix(waterWhite, uColor, 0.58);
-              vec3 col = mix(waterWhite, ledTint, ledReach) * clamp(0.84 + 0.24 * foamTex, 0.75, 1.12);
+              float ledReach = smoothstep(0.55, 0.03, vUv.y) * (1.0 - uDayFactor * 0.88);
+              vec3 waterWhite = mix(vec3(0.86, 0.94, 0.98), vec3(0.97, 0.99, 1.0), clamp(aeration * 1.2, 0.0, 1.0));
+              vec3 ledTint = mix(waterWhite, uColor, 0.48);
+              vec3 col = mix(waterWhite, ledTint, ledReach);
               gl_FragColor = vec4(col, alpha);
             } else if (vShell < 1.5) {
-              float veilFresnel = pow(max(rim, 0.0001), 1.25);
-              float rainFilaments = 0.58 + 0.42 * sin(vUv.x * 48.0 + sin(vUv.y * 14.0 + uTime * 11.5 + uPhase));
-              float fallBands = 0.62 + 0.38 * cos(vUv.y * 16.0 + uTime * 12.5 + uPhase * 0.7);
-              float vEnv = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-              float upperWeight = mix(0.65, 1.0, smoothstep(0.15, 0.75, vUv.y));
-              float alpha = clamp(veilFresnel * rainFilaments * fallBands * vEnv * upperWeight * 0.30 * min(1.0, uIntensity), 0.0, 0.32);
+              float veilFresnel = pow(max(rim, 0.0001), 1.35);
+              float rain = smoothstep(0.38, 0.88, vnoise(vec2(ringX * 8.5 + uPhase, vUv.y * 12.0 + uTime * 11.5 + ringZ * 4.5)));
+              float mistBand = 0.5 + 0.5 * vnoise(vec2(ringZ * 4.2, vUv.y * 8.0 + uTime * 7.5 + ringX * 2.2));
+              float vEnv = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
+              float alpha = clamp(veilFresnel * rain * mistBand * vEnv * 0.18 * min(1.0, uIntensity), 0.0, 0.18);
 
-              float baseBounce = smoothstep(0.32, 0.02, vUv.y) * (1.0 - uDayFactor * 0.85) * 0.26;
+              float baseBounce = smoothstep(0.28, 0.02, vUv.y) * (1.0 - uDayFactor * 0.86) * 0.22;
               vec3 col = mix(vec3(0.92, 0.97, 1.0), uColor, baseBounce);
               gl_FragColor = vec4(col, alpha);
             } else {
               float r = vUv.y;
-              float radialFade = smoothstep(1.0, 0.35, r) * smoothstep(0.06, 0.22, r);
-              float angle = vUv.x * 6.2831853;
-              float churn = 0.68 + 0.32 * sin(angle * 10.0 + uTime * 9.0 + uPhase) * cos(angle * 6.0 - uTime * 6.5);
-              float froth = radialFade * churn * clamp(0.75 + 0.25 * sin(r * 18.0 - uTime * 11.0), 0.4, 1.0);
-              float alpha = clamp(froth * 0.58 * min(1.0, uIntensity), 0.0, 0.62);
-              float nightGlow = (1.0 - uDayFactor * 0.82) * 0.22;
-              vec3 col = mix(vec3(0.93, 0.98, 1.0), uColor, nightGlow);
+              float nFoam1 = vnoise(vLocalXZ * 5.2 + vec2(uTime * 1.4, -uTime * 1.1) + uPhase);
+              float nFoam2 = vnoise(vLocalXZ * 11.5 - vec2(uTime * 2.1, uTime * 1.7) + uPhase * 1.7);
+              float blotch = smoothstep(0.26, 0.82, nFoam1 * 0.62 + nFoam2 * 0.38);
+              float radial = smoothstep(1.0, 0.25, r) * smoothstep(0.04, 0.18, r);
+              float alpha = clamp(radial * blotch * 0.42 * min(1.0, uIntensity), 0.0, 0.44);
+              float nightGlow = (1.0 - uDayFactor * 0.85) * 0.18;
+              vec3 col = mix(vec3(0.92, 0.97, 1.0), uColor, nightGlow);
               gl_FragColor = vec4(col, alpha);
             }
           }
@@ -1355,6 +1372,7 @@ export class FountainEngine {
     geo.setAttribute('aColor', new THREE.BufferAttribute(this.pCol, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(this.pSize, 1));
     geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.pAlpha, 1));
+    geo.setAttribute('aAngle', new THREE.BufferAttribute(this.pAngle, 1));
 
     for (let i = 0; i < MAX_PARTICLES; i++) {
       this.pAge[i] = 999;
@@ -1376,17 +1394,20 @@ export class FountainEngine {
         attribute vec3 aColor;
         attribute float aSize;
         attribute float aAlpha;
+        attribute float aAngle;
         uniform float uPixelRatio;
 
         varying vec3 vColor;
         varying float vAlpha;
+        varying float vAngle;
 
         void main() {
           vColor = aColor;
           vAlpha = aAlpha;
+          vAngle = aAngle;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
           float dist = max(1.0, -mvPosition.z);
-          gl_PointSize = clamp(aSize * uPixelRatio * (190.0 / dist), 1.6, 44.0);
+          gl_PointSize = clamp(aSize * uPixelRatio * (240.0 / dist), 3.0, 64.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -1394,10 +1415,16 @@ export class FountainEngine {
         uniform sampler2D uMap;
         varying vec3 vColor;
         varying float vAlpha;
+        varying float vAngle;
 
         void main() {
           if (vAlpha <= 0.005) discard;
-          vec4 tex = texture2D(uMap, gl_PointCoord);
+          vec2 p = gl_PointCoord - 0.5;
+          if (length(p) > 0.5) discard;
+          float c = cos(vAngle);
+          float s = sin(vAngle);
+          vec2 rotUv = vec2(p.x * c - p.y * s, p.x * s + p.y * c) + 0.5;
+          vec4 tex = texture2D(uMap, rotUv);
           float alpha = tex.a * vAlpha;
           if (alpha <= 0.005) discard;
           gl_FragColor = vec4(vColor * tex.rgb, alpha);
@@ -1574,10 +1601,6 @@ export class FountainEngine {
     this.dayFactor = dayFactor;
     const isDay = dayFactor >= 0.55;
     const targetBlend = isDay ? THREE.NormalBlending : THREE.AdditiveBlending;
-    if (this.particleMat.blending !== targetBlend) {
-      this.particleMat.blending = targetBlend;
-      this.particleMat.needsUpdate = true;
-    }
     if (this.mistCurtainMat.blending !== targetBlend) {
       this.mistCurtainMat.blending = targetBlend;
       this.mistCurtainMat.needsUpdate = true;
@@ -1708,6 +1731,7 @@ export class FountainEngine {
     this.pLife[i] = life;
     this.pDrag[i] = drag;
     this.pOpacity[i] = opacity;
+    this.pAngle[i] = Math.random() * Math.PI * 2;
     this.pCanRipple[i] = canRipple ? 1 : 0;
   }
 
@@ -1987,79 +2011,123 @@ export class FountainEngine {
       mat.uniforms.uDayFactor.value = this.dayFactor;
       mat.uniforms.uHeight.value = h;
       if (isGeyser) {
-        mat.uniforms.uRadius.value = n.localIndex === 1 ? 1.85 : 1.45;
-        mat.uniforms.uCrownScale.value = n.localIndex === 1 ? 2.1 : 1.65;
+        mat.uniforms.uRadius.value = n.localIndex === 1 ? 1.75 : 1.35;
+        mat.uniforms.uCrownScale.value = 1.4;
       } else if (rowIdx === 0) {
-        mat.uniforms.uRadius.value = 0.92 + p * 0.22;
-        mat.uniforms.uCrownScale.value = 1.38 + p * 0.34;
+        mat.uniforms.uRadius.value = 0.78 + p * 0.2;
+        mat.uniforms.uCrownScale.value = 1.15;
       } else {
-        mat.uniforms.uRadius.value = 0.86 + p * 0.24;
-        mat.uniforms.uCrownScale.value = 1.05 + p * 0.32;
+        mat.uniforms.uRadius.value = 0.72 + p * 0.22;
+        mat.uniforms.uCrownScale.value = 1.0;
       }
       (mat.uniforms.uColor.value as THREE.Color).set(pal.colors[i % 3]);
 
-      // Multi-tier spray: crisp falling crown droplets + airy mist + surface splash beads
+      // Lacy multi-droplet spray plumes + cascading rain shimmer + surface splash droplets
       if (p > 0.08) {
-        this.tempColor.set('#f3faff');
+        this.tempColor.set('#f4fbff');
         if (this.dayFactor < 0.5) {
-          this.tempColor.lerp(mat.uniforms.uColor.value as THREE.Color, 0.22);
+          this.tempColor.lerp(mat.uniforms.uColor.value as THREE.Color, 0.18);
         }
 
-        const dropCount = isGeyser ? 2 : p > 0.52 ? 2 : Math.random() < p * 1.35 ? 1 : 0;
-        for (let k = 0; k < dropCount; k++) {
-          const ang = Math.random() * Math.PI * 2;
-          const spread = 0.22 + Math.random() * 0.26;
-          const outSpeed = 0.9 + Math.random() * 1.3;
-          this.spawnParticle(
-            n.pos.x + Math.cos(ang) * spread,
-            h * (0.8 + Math.random() * 0.21),
-            n.pos.z + Math.sin(ang) * spread,
-            Math.cos(ang) * outSpeed,
-            0.4 + Math.random() * 1.6,
-            Math.sin(ang) * outSpeed,
-            this.tempColor,
-            isGeyser ? 0.44 : 0.26 + Math.random() * 0.16,
-            0.85 + Math.min(1.15, h * 0.068),
-            0.16,
-            true,
-            0.92
-          );
-        }
+        if (!isGeyser && rowIdx === 0) {
+          const plumeDrops = p > 0.65 ? 3 : p > 0.3 ? 2 : 1;
+          for (let k = 0; k < plumeDrops; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spread = Math.random() * 0.16;
+            const outSpeed = 0.75 + Math.random() * 1.1;
+            this.spawnParticle(
+              n.pos.x + Math.cos(ang) * spread,
+              h * (0.82 + Math.random() * 0.2),
+              n.pos.z + Math.sin(ang) * spread,
+              Math.cos(ang) * outSpeed,
+              1.3 + Math.random() * 1.7,
+              Math.sin(ang) * outSpeed,
+              this.tempColor,
+              0.52 + Math.random() * 0.42,
+              0.52 + Math.random() * 0.3,
+              0.28,
+              true,
+              0.8
+            );
+          }
 
-        if (Math.random() < (isGeyser ? 0.9 : 0.42 * p)) {
-          this.spawnParticle(
-            n.pos.x + (Math.random() - 0.5) * 0.45,
-            h * (0.62 + Math.random() * 0.36),
-            n.pos.z + (Math.random() - 0.5) * 0.45,
-            (Math.random() - 0.5) * 1.1,
-            0.35 + Math.random() * 0.9,
-            (Math.random() - 0.5) * 1.1,
-            this.tempColor,
-            isGeyser ? 1.55 : 0.85 + Math.random() * 0.45,
-            0.72 + Math.random() * 0.35,
-            1.35,
-            false,
-            0.28
-          );
-        }
+          if (Math.random() < 0.55 * p) {
+            this.spawnParticle(
+              n.pos.x + (Math.random() - 0.5) * 0.42,
+              0.18 + Math.random() * 0.45,
+              n.pos.z + (Math.random() - 0.5) * 0.42,
+              (Math.random() - 0.5) * 1.2,
+              0.4 + Math.random() * 0.8,
+              (Math.random() - 0.5) * 1.2,
+              this.tempColor,
+              1.05 + Math.random() * 0.5,
+              0.65 + Math.random() * 0.3,
+              1.1,
+              false,
+              0.26
+            );
+          }
+        } else {
+          const crestCount = isGeyser ? 3 : p > 0.55 ? 2 : Math.random() < p * 1.5 ? 2 : 1;
+          for (let k = 0; k < crestCount; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spread = Math.random() * (isGeyser ? 0.24 : 0.14);
+            const outSpeed = 0.45 + Math.random() * 0.8;
+            this.spawnParticle(
+              n.pos.x + Math.cos(ang) * spread,
+              h * (0.86 + Math.random() * 0.16),
+              n.pos.z + Math.sin(ang) * spread,
+              Math.cos(ang) * outSpeed,
+              0.6 + Math.random() * 1.5,
+              Math.sin(ang) * outSpeed,
+              this.tempColor,
+              isGeyser ? 0.95 : 0.48 + Math.random() * 0.38,
+              0.95 + Math.min(1.25, h * 0.072),
+              0.14,
+              true,
+              0.86
+            );
+          }
 
-        if (Math.random() < (isGeyser ? 0.85 : 0.34 * p)) {
-          const ang = Math.random() * Math.PI * 2;
-          const rOff = Math.random() * 0.42;
-          this.spawnParticle(
-            n.pos.x + Math.cos(ang) * rOff,
-            0.1,
-            n.pos.z + Math.sin(ang) * rOff,
-            Math.cos(ang) * (0.7 + Math.random() * 1.1),
-            1.5 + Math.random() * 1.9,
-            Math.sin(ang) * (0.7 + Math.random() * 1.1),
-            this.tempColor,
-            0.22 + Math.random() * 0.16,
-            0.45 + Math.random() * 0.22,
-            0.3,
-            false,
-            0.78
-          );
+          if (Math.random() < (isGeyser ? 0.95 : 0.65 * p)) {
+            const ang = Math.random() * Math.PI * 2;
+            const spread = Math.random() * (isGeyser ? 0.28 : 0.14);
+            const outSpeed = 0.25 + Math.random() * 0.43;
+            this.spawnParticle(
+              n.pos.x + Math.cos(ang) * spread,
+              h * (0.32 + Math.random() * 0.54),
+              n.pos.z + Math.sin(ang) * spread,
+              Math.cos(ang) * outSpeed,
+              -0.8 + Math.random() * 1.4,
+              Math.sin(ang) * outSpeed,
+              this.tempColor,
+              isGeyser ? 0.85 : 0.4 + Math.random() * 0.32,
+              0.65 + Math.random() * 0.42,
+              0.22,
+              false,
+              0.56
+            );
+          }
+
+          if (Math.random() < (isGeyser ? 0.9 : 0.4 * p)) {
+            const ang = Math.random() * Math.PI * 2;
+            const rOff = Math.random() * 0.32;
+            const outSpeed = 0.65 + Math.random() * 1.0;
+            this.spawnParticle(
+              n.pos.x + Math.cos(ang) * rOff,
+              0.1,
+              n.pos.z + Math.sin(ang) * rOff,
+              Math.cos(ang) * outSpeed,
+              1.4 + Math.random() * 1.9,
+              Math.sin(ang) * outSpeed,
+              this.tempColor,
+              0.38 + Math.random() * 0.26,
+              0.42 + Math.random() * 0.24,
+              0.3,
+              false,
+              0.72
+            );
+          }
         }
       }
     }
@@ -2436,6 +2504,7 @@ export class FountainEngine {
     (this.particlePoints.geometry.attributes.aColor as THREE.BufferAttribute).needsUpdate = true;
     (this.particlePoints.geometry.attributes.aSize as THREE.BufferAttribute).needsUpdate = true;
     (this.particlePoints.geometry.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
+    (this.particlePoints.geometry.attributes.aAngle as THREE.BufferAttribute).needsUpdate = true;
 
     // Update WaterSurface underwater LED illumination zones
     for (let i = 0; i < 8; i++) {
