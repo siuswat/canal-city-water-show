@@ -62,7 +62,7 @@ const GRAVITY = -15.2;
 const SWING_TRAIL_LEN = 44;
 const ARCH_SEGS = 44;
 const ARCH_SIDES = 8;
-const WIGGLE_LEN = 36;
+const WIGGLE_LEN = 42;
 const WIGGLE_SPAN = 9;
 const CIRCLE_OUTER_PER_SIDE = 12;
 const CIRCLE_INNER_PER_SIDE = 4;
@@ -1587,7 +1587,7 @@ export class FountainEngine {
             vec3 col = mix(mistWhite, mix(uColor, mistWhite, 0.32), ledZone) * (0.86 + 0.22 * foamTex);
 
             float rootFade = smoothstep(0.0, 0.04, vUv.x);
-            float tipFade = smoothstep(1.0, 0.86, vUv.x);
+            float tipFade = smoothstep(1.0, 0.92, vUv.x);
             float edgeFade = pow(clamp(1.0 - span, 0.0, 1.0), 1.15);
             float breakup = mix(0.95, smoothstep(0.08, 0.68, foamTex + 0.24), smoothstep(0.22, 0.95, vUv.x));
             float alpha = clamp(vAlpha * uIntensity * froth * rootFade * tipFade * edgeFade * breakup * 0.78, 0.0, 0.86);
@@ -2036,22 +2036,47 @@ export class FountainEngine {
     return Math.min(1, sum / 5.4);
   }
 
-  private evalWiggleAzimuth(index: number, t: number): number {
+  private evalWiggleTilt(index: number, t: number): number {
     const s = this.chaseSpeed;
     if (this.wiggleMode === 'mirror') {
       const side = index < 3 ? -1 : 1;
       const pairIdx = index < 3 ? index : 5 - index;
-      return -Math.PI * 0.5 + side * Math.sin(t * 2.15 * s + pairIdx * 0.55) * 1.22;
+      return side * Math.sin(t * 3.05 * s + pairIdx * 0.48) * 0.88;
     }
     if (this.wiggleMode === 'twist') {
       return (
-        -Math.PI * 0.5 +
-        Math.sin(t * 2.65 * s + index * 1.15) * 1.18 +
-        Math.sin(t * 1.2 * s - index * 0.5) * 0.16
+        Math.sin(t * 3.6 * s + index * 1.05) * 0.76 +
+        Math.sin(t * 1.55 * s - index * 0.5) * 0.2
       );
     }
-    // 'wave': smooth traveling left-to-right oscillation across the canal
-    return -Math.PI * 0.5 + Math.sin(t * 2.05 * s + index * 0.88) * 1.18;
+    // 'wave': dominant left-to-right pendulum rock across vertical (-50°..0°..+50°)
+    return Math.sin(t * 2.85 * s + index * 0.72) * 0.86;
+  }
+
+  private evalWiggleYaw(index: number, t: number): number {
+    const s = this.chaseSpeed;
+    if (this.wiggleMode === 'mirror') {
+      const side = index < 3 ? -1 : 1;
+      const pairIdx = index < 3 ? index : 5 - index;
+      return side * Math.cos(t * 1.3 * s + pairIdx * 0.4) * 0.28;
+    }
+    if (this.wiggleMode === 'twist') {
+      return Math.sin(t * 2.05 * s + index * 0.9) * 0.52;
+    }
+    // 'wave': complementary horizontal turning twist
+    return Math.sin(t * 1.15 * s + index * 0.55) * 0.28;
+  }
+
+  private evalWiggleLean(index: number, t: number): number {
+    const s = this.chaseSpeed;
+    if (this.wiggleMode === 'mirror') {
+      return 0.24;
+    }
+    if (this.wiggleMode === 'twist') {
+      return 0.2 + Math.sin(t * 1.8 * s + index * 0.7) * 0.08;
+    }
+    // 'wave': subtle inward -Z arch lean so the jet never collapses onto its own head
+    return 0.22 + Math.cos(t * 1.4 * s + index * 0.4) * 0.06;
   }
 
   private getCircleMultiplier(localIdx: number, time: number): number {
@@ -2918,10 +2943,13 @@ export class FountainEngine {
     }
     this.archBarrelMesh.instanceMatrix.needsUpdate = true;
 
-    // --- 9. Update 6 Wiggle Fans (framerate-independent analytical parabolic fan arches) ---
+    // --- 9. Update 6 Wiggle Fans (framerate-independent analytical ballistic L↔R S-wave + turn) ---
     const wiggleP = this.currentPressure[8] * this.masterPressure;
     const mScale = Math.min(1.16, this.masterPressure);
     const halfSpan = (WIGGLE_SPAN - 1) * 0.5;
+    const centerJ = Math.floor(halfSpan);
+    const maxFlight = 1.16;
+    const absG = -GRAVITY;
 
     for (let i = 0; i < this.wiggleNozzles.length; i++) {
       const n = this.wiggleNozzles[i];
@@ -2929,12 +2957,16 @@ export class FountainEngine {
       const mat = this.wiggleMats[i];
       const p = Math.max(wiggleP, n.burstTimer > 0 ? 0.95 : 0);
 
-      // Compute live azimuth & orient articulated slit-fan nozzle head
-      const az0 = this.evalWiggleAzimuth(i, time);
-      n.yaw = az0;
+      // Evaluate live nozzle pose & orient articulated metallic slit-fan head
+      const tilt0 = this.evalWiggleTilt(i, time);
+      const yaw0 = this.evalWiggleYaw(i, time);
+      const lean0 = this.evalWiggleLean(i, time);
+      n.yaw = yaw0;
+      n.pitch = tilt0;
       this.dummy.position.set(n.pos.x, n.pos.y, n.pos.z);
-      this.dummy.rotation.set(0, -az0 - Math.PI * 0.5, 0);
-      this.dummy.rotateX(0.36);
+      this.dummy.rotation.set(0, yaw0, 0);
+      this.dummy.rotateX(-lean0);
+      this.dummy.rotateZ(-tilt0);
       this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.wiggleHeadMesh.setMatrixAt(i, this.dummy.matrix);
@@ -2945,32 +2977,54 @@ export class FountainEngine {
       }
       mesh.visible = true;
 
-      const archHeight = (0.75 + p * 2.25) * mScale;
-      const archReach = (1.1 + p * 3.3) * mScale;
+      const speed = (3.4 + p * 5.2) * mScale;
+      const yLaunch = n.pos.y + 0.16;
 
       const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
       const alphaAttr = mesh.geometry.attributes.aAlpha as THREE.BufferAttribute;
       const posArr = posAttr.array as Float32Array;
       const alphaArr = alphaAttr.array as Float32Array;
 
+      let landX = n.pos.x;
+      let landZ = n.pos.z;
+      let recordedLand = false;
+
       for (let s = 0; s < WIGGLE_LEN; s++) {
         const u = s / (WIGGLE_LEN - 1);
-        const azU = this.evalWiggleAzimuth(i, time - u * 0.22);
-        const dirX = Math.cos(azU);
-        const dirZ = Math.sin(azU);
-        const perpX = -dirZ;
-        const perpZ = dirX;
+        const tau = u * maxFlight;
+        const tLaunch = time - tau;
 
-        const halfW = 0.11 + Math.pow(u, 0.76) * (0.35 + p * 0.42);
-        const centerY = 4 * u * (1 - u) * archHeight;
-        const dist = archReach * u;
+        const tilt = this.evalWiggleTilt(i, tLaunch);
+        const yaw = this.evalWiggleYaw(i, tLaunch);
+        const lean = this.evalWiggleLean(i, tLaunch);
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
 
         for (let j = 0; j < WIGGLE_SPAN; j++) {
           const spanFrac = (j - halfSpan) / halfSpan; // -1..+1
-          const edgeDrop = spanFrac * spanFrac * 0.36 * Math.sin(u * Math.PI) * (0.35 + 0.65 * p);
-          const px = n.pos.x + dirX * dist + perpX * spanFrac * halfW;
-          const py = Math.max(-0.04, n.pos.y + 0.16 + centerY - edgeDrop);
-          const pz = n.pos.z + dirZ * dist + perpZ * spanFrac * halfW;
+          const angX = tilt + spanFrac * 0.075;
+          const angZ = lean + spanFrac * 0.16;
+          const vxLocal = Math.sin(angX) * speed;
+          const vy = Math.cos(angX) * Math.cos(angZ) * speed;
+          const vzLocal = -Math.sin(angZ) * speed;
+
+          // Rotate launch plane by complementary yaw turn
+          const vx = vxLocal * cosY - vzLocal * sinY;
+          const vz = vxLocal * sinY + vzLocal * cosY;
+
+          // Exact time until this water ray hits the canal surface (y = 0)
+          const tLand =
+            (vy + Math.sqrt(Math.max(0.01, vy * vy + 2 * absG * Math.max(0.05, yLaunch)))) / absG;
+          const tauEff = Math.min(tau, tLand);
+          const pastLand = tau - tLand;
+
+          const px = n.pos.x + vx * tauEff;
+          const domeLift =
+            (1 - spanFrac * spanFrac) *
+            0.14 *
+            Math.sin(Math.min(1, tauEff / Math.max(0.1, tLand)) * Math.PI);
+          const py = Math.max(-0.04, yLaunch + vy * tauEff - 0.5 * absG * tauEff * tauEff + domeLift);
+          const pz = n.pos.z + vz * tauEff + spanFrac * (0.04 + u * 0.24) * cosY;
 
           const idx = s * WIGGLE_SPAN + j;
           const i3 = idx * 3;
@@ -2978,18 +3032,21 @@ export class FountainEngine {
           posArr[i3 + 1] = py;
           posArr[i3 + 2] = pz;
 
-          alphaArr[idx] =
-            Math.min(1, p * 1.1) *
-            (1 - Math.pow(Math.abs(spanFrac), 2.2) * 0.42) *
-            (py < 0 ? 0.35 : 1);
+          const landFade = pastLand <= 0 ? 1.0 : Math.max(0, 1 - pastLand / 0.06);
+          const edgeAtten = 1 - Math.pow(Math.abs(spanFrac), 2.2) * 0.42;
+          alphaArr[idx] = Math.min(1, p * 1.1) * edgeAtten * landFade;
+
+          if (j === centerJ && (!recordedLand || tau >= tLand)) {
+            if (!recordedLand && (tau >= tLand || s === WIGGLE_LEN - 1)) {
+              landX = px;
+              landZ = pz;
+              recordedLand = true;
+            }
+          }
         }
       }
       posAttr.needsUpdate = true;
       alphaAttr.needsUpdate = true;
-
-      const azEnd = this.evalWiggleAzimuth(i, time - 0.22);
-      const landX = n.pos.x + Math.cos(azEnd) * archReach;
-      const landZ = n.pos.z + Math.sin(azEnd) * archReach;
 
       let wiggleColorHex = pal.colors[(i + 1) % 3];
       if (this.paletteId === 'prism') {
@@ -3009,32 +3066,27 @@ export class FountainEngine {
           this.tempColor.lerp(mat.uniforms.uColor.value as THREE.Color, 0.22);
         }
         for (let k = 0; k < 3; k++) {
-          const u = 0.28 + Math.random() * 0.5;
-          const azU = this.evalWiggleAzimuth(i, time - u * 0.22);
-          const dirX = Math.cos(azU);
-          const dirZ = Math.sin(azU);
-          const perpX = -dirZ;
-          const perpZ = dirX;
-          const halfW = 0.11 + Math.pow(u, 0.76) * (0.35 + p * 0.42);
-          const sf = (Math.random() - 0.5) * 1.8;
-          const sx = n.pos.x + dirX * (archReach * u) + perpX * sf * halfW;
-          const sy = n.pos.y + 0.16 + 4 * u * (1 - u) * archHeight;
-          const sz = n.pos.z + dirZ * (archReach * u) + perpZ * sf * halfW;
-
-          this.spawnParticle(
-            sx,
-            sy,
-            sz,
-            dirX * 0.6 + (Math.random() - 0.5) * 1.1,
-            0.55 + Math.random() * 1.25,
-            dirZ * 0.6 + (Math.random() - 0.5) * 1.1,
-            this.tempColor,
-            0.48 + Math.random() * 0.42,
-            0.5 + Math.random() * 0.3,
-            0.26,
-            false,
-            0.7
-          );
+          const u = 0.22 + Math.random() * 0.5;
+          const sIdx = Math.min(WIGGLE_LEN - 2, Math.floor(u * (WIGGLE_LEN - 1)));
+          const jIdx = Math.floor(Math.random() * WIGGLE_SPAN);
+          const idx3 = (sIdx * WIGGLE_SPAN + jIdx) * 3;
+          const sy = posArr[idx3 + 1];
+          if (sy > 0.35) {
+            this.spawnParticle(
+              posArr[idx3] + (Math.random() - 0.5) * 0.2,
+              sy,
+              posArr[idx3 + 2] + (Math.random() - 0.5) * 0.2,
+              (Math.random() - 0.5) * 1.25,
+              0.55 + Math.random() * 1.25,
+              (Math.random() - 0.5) * 1.25,
+              this.tempColor,
+              0.48 + Math.random() * 0.42,
+              0.5 + Math.random() * 0.3,
+              0.26,
+              false,
+              0.7
+            );
+          }
         }
         for (let k = 0; k < 2; k++) {
           this.spawnParticle(
