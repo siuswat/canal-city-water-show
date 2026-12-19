@@ -1127,11 +1127,240 @@ function buildBlueDanubeShow(): ShowDefinition {
   };
 }
 
+/**
+ * 12:00 HAPPY NEW YEAR DAYTIME SHOW: THE BEATLES — OB-LA-DI, OB-LA-DA
+ * Real YouTube Track: o9dKuvCRh0k (Fountain channel, 4:00).
+ * Choreography follows the real daytime show: still basin until ~0:28, a first left-to-right arch with a
+ * central plume, rows of low arching peacock fans, bubbling mound jets, twin tall flank clusters
+ * (Circle Crowns) with a white wall of centre jets, the tall rear curtain at ~2:40, rolling low fans,
+ * and a full curtain + fan finale at ~3:42 fading to mist.
+ */
+function buildObLaDiShow(): ShowDefinition {
+  const bpm = 112;
+  const totalSec = 241;
+  const totalBeats = Math.ceil((totalSec * bpm) / 60); // 450
+  const bt = (sec: number) => Math.round((sec * bpm) / 60);
+  const notes: SynthNote[] = [];
+  const drums: DrumHit[] = [];
+  const cues: CueEvent[] = [];
+  const choreography: ChoreographyEvent[] = [];
+
+  // Offline fallback score (Bb major I-V-I-V-IV-I-V-I swing feel); only heard if Offline Synth is chosen
+  const bars = [
+    { root: 46, triad: [58, 62, 65] },
+    { root: 41, triad: [57, 60, 65] },
+    { root: 46, triad: [58, 62, 65] },
+    { root: 41, triad: [57, 60, 65] },
+    { root: 39, triad: [55, 58, 63] },
+    { root: 46, triad: [58, 62, 65] },
+    { root: 41, triad: [57, 60, 65] },
+    { root: 46, triad: [58, 62, 65] },
+  ];
+  const hook = [
+    { off: 0, dur: 0.5, midi: 77 },
+    { off: 0.5, dur: 0.5, midi: 75 },
+    { off: 1, dur: 0.5, midi: 74 },
+    { off: 1.5, dur: 0.5, midi: 72 },
+    { off: 2, dur: 1, midi: 70 },
+    { off: 3, dur: 1, midi: 74 },
+  ];
+  for (let bar = 0; bar < totalBeats / 4; bar++) {
+    const b0 = bar * 4;
+    const ch = bars[bar % bars.length];
+    const lively = bar >= 7;
+    for (const m of ch.triad) {
+      notes.push({ beat: b0 + 1, durationBeats: 0.8, midi: m, voice: 'pad', velocity: lively ? 0.5 : 0.34 });
+      notes.push({ beat: b0 + 3, durationBeats: 0.8, midi: m, voice: 'pad', velocity: lively ? 0.5 : 0.34 });
+    }
+    notes.push({ beat: b0, durationBeats: 0.9, midi: ch.root, voice: 'bass', velocity: 0.6 });
+    notes.push({ beat: b0 + 2, durationBeats: 0.9, midi: ch.root + 7, voice: 'bass', velocity: 0.5 });
+    if (lively) {
+      for (const h of hook) {
+        notes.push({
+          beat: b0 + h.off,
+          durationBeats: h.dur * 0.9,
+          midi: h.midi - (bar % 2 === 0 ? 0 : 5),
+          voice: 'lead',
+          velocity: 0.55,
+        });
+      }
+    }
+    for (let beat = 0; beat < 4; beat++) {
+      drums.push({ beat: b0 + beat, type: beat % 2 === 0 ? 'kick' : 'snare', velocity: lively ? 0.7 : 0.4 });
+      drums.push({ beat: b0 + beat + 0.5, type: 'hat', velocity: 0.35 });
+    }
+  }
+
+  // sec ranges → choreography events (timed to the real show)
+  const section = (
+    s0: number,
+    s1: number,
+    ev: Omit<ChoreographyEvent, 'beat' | 'durationBeats'>
+  ): void => {
+    choreography.push({ beat: bt(s0), durationBeats: bt(s1) - bt(s0), ...ev });
+  };
+
+  section(0, 28, {
+    banks: {},
+    palette: 'hakata',
+    projection: 'hakata',
+    bannerTitle: 'HAPPY NEW YEAR',
+    bannerSubtitle: 'Ob-La-Di, Ob-La-Da · Daytime Fountain Show',
+  });
+  section(28, 44, {
+    banks: { arch: 0.9, geyser: 0.5, matrix: 0.35, fan: 0.35, screen: 0.3 },
+    archMode: 'left',
+    chaseMode: 'ltr',
+    fanStyle: 'sheet',
+    bannerTitle: 'OPENING ARCH',
+    bannerSubtitle: 'Left-to-Right Side Arch × Centre Plume',
+  });
+  section(44, 60, {
+    banks: { fan: 0.55, matrix: 0.25, ring: 0.3 },
+    fanStyle: 'peacock',
+    chaseMode: 'rtl',
+  });
+  section(60, 80, {
+    banks: { fan: 0.7, matrix: 0.4, swing: 0.35 },
+    fanStyle: 'dual',
+    swingMode: 'wave',
+    chaseMode: 'center-out',
+  });
+  section(80, 100, {
+    banks: { fan: 0.9, matrix: 0.3, circle: 0.45, ring: 0.45 },
+    fanStyle: 'dual',
+    circleMode: 'bloom',
+    chaseMode: 'wave',
+    bannerTitle: 'ARCHING FAN ROW',
+    bannerSubtitle: 'Peacock Fans × Bouquet Rings',
+  });
+  section(100, 120, {
+    banks: { fan: 0.9, ring: 0.55, matrix: 0.3 },
+    fanStyle: 'sheet',
+    chaseMode: 'wave',
+  });
+  section(120, 140, {
+    banks: { circle: 0.82, matrix: 0.6, fan: 0.4 },
+    circleMode: 'crown',
+    chaseMode: 'wave',
+    bannerTitle: 'TWIN FLANK PLUMES',
+    bannerSubtitle: 'Circle Crowns × Centre Jet Row',
+  });
+  section(140, 155, {
+    banks: { matrix: 0.9, fan: 0.75, circle: 0.7, geyser: 0.4 },
+    fanStyle: 'dual',
+    chaseMode: 'wave',
+  });
+  section(155, 170, {
+    banks: { matrix: 1.0, circle: 0.65, screen: 0.5, fan: 0.3 },
+    chaseMode: 'all',
+    bannerTitle: 'WALL OF WATER',
+    bannerSubtitle: 'Tall Rear Curtain',
+  });
+  section(170, 195, {
+    banks: { fan: 0.65, wiggle: 0.5, matrix: 0.25 },
+    fanStyle: 'peacock',
+    wiggleMode: 'wave',
+    chaseMode: 'rtl',
+  });
+  section(195, 220, {
+    banks: { fan: 0.95, circle: 0.8, ring: 0.5, matrix: 0.4, arch: 0.5 },
+    fanStyle: 'dual',
+    circleMode: 'spin',
+    archMode: 'right',
+    chaseMode: 'ltr',
+  });
+  section(220, 235, {
+    banks: { matrix: 1.0, fan: 0.9, circle: 1.0, arch: 0.8, geyser: 0.7, punch: 0.8 },
+    fanStyle: 'dual',
+    archMode: 'bridge',
+    circleMode: 'crown',
+    chaseMode: 'all',
+    punchPattern: 'volley',
+    punchOnBeats: [0, 2],
+    climax: true,
+    bannerTitle: 'HAPPY NEW YEAR FINALE',
+    bannerSubtitle: 'Full Curtain × Fans × Crossing Arches',
+  });
+  section(235, 242, {
+    banks: { screen: 0.45 },
+    bannerTitle: 'HAPPY NEW YEAR',
+    bannerSubtitle: 'Thank You for Watching',
+  });
+
+  let cueId = 1;
+  const push = (
+    sec: number,
+    bank: CueEvent['bank'],
+    durSec: number,
+    type: CueEvent['type'],
+    extra: Partial<Omit<CueEvent, 'id' | 'beat' | 'bank' | 'durationBeats' | 'type'>> = {}
+  ) => {
+    cues.push({ id: cueId++, beat: bt(sec), bank, durationBeats: (durSec * bpm) / 60, type, ...extra });
+  };
+
+  push(29, 'arch', 6, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(31, 'geyser', 3, 'hold', { label: '6 · GEYSER' });
+  push(34, 'matrix', 4, 'hold', { chaseMode: 'ltr', label: '3 · MATRIX' });
+  push(45, 'fan', 4, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(52, 'ring', 2.5, 'tap', { label: '5 · RING' });
+  push(61, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(66, 'swing', 4, 'hold', { swingMode: 'wave', label: '4 · S-WHIP' });
+  push(72, 'matrix', 4, 'hold', { chaseMode: 'center-out', label: '3 · MATRIX' });
+  push(81, 'fan', 5, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(86, 'circle', 4, 'hold', { circleMode: 'bloom', label: '0 · BLOOM' });
+  push(92, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(101, 'fan', 5, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(108, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(121, 'circle', 6, 'hold', { circleMode: 'crown', label: '0 · CROWN' });
+  push(126, 'matrix', 5, 'hold', { chaseMode: 'wave', label: '3 · MATRIX' });
+  push(134, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(141, 'matrix', 5, 'hold', { chaseMode: 'wave', label: '3 · WALL' });
+  push(146, 'geyser', 4, 'hold', { label: '6 · GEYSER' });
+  push(156, 'matrix', 8, 'hold', { chaseMode: 'all', label: '3 · CURTAIN' });
+  push(160, 'circle', 6, 'hold', { circleMode: 'crown', label: '0 · CROWN' });
+  push(171, 'fan', 5, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(178, 'wiggle', 5, 'hold', { wiggleMode: 'wave', label: '9 · WIGGLE' });
+  push(186, 'matrix', 4, 'hold', { chaseMode: 'rtl', label: '3 · MATRIX' });
+  push(196, 'fan', 5, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(200, 'circle', 5, 'hold', { circleMode: 'spin', label: '0 · SPIN' });
+  push(206, 'arch', 5, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
+  push(212, 'ring', 3, 'tap', { label: '5 · RING' });
+  push(221, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+  push(223, 'matrix', 6, 'hold', { chaseMode: 'all', label: '3 · CURTAIN' });
+  push(224, 'arch', 7, 'hold', { archMode: 'bridge', label: '8 · BRIDGE' });
+  push(227, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
+  push(231, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
+
+  return {
+    id: 'ob-la-di',
+    title: 'OB-LA-DI, OB-LA-DA',
+    subtitle: 'Happy New Year Daytime Show · The Beatles',
+    jpTitle: 'オブラディ・オブラダ',
+    youtubeId: 'o9dKuvCRh0k',
+    youtubeStartSec: 0,
+    timeOfDay: 'day',
+    bpm,
+    totalBeats,
+    timeSignature: 4,
+    difficulty: 'Standard',
+    palette: 'hakata',
+    projection: 'hakata',
+    description:
+      'The sunlit Happy New Year show: a quiet basin that opens with a left-to-right side arch, rows of low arching peacock fans, twin flank plumes, a tall rear curtain and a full-curtain finale that fades to mist.',
+    cues,
+    choreography,
+    notes,
+    drums,
+  };
+}
+
 export const SHOWS: readonly ShowDefinition[] = [
   buildNewGenesisShow(),
   buildValkyrieShow(),
   buildGoodbyeShow(),
   buildBlueDanubeShow(),
+  buildObLaDiShow(),
 ];
 
 export function getShowById(id: string): ShowDefinition {

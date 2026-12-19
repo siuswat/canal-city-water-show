@@ -282,6 +282,11 @@ export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
     title: 'The Blue Danube 60fps @ Canal City Hakata',
     label: 'Blue Danube',
   },
+  {
+    id: 'o9dKuvCRh0k',
+    title: 'Happy New Year Fountain show: Ob-La-Di Ob-La-Da @ Canal City Hakata',
+    label: 'Ob-La-Di Ob-La-Da',
+  },
 ];
 
 export interface CueEvent {
@@ -341,6 +346,8 @@ export interface ShowDefinition {
   jpTitle: string;
   youtubeId: string;
   youtubeStartSec: number;
+  /** Optional atmosphere to switch to when the show starts (e.g. a daytime show). */
+  timeOfDay?: TimeOfDay;
   bpm: number;
   totalBeats: number;
   timeSignature: 3 | 4;

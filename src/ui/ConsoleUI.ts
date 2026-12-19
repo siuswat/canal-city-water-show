@@ -868,6 +868,11 @@ export class ConsoleUI {
   }
 
   private syncShowMusic(show: ShowDefinition, autoplay: boolean): void {
+    // Daytime shows (e.g. Ob-La-Di) switch the atmosphere to match the real recording
+    if (show.timeOfDay) {
+      this.callbacks.onSetTimeOfDay(show.timeOfDay);
+      this.syncTimeButtons(show.timeOfDay);
+    }
     if (this.currentMusicSource === 'youtube') {
       this.audio.setSynthSilenced(true);
       this.setMusicDockOpen(true, true);
