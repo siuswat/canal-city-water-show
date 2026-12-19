@@ -88,7 +88,9 @@ function main(): void {
   );
 
   let ui: ConsoleUI;
-  const director = new ShowDirector(audio, fountain, env);
+  const director = new ShowDirector(audio, fountain, env, (results) => {
+    ui.showResults(results);
+  });
 
   // Smooth Camera Preset Transition State
   let currentCameraPreset: CameraPreset = 'stage';
@@ -230,9 +232,10 @@ function main(): void {
         cameraPreset: currentCameraPreset,
         timeOfDay: env.getTimeOfDay(),
         nozzleCount: fountain.nozzles.length,
-        manualLevels: hud.manualLevels.map((v) => Number(v.toFixed(2))),
         activePressures: fountain.getAllCurrentPressures().map((v) => Number(v.toFixed(2))),
-        showProgress: Number(hud.showProgress.toFixed(3)),
+        score: hud.score,
+        combo: hud.combo,
+        hype: Number(hud.hype.toFixed(2)),
         currentBeat: Number(hud.currentBeat.toFixed(2)),
       };
     },
@@ -285,8 +288,8 @@ function main(): void {
       hud.beatPhase,
       energy,
       fountain.getPalette(),
-      0,
-      Math.max(0.45, totalFlow),
+      hud.combo,
+      hud.hype,
       totalFlow
     );
 

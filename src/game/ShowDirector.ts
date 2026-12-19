@@ -8,18 +8,28 @@ import {
   BankId,
   ChaseMode,
   CircleMode,
+  CueEvent,
   FanStyle,
   FormationId,
   GameMode,
+  HitJudgment,
+  JudgmentCallout,
   PaletteId,
   ProjectionTheme,
   PunchPattern,
   RecordedEvent,
   ShowDefinition,
+  ShowResults,
   SwingMode,
   WiggleMode,
 } from '../types/fountain';
 import { getShowById, SHOWS } from './shows';
+
+export interface ActiveCueState extends CueEvent {
+  resolved: boolean;
+  holding: boolean;
+  holdAwardedBeats: number;
+}
 
 export interface DirectorHUDState {
   mode: GameMode;
@@ -27,10 +37,14 @@ export interface DirectorHUDState {
   playing: boolean;
   currentBeat: number;
   beatPhase: number;
-  showProgress: number;
-  manualLevels: number[];
+  score: number;
+  combo: number;
+  maxCombo: number;
+  hype: number;
+  accuracy: number;
   latchedBanks: boolean[];
   heldBanks: boolean[];
+  triggerLatchMode: boolean;
   isRecording: boolean;
   isReplaying: boolean;
   hasRecording: boolean;
@@ -41,6 +55,7 @@ export class ShowDirector {
   private readonly audio: AudioEngine;
   private readonly fountain: FountainEngine;
   private readonly env: CanalCityEnvironment;
+  private readonly onShowComplete: (results: ShowResults) => void;
 
   private mode: GameMode = 'sandbox';
   private show: ShowDefinition = SHOWS[0];
@@ -50,19 +65,31 @@ export class ShowDirector {
   private projectionLockedOff = false;
   private lastEnabledProjection: ProjectionTheme = 'hakata';
 
-  // Auto Show playback tracking
+  // Rhythm state
+  private cues: ActiveCueState[] = [];
+  private callouts: JudgmentCallout[] = [];
+  private calloutId = 1;
+  private score = 0;
+  private combo = 0;
+  private maxCombo = 0;
+  private hype = 0.35;
+  private peakHype = 0.35;
+  private perfectCount = 0;
+  private greatCount = 0;
+  private goodCount = 0;
+  private missCount = 0;
   private lastChoreoIdx = -1;
   private lastShowcaseBeat = -1;
   private prevShowBeat = 0;
 
-  // 10-Channel DMX console state
-  private manualLevels: number[] = new Array(BANK_ORDER.length).fill(0);
-  private lastNonZeroLevels: number[] = new Array(BANK_ORDER.length).fill(1.0);
+  // Manual & Director sustain bank state (10 banks)
+  private triggerLatchMode = false;
   private heldBanks: boolean[] = new Array(BANK_ORDER.length).fill(false);
   private latchedBanks: boolean[] = new Array(BANK_ORDER.length).fill(false);
-  private waterPulseTimers: number[] = new Array(BANK_ORDER.length).fill(0);
+  private manualLevels: number[] = new Array(BANK_ORDER.length).fill(1.0);
+  private directorSustainTimers: number[] = new Array(BANK_ORDER.length).fill(0);
 
-  // Console Sequence Recorder
+  // Sandbox Recorder
   private isRecording = false;
   private recordStartTime = 0;
   private recordedEvents: RecordedEvent[] = [];
@@ -73,11 +100,13 @@ export class ShowDirector {
   constructor(
     audio: AudioEngine,
     fountain: FountainEngine,
-    env: CanalCityEnvironment
+    env: CanalCityEnvironment,
+    onShowComplete: (results: ShowResults) => void
   ) {
     this.audio = audio;
     this.fountain = fountain;
     this.env = env;
+    this.onShowComplete = onShowComplete;
 
     this.applyIdleAquaTree();
   }
@@ -89,18 +118,6 @@ export class ShowDirector {
       this.env.panorama.setTheme('hakata');
     }
     this.fountain.applyFormation('aquatree');
-    this.syncLevelsFromFountainTargets();
-  }
-
-  private syncLevelsFromFountainTargets(): void {
-    for (let i = 0; i < BANK_ORDER.length; i++) {
-      const target = Math.max(0, Math.min(1, this.fountain.getBankTarget(BANK_ORDER[i])));
-      this.manualLevels[i] = target;
-      this.latchedBanks[i] = target > 0.01;
-      if (target > 0.05) {
-        this.lastNonZeroLevels[i] = target;
-      }
-    }
   }
 
   getMode(): GameMode {
@@ -123,6 +140,18 @@ export class ShowDirector {
     return this.autoDanceEnabled;
   }
 
+  setTriggerLatchMode(latch: boolean): void {
+    this.triggerLatchMode = latch;
+    if (!latch) {
+      this.latchedBanks.fill(false);
+      this.syncManualBankPressures();
+    }
+  }
+
+  getTriggerLatchMode(): boolean {
+    return this.triggerLatchMode;
+  }
+
   selectShow(showId: string, autoStart = false): void {
     this.show = getShowById(showId);
     this.fountain.setPalette(this.show.palette);
@@ -133,7 +162,7 @@ export class ShowDirector {
       this.env.panorama.setTheme(this.show.projection);
     }
     if (autoStart) {
-      this.startMode('showcase', showId);
+      this.startMode(this.mode === 'sandbox' ? 'director' : this.mode, showId);
     }
   }
 
@@ -148,24 +177,41 @@ export class ShowDirector {
     this.stopRecording();
     this.stopReplay();
     this.heldBanks.fill(false);
-    this.waterPulseTimers.fill(0);
+    this.latchedBanks.fill(false);
+    this.callouts = [];
 
     if (mode === 'sandbox') {
       this.audio.stopShow();
       this.isShowRunning = false;
       this.fountain.applyFormation('stop');
-      this.syncLevelsFromFountainTargets();
       this.fountain.setChaseMode('wave');
-      this.env.panorama.setBanner('FOUNTAIN CONSOLE', '144 Canal City Nozzles Ready', 2.4);
+      this.env.panorama.setBanner('LIVE CONSOLE', '144 Canal City Nozzles Ready', 2.4);
       return;
     }
 
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.hype = mode === 'showcase' ? 0.65 : 0.4;
+    this.peakHype = this.hype;
+    this.perfectCount = 0;
+    this.greatCount = 0;
+    this.goodCount = 0;
+    this.missCount = 0;
     this.lastChoreoIdx = -1;
     this.lastShowcaseBeat = -1;
     this.prevShowBeat = 0;
+    this.heldBanks.fill(false);
+    this.directorSustainTimers.fill(0);
+
+    this.cues = this.show.cues.map((c) => ({
+      ...c,
+      resolved: false,
+      holding: false,
+      holdAwardedBeats: 0,
+    }));
 
     this.fountain.applyFormation('stop');
-    this.syncLevelsFromFountainTargets();
     this.fountain.setPalette(this.show.palette);
     if (this.show.projection !== 'off') {
       this.lastEnabledProjection = this.show.projection;
@@ -179,97 +225,97 @@ export class ShowDirector {
     this.isShowRunning = true;
   }
 
-  /**
-   * Takes over live manual DMX control without interrupting active music or dropping active jets.
-   */
-  takeOverLiveControl(): void {
-    if (this.mode !== 'showcase') return;
-    this.syncLevelsFromFountainTargets();
-    this.mode = 'sandbox';
-    this.isShowRunning = false;
-    this.syncManualBankPressures();
-  }
-
-  setManualBankLevel(bank: BankId, level: number): void {
+  triggerBankDown(bank: BankId): void {
     this.audio.ensureStarted();
     this.idleMode = false;
     const idx = BANK_ORDER.indexOf(bank);
     if (idx < 0) return;
-
-    if (this.mode === 'showcase') {
-      this.takeOverLiveControl();
-    }
-
-    const clamped = Math.max(0, Math.min(1, level));
-    const prev = this.manualLevels[idx];
-    this.manualLevels[idx] = clamped;
-    this.latchedBanks[idx] = clamped > 0.01;
-    if (clamped > 0.05) {
-      this.lastNonZeroLevels[idx] = clamped;
-    }
-    if (prev <= 0.05 && clamped > 0.12) {
-      this.playBankSfx(bank);
-    }
-    this.recordEvent({ kind: 'bank', bank, value: clamped });
-    this.syncManualBankPressures();
-  }
-
-  toggleBankLatch(bank: BankId): void {
-    const idx = BANK_ORDER.indexOf(bank);
-    if (idx < 0) return;
-    if (this.mode === 'showcase') {
-      this.takeOverLiveControl();
-    }
-    const isOn = this.manualLevels[idx] > 0.01;
-    this.setManualBankLevel(bank, isOn ? 0 : this.lastNonZeroLevels[idx]);
-  }
-
-  pulseBankDown(bank: BankId): void {
-    this.audio.ensureStarted();
-    this.idleMode = false;
-    const idx = BANK_ORDER.indexOf(bank);
-    if (idx < 0) return;
-
-    if (!this.heldBanks[idx]) {
-      this.heldBanks[idx] = true;
-      if (bank === 'punch') {
-        this.fountain.firePunch(
-          this.fountain.getPunchPattern(),
-          Math.max(0.85, this.manualLevels[idx] || 1.0)
-        );
-      }
-      this.playBankSfx(bank);
-      if (this.mode === 'sandbox') {
-        this.recordEvent({ kind: 'bank', bank, value: 1.0 });
-      }
-    }
 
     if (this.mode === 'sandbox') {
+      if (this.triggerLatchMode) {
+        this.latchedBanks[idx] = !this.latchedBanks[idx];
+        const active = this.latchedBanks[idx];
+        if (active) this.playBankSfx(bank);
+        this.recordEvent({ kind: 'bank', bank, value: active ? this.manualLevels[idx] : 0 });
+      } else {
+        if (!this.heldBanks[idx]) {
+          this.heldBanks[idx] = true;
+          this.playBankSfx(bank);
+          this.recordEvent({ kind: 'bank', bank, value: this.manualLevels[idx] });
+        }
+      }
       this.syncManualBankPressures();
-    } else {
+      return;
+    }
+
+    if (this.mode === 'showcase') {
+      this.heldBanks[idx] = true;
+      if (bank === 'punch') this.fountain.setBankTarget('punch', 0);
+      this.playBankSfx(bank);
+      this.fountain.setBankTarget(bank, 1.0);
+      return;
+    }
+
+    // Director mode: evaluate cue hit FIRST so its movement style overrides are active before jet fires
+    const canRetrigger = bank === 'punch' || !this.heldBanks[idx];
+    if (canRetrigger) {
+      this.heldBanks[idx] = true;
+      const hitCue = this.evaluateCueHit(bank, idx);
+      const secPerBeat = 60 / this.show.bpm;
+      const defaultTapSec =
+        bank === 'arch'
+          ? 2.6
+          : bank === 'screen'
+            ? 2.4
+            : bank === 'circle'
+              ? 2.2
+              : bank === 'swing' ||
+                  bank === 'fan' ||
+                  bank === 'geyser' ||
+                  bank === 'matrix' ||
+                  bank === 'wiggle'
+                ? 2.1
+                : bank === 'ring'
+                  ? 1.8
+                  : 0.42;
+      const cueSustainSec = hitCue
+        ? Math.max(defaultTapSec, Math.min(3.8, hitCue.durationBeats * secPerBeat))
+        : defaultTapSec;
+      this.directorSustainTimers[idx] = Math.max(this.directorSustainTimers[idx], cueSustainSec);
+
+      if (bank === 'punch') {
+        this.fountain.setBankTarget('punch', 0);
+      }
+      this.playBankSfx(bank);
       this.fountain.setBankTarget(bank, 1.0);
     }
   }
 
-  pulseBankUp(bank: BankId): void {
+  triggerBankUp(bank: BankId): void {
     const idx = BANK_ORDER.indexOf(bank);
     if (idx < 0) return;
     this.heldBanks[idx] = false;
 
     if (this.mode === 'sandbox') {
-      this.recordEvent({ kind: 'bank', bank, value: this.manualLevels[idx] });
-      this.syncManualBankPressures();
-    } else {
+      if (!this.triggerLatchMode) {
+        this.recordEvent({ kind: 'bank', bank, value: 0 });
+        this.syncManualBankPressures();
+      }
+      return;
+    }
+
+    if (this.mode === 'director') {
+      for (const cue of this.cues) {
+        if (cue.holding && cue.bank === bank) {
+          cue.holding = false;
+        }
+      }
+      if (this.directorSustainTimers[idx] <= 0) {
+        this.fountain.setBankTarget(bank, 0);
+      }
+    } else if (this.mode === 'showcase') {
       this.fountain.setBankTarget(bank, 0);
     }
-  }
-
-  triggerBankDown(bank: BankId): void {
-    this.pulseBankDown(bank);
-  }
-
-  triggerBankUp(bank: BankId): void {
-    this.pulseBankUp(bank);
   }
 
   triggerWaterPoint(worldX: number, worldZ: number, playSfx = true): BankId | null {
@@ -284,12 +330,42 @@ export class ShowDirector {
     const idx = BANK_ORDER.indexOf(bank);
     if (idx < 0) return null;
 
-    if (bank === 'punch') {
-      this.fountain.setBankTarget('punch', 0);
+    if (this.mode === 'director') {
+      const hitCue = this.evaluateCueHit(bank, idx);
+      const secPerBeat = 60 / this.show.bpm;
+      const defaultTapSec =
+        bank === 'arch'
+          ? 2.6
+          : bank === 'screen'
+            ? 2.4
+            : bank === 'circle'
+              ? 2.2
+              : bank === 'swing' ||
+                  bank === 'fan' ||
+                  bank === 'geyser' ||
+                  bank === 'matrix' ||
+                  bank === 'wiggle'
+                ? 2.1
+                : bank === 'ring'
+                  ? 1.8
+                  : 0.42;
+      const cueSustainSec = hitCue
+        ? Math.max(defaultTapSec, Math.min(3.5, hitCue.durationBeats * secPerBeat))
+        : defaultTapSec;
+      this.directorSustainTimers[idx] = Math.max(this.directorSustainTimers[idx], cueSustainSec);
+      if (bank === 'punch') {
+        this.fountain.setBankTarget('punch', 0);
+      }
+      if (playSfx) this.playBankSfx(bank);
+      this.fountain.setBankTarget(bank, 1.0);
+    } else {
+      if (bank === 'punch') {
+        this.fountain.setBankTarget('punch', 0);
+      }
+      if (playSfx) this.playBankSfx(bank);
+      this.fountain.setBankTarget(bank, 1.0);
+      this.directorSustainTimers[idx] = Math.max(this.directorSustainTimers[idx], 0.9);
     }
-    if (playSfx) this.playBankSfx(bank);
-    this.fountain.setBankTarget(bank, 1.0);
-    this.waterPulseTimers[idx] = Math.max(this.waterPulseTimers[idx], 0.9);
     return bank;
   }
 
@@ -299,6 +375,8 @@ export class ShowDirector {
 
     if (this.mode === 'sandbox') {
       this.recordEvent({ kind: 'climax' });
+    } else if (this.mode === 'director' && this.isShowRunning) {
+      this.evaluateCueHit('climax', BANK_ORDER.length);
     }
 
     this.fountain.triggerClimaxSurge();
@@ -307,7 +385,12 @@ export class ShowDirector {
   }
 
   setBankLevel(bank: BankId, level: number): void {
-    this.setManualBankLevel(bank, level);
+    const idx = BANK_ORDER.indexOf(bank);
+    if (idx < 0) return;
+    this.manualLevels[idx] = Math.max(0, Math.min(1, level));
+    if (this.mode === 'sandbox') {
+      this.syncManualBankPressures();
+    }
   }
 
   applyFormation(formation: FormationId): void {
@@ -315,11 +398,18 @@ export class ShowDirector {
     this.idleMode = false;
     if (formation === 'stop') {
       this.heldBanks.fill(false);
-      this.waterPulseTimers.fill(0);
+      this.latchedBanks.fill(false);
+    } else if (this.mode === 'sandbox' && this.triggerLatchMode) {
+      const map: Record<Exclude<FormationId, 'stop'>, boolean[]> = {
+        finale: [true, true, true, true, true, true, true, true, true, true],
+        'fan-punch': [true, true, true, false, true, false, true, false, true, true],
+        'side-arch': [false, true, true, false, true, true, true, true, true, true],
+        'whip-cross': [false, true, true, true, true, true, false, true, true, true],
+        aquatree: [false, true, true, false, true, true, true, false, false, true],
+      };
+      this.latchedBanks = [...map[formation]];
     }
     this.fountain.applyFormation(formation);
-    this.syncLevelsFromFountainTargets();
-
     if (formation === 'finale') {
       this.audio.playPunchCannon(1.25, 8);
       this.audio.playArchRoar(1.15);
@@ -422,7 +512,7 @@ export class ShowDirector {
     return 'off';
   }
 
-  // Console Sequence Recorder & Playback
+  // Sandbox Sequence Recorder & Playback
   toggleRecording(): boolean {
     if (this.isRecording) {
       this.stopRecording();
@@ -466,8 +556,8 @@ export class ShowDirector {
 
   private syncManualBankPressures(): void {
     for (let i = 0; i < BANK_ORDER.length; i++) {
-      const target = this.heldBanks[i] ? 1.0 : this.manualLevels[i];
-      this.fountain.setBankTarget(BANK_ORDER[i], target);
+      const active = this.triggerLatchMode ? this.latchedBanks[i] : this.heldBanks[i];
+      this.fountain.setBankTarget(BANK_ORDER[i], active ? this.manualLevels[i] : 0);
     }
   }
 
@@ -478,8 +568,92 @@ export class ShowDirector {
     else if (bank === 'matrix' || bank === 'swing' || bank === 'circle') this.audio.playMatrixSnap();
   }
 
+  private applyCueStyleOverrides(cue: ActiveCueState): void {
+    if (cue.fanStyle) this.fountain.setFanStyle(cue.fanStyle);
+    if (cue.punchPattern) this.fountain.setPunchPattern(cue.punchPattern);
+    if (cue.swingMode) this.fountain.setSwingMode(cue.swingMode);
+    if (cue.archMode) this.fountain.setArchMode(cue.archMode);
+    if (cue.wiggleMode) this.fountain.setWiggleMode(cue.wiggleMode);
+    if (cue.circleMode) this.fountain.setCircleMode(cue.circleMode);
+    if (cue.chaseMode) this.fountain.setChaseMode(cue.chaseMode);
+  }
+
+  private evaluateCueHit(target: BankId | 'climax', laneIndex: number): ActiveCueState | null {
+    if (!this.isShowRunning) return null;
+    const currentBeat = this.audio.getCurrentBeat();
+    const secPerBeat = 60 / this.show.bpm;
+
+    let bestCue: ActiveCueState | null = null;
+    let bestAbsDiffSec = Infinity;
+
+    for (const cue of this.cues) {
+      if (cue.resolved || cue.bank !== target) continue;
+      const diffSec = Math.abs((cue.beat - currentBeat) * secPerBeat);
+      if (diffSec <= 0.36 && diffSec < bestAbsDiffSec) {
+        bestAbsDiffSec = diffSec;
+        bestCue = cue;
+      }
+    }
+
+    if (!bestCue) return null;
+
+    bestCue.resolved = true;
+    if (bestCue.type === 'hold') {
+      bestCue.holding = true;
+    }
+    this.applyCueStyleOverrides(bestCue);
+
+    let judgment: HitJudgment = 'good';
+    let basePts = 100;
+    if (bestAbsDiffSec <= 0.125) {
+      judgment = 'perfect';
+      basePts = 300;
+      this.perfectCount++;
+      this.hype = Math.min(1, this.hype + 0.06);
+      const pal = this.fountain.getPalette();
+      const normX = laneIndex === 8 ? 0.5 : (laneIndex + 0.5) / 8;
+      this.env.panorama.triggerBurst(normX, pal.colors[laneIndex % 3], target === 'climax' ? 1.4 : 0.9);
+    } else if (bestAbsDiffSec <= 0.23) {
+      judgment = 'great';
+      basePts = 180;
+      this.greatCount++;
+      this.hype = Math.min(1, this.hype + 0.035);
+    } else {
+      this.goodCount++;
+      this.hype = Math.min(1, this.hype + 0.015);
+    }
+
+    this.combo++;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    this.peakHype = Math.max(this.peakHype, this.hype);
+    const mult = 1 + Math.min(3, Math.floor(this.combo / 5) * 0.5);
+    this.score += Math.round(basePts * mult);
+
+    this.audio.playHitFeedback(judgment);
+    if (this.combo > 0 && this.combo % 10 === 0) {
+      this.audio.playCrowdCheer(0.65);
+    }
+
+    const label = judgment === 'perfect' ? 'PERFECT!' : judgment === 'great' ? 'GREAT!' : 'GOOD';
+    this.pushCallout(judgment, label, laneIndex);
+    return bestCue;
+  }
+
+  private pushCallout(judgment: HitJudgment, text: string, laneIndex: number): void {
+    this.callouts.push({
+      id: this.calloutId++,
+      judgment,
+      text,
+      laneIndex,
+      timestamp: performance.now(),
+    });
+    if (this.callouts.length > 14) {
+      this.callouts.shift();
+    }
+  }
+
   update(dt: number, elapsedTime: number, energy: AudioEnergy): void {
-    // Handle recorded playback OR Custom Audio File FFT Auto-Dance in Console mode
+    // Handle recorded playback OR Custom Audio File FFT Auto-Dance in Sandbox
     if (this.mode === 'sandbox') {
       if (this.isReplaying) {
         const t = performance.now() / 1000 - this.replayStartTime;
@@ -489,20 +663,13 @@ export class ShowDirector {
         ) {
           const evt = this.recordedEvents[this.replayCursor++];
           if (evt.kind === 'bank' && evt.bank) {
-            const val = evt.value ?? 0;
-            const idx = BANK_ORDER.indexOf(evt.bank);
-            if (idx >= 0) {
-              this.manualLevels[idx] = val;
-              this.latchedBanks[idx] = val > 0.01;
-            }
-            this.fountain.setBankTarget(evt.bank, val);
-            if (val > 0.3) this.playBankSfx(evt.bank);
+            this.fountain.setBankTarget(evt.bank, evt.value ?? 0);
+            if ((evt.value ?? 0) > 0.3) this.playBankSfx(evt.bank);
           } else if (evt.kind === 'climax') {
             this.fountain.triggerClimaxSurge();
             this.audio.playPunchCannon(1.2, 8);
           } else if (evt.kind === 'formation' && evt.strValue) {
             this.fountain.applyFormation(evt.strValue as FormationId);
-            this.syncLevelsFromFountainTargets();
           } else if (evt.kind === 'palette' && evt.strValue) {
             this.fountain.setPalette(evt.strValue as PaletteId);
           } else if (evt.kind === 'fanStyle' && evt.strValue) {
@@ -532,22 +699,20 @@ export class ShowDirector {
           this.fountain.firePunch(this.fountain.getPunchPattern(), Math.min(1.2, 0.75 + energy.bass * 0.5));
           this.audio.playPunchCannon(0.85, 4);
         }
-        const danceTargets: Partial<Record<BankId, number>> = {
-          fan: Math.min(1, 0.25 + energy.mid * 0.95),
-          matrix: Math.min(1, 0.2 + energy.high * 1.1),
-          swing: Math.min(1, 0.3 + energy.mid * 0.85),
-          ring: Math.min(1, energy.overall * 1.1),
-          geyser: Math.min(1, energy.bass * 0.95),
-          screen: Math.min(1, 0.4 + energy.overall * 0.6),
-          arch: energy.overall > 0.42 ? Math.min(1, energy.overall * 1.15) : 0,
-          wiggle: Math.min(1, 0.22 + energy.mid * 0.92),
-          circle: Math.min(1, 0.28 + energy.overall * 1.0),
-        };
-        for (const [bId, val] of Object.entries(danceTargets) as [BankId, number][]) {
-          const idx = BANK_ORDER.indexOf(bId);
-          if (!this.heldBanks[idx]) {
-            this.fountain.setBankTarget(bId, val);
-          }
+        if (!this.heldBanks[1]) this.fountain.setBankTarget('fan', Math.min(1, 0.25 + energy.mid * 0.95));
+        if (!this.heldBanks[2]) this.fountain.setBankTarget('matrix', Math.min(1, 0.2 + energy.high * 1.1));
+        if (!this.heldBanks[3]) this.fountain.setBankTarget('swing', Math.min(1, 0.3 + energy.mid * 0.85));
+        if (!this.heldBanks[4]) this.fountain.setBankTarget('ring', Math.min(1, energy.overall * 1.1));
+        if (!this.heldBanks[5]) this.fountain.setBankTarget('geyser', Math.min(1, energy.bass * 0.95));
+        if (!this.heldBanks[6]) this.fountain.setBankTarget('screen', Math.min(1, 0.4 + energy.overall * 0.6));
+        if (!this.heldBanks[7]) {
+          this.fountain.setBankTarget('arch', energy.overall > 0.42 ? Math.min(1, energy.overall * 1.15) : 0);
+        }
+        if (!this.heldBanks[8]) {
+          this.fountain.setBankTarget('wiggle', Math.min(1, 0.22 + energy.mid * 0.92));
+        }
+        if (!this.heldBanks[9]) {
+          this.fountain.setBankTarget('circle', Math.min(1, 0.28 + energy.overall * 1.0));
         }
       }
     }
@@ -564,20 +729,33 @@ export class ShowDirector {
     }
 
     for (let i = 0; i < BANK_ORDER.length; i++) {
-      if (this.waterPulseTimers[i] > 0) {
-        this.waterPulseTimers[i] = Math.max(0, this.waterPulseTimers[i] - dt);
-        if (this.waterPulseTimers[i] <= 0 && !this.heldBanks[i] && this.mode === 'sandbox') {
-          this.syncManualBankPressures();
+      if (this.directorSustainTimers[i] > 0) {
+        this.directorSustainTimers[i] = Math.max(0, this.directorSustainTimers[i] - dt);
+        if (this.directorSustainTimers[i] <= 0 && !this.heldBanks[i]) {
+          if (this.mode === 'director') {
+            this.fountain.setBankTarget(BANK_ORDER[i], 0);
+          } else if (this.mode === 'sandbox') {
+            this.syncManualBankPressures();
+          }
         }
       }
     }
 
-    if (this.isShowRunning && this.mode === 'showcase') {
+    if (this.isShowRunning) {
       const currentBeat = this.audio.getCurrentBeat();
+      const secPerBeat = 60 / this.show.bpm;
+      const clockPaused = this.audio.isExternalClockPaused();
 
       if (currentBeat < this.prevShowBeat - 0.75) {
         this.lastChoreoIdx = -1;
         this.lastShowcaseBeat = -1;
+        for (const cue of this.cues) {
+          if (cue.beat >= currentBeat - 0.5) {
+            cue.resolved = false;
+            cue.holding = false;
+            cue.holdAwardedBeats = 0;
+          }
+        }
       }
       this.prevShowBeat = currentBeat;
 
@@ -606,7 +784,7 @@ export class ShowDirector {
             if (ch.bannerTitle) {
               this.env.panorama.setBanner(ch.bannerTitle, ch.bannerSubtitle ?? '', 2.8);
             }
-            if (ch.climax) {
+            if (this.mode === 'showcase' && ch.climax) {
               this.fountain.triggerClimaxSurge();
               this.audio.playPunchCannon(1.15, 6);
               if (ch.banks.arch && ch.banks.arch > 0.5) {
@@ -615,44 +793,116 @@ export class ShowDirector {
             }
           }
 
-          for (const bId of BANK_ORDER) {
-            const idx = BANK_ORDER.indexOf(bId);
-            if (!this.heldBanks[idx] && bId !== 'punch') {
-              this.fountain.setBankTarget(bId, ch.banks[bId] ?? 0);
+          if (this.mode === 'showcase') {
+            for (const bId of BANK_ORDER) {
+              const idx = BANK_ORDER.indexOf(bId);
+              if (!this.heldBanks[idx] && bId !== 'punch') {
+                this.fountain.setBankTarget(bId, ch.banks[bId] ?? 0);
+              }
             }
-          }
-          const wholeBeat = Math.floor(currentBeat);
-          if (wholeBeat !== this.lastShowcaseBeat) {
-            this.lastShowcaseBeat = wholeBeat;
-            const beatInBar = wholeBeat % this.show.timeSignature;
-            const punchTriggers = ch.punchOnBeats ?? [0];
-            if (ch.banks.punch && ch.banks.punch > 0.5 && punchTriggers.includes(beatInBar)) {
-              this.fountain.firePunch(ch.punchPattern ?? 'alternate', ch.banks.punch);
-              this.audio.playPunchCannon(0.95, 4);
-              this.env.panorama.triggerBurst(
-                0.2 + ((wholeBeat % 16) / 16) * 0.6,
-                this.fountain.getPalette().colors[wholeBeat % 3],
-                0.9
-              );
+            const wholeBeat = Math.floor(currentBeat);
+            if (wholeBeat !== this.lastShowcaseBeat) {
+              this.lastShowcaseBeat = wholeBeat;
+              const beatInBar = wholeBeat % this.show.timeSignature;
+              const punchTriggers = ch.punchOnBeats ?? [0];
+              if (ch.banks.punch && ch.banks.punch > 0.5 && punchTriggers.includes(beatInBar)) {
+                this.fountain.firePunch(ch.punchPattern ?? 'alternate', ch.banks.punch);
+                this.audio.playPunchCannon(0.95, 4);
+                this.env.panorama.triggerBurst(
+                  0.2 + ((wholeBeat % 16) / 16) * 0.6,
+                  this.fountain.getPalette().colors[wholeBeat % 3],
+                  0.9
+                );
+              }
             }
           }
           break;
         }
       }
 
+      if (this.mode === 'director') {
+        if (!clockPaused) {
+          for (const cue of this.cues) {
+            if (cue.holding) {
+              const elapsedHold = Math.min(cue.durationBeats, currentBeat - cue.beat);
+              if (elapsedHold > cue.holdAwardedBeats + 0.25) {
+                cue.holdAwardedBeats = elapsedHold;
+                this.score += 25;
+                this.hype = Math.min(1, this.hype + 0.008);
+              }
+              if (currentBeat >= cue.beat + cue.durationBeats) {
+                cue.holding = false;
+              }
+            }
+
+            if (!cue.resolved) {
+              const pastSec = (currentBeat - cue.beat) * secPerBeat;
+              if (pastSec > 0.38) {
+                cue.resolved = true;
+                this.missCount++;
+                this.combo = 0;
+                this.hype = Math.max(0.1, this.hype - 0.05);
+                const lane = cue.bank === 'climax' ? BANK_ORDER.length : BANK_ORDER.indexOf(cue.bank);
+                this.pushCallout('miss', 'MISS', lane);
+                this.audio.playHitFeedback('miss');
+              }
+            }
+          }
+        }
+      } else if (this.mode === 'showcase') {
+        this.hype = Math.min(0.95, this.hype + dt * 0.02);
+      }
+
       if (currentBeat >= this.show.totalBeats + 2) {
         this.finishShow();
       }
     }
+
+    const nowMs = performance.now();
+    this.callouts = this.callouts.filter((c) => nowMs - c.timestamp < 850);
   }
 
   private finishShow(): void {
+    const wasDirector = this.mode === 'director';
     this.isShowRunning = false;
     this.audio.stopShow();
     this.audio.playCrowdCheer(1.0);
     this.fountain.applyFormation('aquatree');
-    this.syncLevelsFromFountainTargets();
     this.env.panorama.setBanner('SHOW COMPLETE', 'Thank You for Visiting Canal City Hakata', 4.0);
+
+    if (!wasDirector) return;
+
+    const total = this.perfectCount + this.greatCount + this.goodCount + this.missCount;
+    const weighted =
+      this.perfectCount * 1.0 + this.greatCount * 0.78 + this.goodCount * 0.5;
+    const accuracy = total > 0 ? Math.round((weighted / total) * 100) : 100;
+
+    let rank: 'S' | 'A' | 'B' | 'C' = 'C';
+    if (accuracy >= 88) rank = 'S';
+    else if (accuracy >= 74) rank = 'A';
+    else if (accuracy >= 55) rank = 'B';
+
+    this.onShowComplete({
+      showId: this.show.id,
+      showTitle: this.show.title,
+      score: this.score,
+      maxCombo: this.maxCombo,
+      accuracy,
+      peakHype: Math.round(this.peakHype * 100),
+      rank,
+      perfectCount: this.perfectCount,
+      greatCount: this.greatCount,
+      goodCount: this.goodCount,
+      missCount: this.missCount,
+    });
+  }
+
+  getActiveCues(): readonly ActiveCueState[] {
+    return this.cues;
+  }
+
+  getCallouts(): readonly JudgmentCallout[] {
+    return this.callouts;
   }
 
   getHUDState(): DirectorHUDState {
@@ -660,10 +910,11 @@ export class ShowDirector {
     const beatPhase = this.isShowRunning
       ? ((currentBeat % 1) + 1) % 1
       : ((performance.now() / 1000) * 1.8) % 1;
-    const showProgress =
-      this.isShowRunning && this.show.totalBeats > 0
-        ? Math.max(0, Math.min(1, currentBeat / this.show.totalBeats))
-        : 0;
+
+    const total = this.perfectCount + this.greatCount + this.goodCount + this.missCount;
+    const weighted =
+      this.perfectCount * 1.0 + this.greatCount * 0.78 + this.goodCount * 0.5;
+    const accuracy = total > 0 ? Math.round((weighted / total) * 100) : 100;
 
     return {
       mode: this.mode,
@@ -671,10 +922,14 @@ export class ShowDirector {
       playing: this.isShowRunning,
       currentBeat,
       beatPhase,
-      showProgress,
-      manualLevels: [...this.manualLevels],
+      score: this.score,
+      combo: this.combo,
+      maxCombo: this.maxCombo,
+      hype: this.hype,
+      accuracy,
       latchedBanks: [...this.latchedBanks],
       heldBanks: [...this.heldBanks],
+      triggerLatchMode: this.triggerLatchMode,
       isRecording: this.isRecording,
       isReplaying: this.isReplaying,
       hasRecording: this.recordedEvents.length > 0,

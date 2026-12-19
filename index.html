@@ -7,7 +7,7 @@
     <title>Canal City Hakata — 3D Dancing Water &amp; Aqua Panorama</title>
     <meta
       name="description"
-      content="Interactive 3D water fountain control simulator inspired by Canal City Hakata's Sun Plaza Stage: 10-channel DMX fader desk commanding 144 Dancing Water nozzles including 11 S-wave Wiggle Fans, twin side Circle Crowns, and 35m Side Long Arches, with 5 synced YouTube shows."
+      content="Interactive 3D water fountain control and rhythm-director game inspired by Canal City Hakata's Sun Plaza Stage, 144 Dancing Water nozzles including 11 S-wave Wiggle Fans, twin side Circle Crowns, and 35m Side Long Arches, synced to real YouTube music."
     />
     <link
       rel="icon"
@@ -35,30 +35,43 @@
               <span class="brand-sub">Sun Plaza Stage · 144 Nozzles</span>
             </div>
 
-            <div class="mode-switch" role="group" aria-label="Simulator Mode">
+            <div class="mode-switch" role="group" aria-label="Game Mode">
+              <button type="button" class="mode-btn" data-mode="director" aria-pressed="false">
+                Director
+              </button>
               <button type="button" class="mode-btn" data-mode="sandbox" aria-pressed="true">
-                Console
+                Live Console
               </button>
               <button type="button" class="mode-btn" data-mode="showcase" aria-pressed="false">
-                Auto Show
+                Showcase
               </button>
             </div>
           </div>
 
-          <!-- Auto Show Track & Progress HUD -->
+          <!-- Show Track & Score HUD (Director & Showcase) -->
           <div class="show-hud" id="show-hud" hidden>
             <label class="sr-only" for="show-select">Select Water Show</label>
             <select id="show-select" class="show-select"></select>
 
-            <div class="show-progress-readout" id="show-progress-readout">
-              <span class="metric-value mono" id="hud-show-time">0:00 / 0:00</span>
-              <div class="show-progress-track">
-                <div class="show-progress-fill" id="hud-show-progress-fill"></div>
+            <div class="score-readout" id="score-readout">
+              <div class="metric">
+                <span class="metric-label">SCORE</span>
+                <span class="metric-value mono" id="hud-score">000000</span>
+              </div>
+              <div class="metric">
+                <span class="metric-label">COMBO</span>
+                <span class="metric-value mono" id="hud-combo">0x</span>
+              </div>
+              <div class="metric hype-metric">
+                <span class="metric-label">HYPE</span>
+                <div class="hype-track">
+                  <div class="hype-fill" id="hud-hype-fill"></div>
+                </div>
               </div>
             </div>
 
             <button type="button" class="takeover-btn" id="takeover-btn" hidden>
-              Take Over Faders
+              Take Over Control
             </button>
           </div>
 
@@ -120,9 +133,9 @@
                 id="deck-toggle-btn"
                 aria-pressed="true"
                 aria-controls="control-deck"
-                title="Show or Hide Bottom DMX Fader Desk (H)"
+                title="Show or Hide Bottom Pad Deck (H)"
               >
-                Desk: On
+                Pads: On
               </button>
               <button
                 type="button"
@@ -263,6 +276,11 @@
 
         <!-- Bottom Console Area -->
         <div class="bottom-deck-wrap">
+          <!-- 60fps Beat Cue Highway (Visible in Show Director mode) -->
+          <div class="cue-highway-wrap" id="cue-highway-wrap" hidden>
+            <canvas id="cue-highway" width="960" height="82" aria-label="Rhythm cue highway"></canvas>
+          </div>
+
           <!-- Collapsible Live Mixer & Choreography Drawer -->
           <section class="mixer-drawer" id="mixer-drawer" hidden aria-label="Fountain Choreography and Lighting Console">
             <div class="drawer-grid">
@@ -304,8 +322,10 @@
               <!-- Column 2: Fan Style, Punch Pattern, Side Arch Pattern, Swing Mode, Matrix Chase -->
               <div class="drawer-col">
                 <div class="control-block">
-                  <span class="block-label">Fan Nozzle Style</span>
+                  <span class="block-label">Pad Mode &amp; Fan Nozzle Style</span>
                   <div class="pill-row">
+                    <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold</button>
+                    <button type="button" class="pill-btn" data-trigger="latch" aria-pressed="false">Latch</button>
                     <button type="button" class="pill-btn" data-fan="sheet" aria-pressed="false">V-Sheet</button>
                     <button type="button" class="pill-btn" data-fan="peacock" aria-pressed="false">Peacock</button>
                     <button type="button" class="pill-btn" data-fan="dual" aria-pressed="true">Dual Fan</button>
@@ -397,9 +417,9 @@
             </div>
           </section>
 
-          <!-- Primary Bottom 10-Channel DMX Fountain Fader Desk -->
+          <!-- Primary Bottom Fountain Control Deck -->
           <footer class="control-deck" id="control-deck">
-            <div class="dmx-desk" id="dmx-desk" role="region" aria-label="10-Channel DMX Fountain Fader Desk"></div>
+            <div class="pads-row" id="pads-row"></div>
           </footer>
         </div>
       </div>
@@ -409,26 +429,52 @@
         <div class="dialog-shell welcome-shell">
           <div class="welcome-head">
             <p class="eyebrow">FUKUOKA · SUN PLAZA STAGE</p>
-            <h1 id="welcome-title">Canal City 3D Water Fountain Simulator</h1>
+            <h1 id="welcome-title">Canal City 3D Water Show</h1>
             <p class="welcome-lead">
-              Control all <strong>144 Dancing Water nozzles</strong> with a live <strong>10-channel DMX fader desk</strong> — drag continuous height faders, latch banks on/off, pulse cannons, switch jet patterns, or watch <strong>5 real Canal City shows</strong> play with motorized faders and YouTube audio sync.
+              Command all <strong>144 Dancing Water nozzles</strong> — Punch Shooters, V-Fan &amp; Peacock Nozzles, <strong>Wiggle Fans</strong>, <strong>twin side Circle Crowns</strong>, White-Ring Straight Matrix, Swing Whips, Bouquet Rings, Super Geyser, Water Screen, and twin-flank <strong>35m Side Long Arches</strong> — synced to <strong>Real YouTube Song Audio</strong> by default (or custom MP3 / Offline Synth).
             </p>
           </div>
 
           <div class="show-cards" id="welcome-shows"></div>
 
           <div class="dialog-actions">
-            <button type="button" class="btn-primary" id="start-sandbox-btn" autofocus>
-              Open Fountain Console
+            <button type="button" class="btn-primary" id="start-director-btn" autofocus>
+              Direct Selected Show
             </button>
-            <button type="button" class="btn-secondary" id="start-showcase-btn">
-              Watch Selected Show
+            <button type="button" class="btn-secondary" id="start-sandbox-btn">
+              Open Live Console (Free Play)
+            </button>
+            <button type="button" class="btn-ghost" id="start-showcase-btn">
+              Watch Auto Showcase
             </button>
           </div>
         </div>
       </dialog>
 
-      <!-- Native Modal 2: Hardware & Controls Guide -->
+      <!-- Native Modal 2: Show Results -->
+      <dialog id="results-dialog" aria-labelledby="results-title" closedby="any">
+        <div class="dialog-shell results-shell">
+          <p class="eyebrow">PERFORMANCE COMPLETE</p>
+          <h2 id="results-title">Show Results</h2>
+          <div class="results-grade-wrap">
+            <div class="rank-badge" id="res-rank">S</div>
+            <div class="results-stats">
+              <div class="stat-item"><span>Final Score</span><strong id="res-score" class="mono">0</strong></div>
+              <div class="stat-item"><span>Accuracy</span><strong id="res-acc" class="mono">100%</strong></div>
+              <div class="stat-item"><span>Max Combo</span><strong id="res-combo" class="mono">0x</strong></div>
+              <div class="stat-item"><span>Peak Crowd Hype</span><strong id="res-hype" class="mono">85%</strong></div>
+            </div>
+          </div>
+          <p class="results-breakdown mono" id="res-breakdown"></p>
+          <div class="dialog-actions">
+            <button type="button" class="btn-primary" id="res-replay-btn" autofocus>Replay Show</button>
+            <button type="button" class="btn-secondary" id="res-next-btn">Next Show</button>
+            <button type="button" class="btn-ghost" id="res-sandbox-btn">Open Live Console</button>
+          </div>
+        </div>
+      </dialog>
+
+      <!-- Native Modal 3: Hardware & Controls Guide -->
       <dialog id="guide-dialog" aria-labelledby="guide-title" closedby="any">
         <div class="dialog-shell guide-shell">
           <div class="guide-header">
@@ -444,14 +490,13 @@
           <div class="guide-specs" id="guide-specs"></div>
 
           <div class="guide-shortcuts">
-            <h3>DMX Console &amp; Camera Controls</h3>
+            <h3>Keyboard &amp; Mouse Controls</h3>
             <ul>
-              <li><strong>Vertical Faders (0–100%)</strong> Drag any channel fader to set live water height &amp; pressure (double-click to snap 0% / 100%; Arrow keys ±5% when focused)</li>
-              <li><strong>ON / FIRE / Pattern</strong> Toggle <code>ON</code> to latch a bank at its last height, hold <code>FIRE</code> for a momentary full-pressure burst, or switch patterns inline per bank</li>
-              <li><strong>Master Strip</strong> Drag the Master pressure fader (25%–135%), hit <code>SURGE</code> (<kbd>Space</kbd>) for a climax blast, or click <code>ALL OFF</code> to close all valves</li>
-              <li><strong>Auto Show Override</strong> Watch any of the 5 Canal City shows with motorized faders; move any fader or click <strong>Take Over Faders</strong> to override live while music keeps playing</li>
-              <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> Optional momentary bank pulse · <kbd>Q</kbd>/<kbd>E</kbd> Manual Swing aim · <kbd>V</kbd> Cycle cameras · <kbd>H</kbd> Hide / Show DMX Desk · <kbd>M</kbd> Mute · <kbd>A</kbd> Pre-Show PA</li>
-              <li><strong>Click Basin Water</strong> Pulse nearest nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Sweep jets live</li>
+              <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> Fire all 10 nozzle banks (1: Punch Shooters, 2: Fan Nozzles, 3: Straight Matrix, 4: Swing Whips, 5: Bouquet Rings, 6: Super Geyser, 7: Water Screen, 8: Side Long Arches, 9: Wiggle Fans, 0: Circle Crown)</li>
+              <li><kbd>Space</kbd> Trigger Synchronized Climax Surge (25m Punch Volley + 35m Side Arches)</li>
+              <li><kbd>Q</kbd> / <kbd>E</kbd> Steer Swing Whips left &amp; right in Manual mode</li>
+              <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
+              <li><strong>Click Basin Water</strong> Pulse nearest nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Conduct jets live</li>
             </ul>
           </div>
         </div>
