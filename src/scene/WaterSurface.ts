@@ -13,13 +13,13 @@ export class WaterSurface {
   private readonly bankPositions: THREE.Vector3[] = [
     new THREE.Vector3(0, 0, -0.7),     // punch shooters
     new THREE.Vector3(0, 0, 3.8),      // fan nozzles
-    new THREE.Vector3(0, 0, -0.5),     // straight matrix
+    new THREE.Vector3(0, 0, -2.0),     // straight matrix
     new THREE.Vector3(0, 0, 2.2),      // swing whips
     new THREE.Vector3(0, 0, -3.4),     // bouquet rings
     new THREE.Vector3(0, 0, -3.3),     // super geyser
     new THREE.Vector3(0, 0, -6.5),     // water screen
     new THREE.Vector3(0, 0, -0.8),     // side long arches
-    new THREE.Vector3(0, 0, 2.9),      // wiggle fans
+    new THREE.Vector3(0, 0, 0.55),     // wiggle fans
     new THREE.Vector3(0, 0, -0.35),    // circle crown
   ];
   private readonly bankColors: THREE.Color[] = Array.from(
@@ -171,8 +171,8 @@ export class WaterSurface {
             if (inten > 0.01) {
               float pool = 0.0;
               if (i == 9) {
-                vec2 dL = vWorldPos.xz - vec2(-12.8, -0.35);
-                vec2 dR = vWorldPos.xz - vec2(12.8, -0.35);
+                vec2 dL = vWorldPos.xz - vec2(-13.2, -0.35);
+                vec2 dR = vWorldPos.xz - vec2(13.2, -0.35);
                 float pL = exp(-(dL.x * dL.x + dL.y * dL.y) * 0.11);
                 float pR = exp(-(dR.x * dR.x + dR.y * dR.y) * 0.11);
                 pool = max(pL, pR) * inten;

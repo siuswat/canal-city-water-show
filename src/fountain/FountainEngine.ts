@@ -62,16 +62,19 @@ const GRAVITY = -15.2;
 const SWING_TRAIL_LEN = 44;
 const ARCH_SEGS = 44;
 const ARCH_SIDES = 8;
-const WIGGLE_LEN = 42;
-const WIGGLE_SPAN = 9;
+const WIGGLE_SEGS = 54;
+const WIGGLE_SIDES = 8;
+const WIGGLE_PRIMARY_COUNT = 6;
+const WIGGLE_SECONDARY_COUNT = 5;
+const WIGGLE_TOTAL = WIGGLE_PRIMARY_COUNT + WIGGLE_SECONDARY_COUNT; // 11 (6 primary + 5 staggered secondary)
 const CIRCLE_OUTER_PER_SIDE = 12;
 const CIRCLE_INNER_PER_SIDE = 4;
 const CIRCLE_PER_SIDE = CIRCLE_OUTER_PER_SIDE + CIRCLE_INNER_PER_SIDE; // 16
 const CIRCLE_TOTAL = CIRCLE_PER_SIDE * 2; // 32 (Left + Right flanking rings)
-const CIRCLE_CENTERS_X = [-12.8, 12.8] as const;
+const CIRCLE_CENTERS_X = [-13.2, 13.2] as const;
 const CIRCLE_CENTER_Z = -0.35;
-const CIRCLE_OUTER_R = 2.35;
-const CIRCLE_INNER_R = 0.98;
+const CIRCLE_OUTER_R = 2.55;
+const CIRCLE_INNER_R = 1.05;
 
 export class FountainEngine {
   readonly group = new THREE.Group();
@@ -112,6 +115,8 @@ export class FountainEngine {
   private fanTipMesh!: THREE.InstancedMesh;
   private archBarrelMesh!: THREE.InstancedMesh;
   private readonly dummy = new THREE.Object3D();
+  private readonly upVec = new THREE.Vector3(0, 1, 0);
+  private readonly dirVec = new THREE.Vector3();
   private readonly tempColor = new THREE.Color();
   private readonly tempColor2 = new THREE.Color();
 
@@ -163,11 +168,12 @@ export class FountainEngine {
   private archMats: THREE.ShaderMaterial[] = [];
   private archProgress: number[] = [0, 0, 0, 0];
 
-  // 9. Wiggle Fans (6 motorized oscillating slit-fan nozzles launching twisting frothy arches)
+  // 9. Wiggle Fans (11 motorized rapid-oscillating whip nozzles in staggered double concave arc)
   private wiggleHeadMesh!: THREE.InstancedMesh;
   private wiggleNozzles: NozzleNode[] = [];
   private wiggleMeshes: THREE.Mesh[] = [];
   private wiggleMats: THREE.ShaderMaterial[] = [];
+  private readonly wiggleCenterline = new Float32Array((WIGGLE_SEGS + 1) * 3);
 
   // 10. Twin Side Circle Crowns (32 vertical jets across Left & Right flanking rings + twin pool halos)
   private circleNozzleLevels: number[] = new Array(CIRCLE_TOTAL).fill(0);
@@ -255,11 +261,11 @@ export class FountainEngine {
       this.punchNozzles.push(node);
     }
 
-    // 2. Fan Nozzles (12) — Front Sun Plaza curving row
+    // 2. Fan Nozzles (12) — Front Sun Plaza concave curving row cleanly clear of twin side circles
     for (let i = 0; i < 12; i++) {
       const frac = i / 11;
-      const x = THREE.MathUtils.lerp(-14.2, 14.2, frac);
-      const curveZ = 4.35 - Math.pow((frac - 0.5) * 2, 2) * 1.15;
+      const x = THREE.MathUtils.lerp(-11.4, 11.4, frac);
+      const curveZ = 2.65 + Math.pow((frac - 0.5) * 2, 2) * 0.95;
       const node: NozzleNode = {
         id: id++,
         bank: 'fan',
@@ -267,7 +273,7 @@ export class FountainEngine {
         localIndex: i,
         bankCount: 12,
         pos: new THREE.Vector3(x, -0.02, curveZ),
-        yaw: (frac - 0.5) * -0.18,
+        yaw: (frac - 0.5) * 0.22,
         pitch: 0.12,
         targetYaw: 0,
         targetPitch: 0.12,
@@ -277,16 +283,17 @@ export class FountainEngine {
       this.fanNozzles.push(node);
     }
 
-    // 3. Straight Matrix (36) — Two parallel curving rows cleanly between the twin side circles
+    // 3. Straight Matrix (36) — Two parallel concave curving rows cleanly between the twin side circles
     for (let row = 0; row < 2; row++) {
       for (let i = 0; i < this.matrixColsPerRow; i++) {
         const frac = i / (this.matrixColsPerRow - 1);
         const x =
           row === 0
-            ? THREE.MathUtils.lerp(-9.8, 9.8, frac)
-            : THREE.MathUtils.lerp(-9.5, 9.5, frac);
-        const baseZ = row === 0 ? 1.55 : -1.75;
-        const curveZ = baseZ - Math.pow((frac - 0.5) * 2, 2) * 0.85;
+            ? THREE.MathUtils.lerp(-9.6, 9.6, frac)
+            : THREE.MathUtils.lerp(-10.2, 10.2, frac);
+        const baseZ = row === 0 ? -0.85 : -3.15;
+        const curveAmp = row === 0 ? 0.85 : 1.15;
+        const curveZ = baseZ + Math.pow((frac - 0.5) * 2, 2) * curveAmp;
         const node: NozzleNode = {
           id: id++,
           bank: 'matrix',
@@ -305,11 +312,11 @@ export class FountainEngine {
       }
     }
 
-    // 4. Swing Whips (12) — Curving row right behind Fan nozzles
+    // 4. Swing Whips (12) — Concave curving row behind Fan nozzles cleanly between twin side circles
     for (let i = 0; i < 12; i++) {
       const frac = i / 11;
-      const x = THREE.MathUtils.lerp(-13.0, 13.0, frac);
-      const curveZ = 2.6 - Math.pow((frac - 0.5) * 2, 2) * 0.95;
+      const x = THREE.MathUtils.lerp(-9.8, 9.8, frac);
+      const curveZ = 1.75 + Math.pow((frac - 0.5) * 2, 2) * 0.85;
       const node: NozzleNode = {
         id: id++,
         bank: 'swing',
@@ -395,10 +402,10 @@ export class FountainEngine {
 
     // 8. Side Long Arches (4) — Outer left & right heavy monitor cannons shooting 31m across canal
     const archConfigs = [
-      { x: -17.4, z: -0.25, dirX: 1, elev: 1.0 },
-      { x: -15.8, z: -1.65, dirX: 1, elev: 1.05 },
-      { x: 17.4, z: -0.25, dirX: -1, elev: 1.0 },
-      { x: 15.8, z: -1.65, dirX: -1, elev: 1.05 },
+      { x: -17.6, z: -0.35, dirX: 1, elev: 1.0 },
+      { x: -16.4, z: -1.75, dirX: 1, elev: 1.05 },
+      { x: 17.6, z: -0.35, dirX: -1, elev: 1.0 },
+      { x: 16.4, z: -1.75, dirX: -1, elev: 1.05 },
     ];
     for (let i = 0; i < archConfigs.length; i++) {
       const cfg = archConfigs[i];
@@ -419,22 +426,42 @@ export class FountainEngine {
       this.archNozzles.push(node);
     }
 
-    // 9. Wiggle Fan Nozzles (6) — Motorized oscillating wide slit-fan nozzles
-    for (let i = 0; i < 6; i++) {
-      const frac = i / 5;
-      const x = THREE.MathUtils.lerp(-11.2, 11.2, frac);
-      const curveZ = 3.15 - Math.pow((frac - 0.5) * 2, 2) * 1.0;
+    // 9. Wiggle Fans (11) — Staggered double concave arc (6 primary tall + 5 secondary) strictly between twin side circles
+    for (let i = 0; i < WIGGLE_PRIMARY_COUNT; i++) {
+      const frac = i / (WIGGLE_PRIMARY_COUNT - 1);
+      const x = THREE.MathUtils.lerp(-8.75, 8.75, frac);
+      const curveZ = 0.85 + Math.pow((frac - 0.5) * 2, 2) * 0.75;
       const node: NozzleNode = {
         id: id++,
         bank: 'wiggle',
         bankIndex: 8,
         localIndex: i,
-        bankCount: 6,
+        bankCount: WIGGLE_TOTAL,
         pos: new THREE.Vector3(x, -0.02, curveZ),
         yaw: 0,
-        pitch: 0.14,
+        pitch: 0,
         targetYaw: 0,
-        targetPitch: 0.14,
+        targetPitch: 0,
+        burstTimer: 0,
+      };
+      this.nozzles.push(node);
+      this.wiggleNozzles.push(node);
+    }
+    for (let k = 0; k < WIGGLE_SECONDARY_COUNT; k++) {
+      const frac = (k + 0.5) / WIGGLE_SECONDARY_COUNT;
+      const x = THREE.MathUtils.lerp(-7.0, 7.0, k / (WIGGLE_SECONDARY_COUNT - 1));
+      const curveZ = -0.15 + Math.pow((frac - 0.5) * 2, 2) * 0.65;
+      const node: NozzleNode = {
+        id: id++,
+        bank: 'wiggle',
+        bankIndex: 8,
+        localIndex: WIGGLE_PRIMARY_COUNT + k,
+        bankCount: WIGGLE_TOTAL,
+        pos: new THREE.Vector3(x, -0.02, curveZ),
+        yaw: 0,
+        pitch: 0,
+        targetYaw: 0,
+        targetPitch: 0,
         burstTimer: 0,
       };
       this.nozzles.push(node);
@@ -501,15 +528,24 @@ export class FountainEngine {
       metalness: 0.85,
     });
 
-    // Submerged curved stainless manifold pipes visible through shallow turquoise canal
-    for (const zPipe of [4.0, 2.3, 0.9, -0.7, -2.3]) {
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 38, 12), pipeMat);
-      pipe.rotation.z = Math.PI / 2;
-      pipe.position.set(0, -0.38, zPipe);
+    // Submerged concave curved stainless manifold pipes visible through shallow turquoise canal
+    const manifoldArcs: ReadonlyArray<[number, number]> = [
+      [2.65, 3.6],
+      [0.85, 1.6],
+      [-0.85, 0.0],
+      [-3.15, -2.0],
+    ];
+    for (const [zMid, zEdge] of manifoldArcs) {
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(-12.5, -0.38, zEdge),
+        new THREE.Vector3(0, -0.38, zMid),
+        new THREE.Vector3(12.5, -0.38, zEdge)
+      );
+      const pipe = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.1, 8, false), pipeMat);
       this.group.add(pipe);
     }
 
-    // Submerged cylindrical housing bodies for all 139 nozzles (recessed beneath the pool floor)
+    // Submerged cylindrical housing bodies for all nozzles (recessed beneath the pool floor)
     const bodyGeo = new THREE.CylinderGeometry(0.14, 0.21, 0.42, 12);
     const bodyMat = new THREE.MeshStandardMaterial({
       color: '#232b36',
@@ -571,7 +607,7 @@ export class FountainEngine {
     this.whiteRingMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.whiteRingMesh);
 
-    // 139 Submerged glowing circular underwater spotlight discs
+    // 144 Submerged glowing circular underwater spotlight discs
     const ledGeo = new THREE.RingGeometry(0.05, 0.21, 18);
     ledGeo.rotateX(-Math.PI / 2);
     const ledMat = new THREE.MeshBasicMaterial({
@@ -654,20 +690,20 @@ export class FountainEngine {
     this.archBarrelMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.archBarrelMesh);
 
-    // 6 Articulated Dark Metallic Oscillating Slit-Fan Heads for Wiggle Fans
-    const wiggleHeadGeo = new THREE.BoxGeometry(0.32, 0.18, 0.09);
-    wiggleHeadGeo.translate(0, 0.14, 0);
+    // 11 Articulated Dark Metallic Cylindrical Whip Barrels for Wiggle Fans
+    const wiggleHeadGeo = new THREE.CylinderGeometry(0.046, 0.068, 0.34, 10);
+    wiggleHeadGeo.translate(0, 0.17, 0);
     const wiggleHeadMat = new THREE.MeshStandardMaterial({
       color: '#151b24',
-      roughness: 0.38,
-      metalness: 0.84,
+      roughness: 0.36,
+      metalness: 0.86,
     });
     this.wiggleHeadMesh = new THREE.InstancedMesh(wiggleHeadGeo, wiggleHeadMat, this.wiggleNozzles.length);
     this.wiggleHeadMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < this.wiggleNozzles.length; i++) {
       const n = this.wiggleNozzles[i];
       this.dummy.position.set(n.pos.x, n.pos.y, n.pos.z);
-      this.dummy.rotation.set(n.pitch, 0, -n.yaw);
+      this.dummy.quaternion.identity();
       this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.wiggleHeadMesh.setMatrixAt(i, this.dummy.matrix);
@@ -1494,25 +1530,17 @@ export class FountainEngine {
   }
 
   private buildWiggleFanMeshes(): void {
-    const vertCount = WIGGLE_LEN * WIGGLE_SPAN;
-    const uvs = new Float32Array(vertCount * 2);
+    const vertCount = (WIGGLE_SEGS + 1) * WIGGLE_SIDES;
     const indices: number[] = [];
-
-    for (let s = 0; s < WIGGLE_LEN; s++) {
-      const u = s / (WIGGLE_LEN - 1);
-      for (let j = 0; j < WIGGLE_SPAN; j++) {
-        const v = j / (WIGGLE_SPAN - 1);
-        const idx = s * WIGGLE_SPAN + j;
-        uvs[idx * 2] = u;
-        uvs[idx * 2 + 1] = v;
-      }
-    }
-    for (let s = 0; s < WIGGLE_LEN - 1; s++) {
-      for (let j = 0; j < WIGGLE_SPAN - 1; j++) {
-        const a = s * WIGGLE_SPAN + j;
-        const b = a + 1;
-        const c = a + WIGGLE_SPAN;
-        const d = c + 1;
+    for (let s = 0; s < WIGGLE_SEGS; s++) {
+      const r0 = s * WIGGLE_SIDES;
+      const r1 = (s + 1) * WIGGLE_SIDES;
+      for (let k = 0; k < WIGGLE_SIDES; k++) {
+        const kNext = (k + 1) % WIGGLE_SIDES;
+        const a = r0 + k;
+        const b = r0 + kNext;
+        const c = r1 + k;
+        const d = r1 + kNext;
         indices.push(a, c, b, b, c, d);
       }
     }
@@ -1520,9 +1548,22 @@ export class FountainEngine {
     for (let i = 0; i < this.wiggleNozzles.length; i++) {
       const geo = new THREE.BufferGeometry();
       const posArr = new Float32Array(vertCount * 3);
+      const normArr = new Float32Array(vertCount * 3);
+      const uvArr = new Float32Array(vertCount * 2);
       const alphaArr = new Float32Array(vertCount);
+
+      for (let s = 0; s <= WIGGLE_SEGS; s++) {
+        const u = s / WIGGLE_SEGS;
+        for (let k = 0; k < WIGGLE_SIDES; k++) {
+          const idx = s * WIGGLE_SIDES + k;
+          uvArr[idx * 2] = u;
+          uvArr[idx * 2 + 1] = k / WIGGLE_SIDES;
+        }
+      }
+
       geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-      geo.setAttribute('uv', new THREE.BufferAttribute(uvs.slice(), 2));
+      geo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
       geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphaArr, 1));
       geo.setIndex(indices);
 
@@ -1540,12 +1581,23 @@ export class FountainEngine {
         },
         vertexShader: /* glsl */ `
           attribute float aAlpha;
+          uniform float uTime;
+          uniform float uPhase;
           varying vec2 vUv;
           varying float vAlpha;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
           void main() {
             vUv = uv;
             vAlpha = aAlpha;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            float turb = sin(uv.x * 46.0 - uTime * 34.0 + uPhase + uv.y * 18.85) * 0.55
+                       + cos(uv.x * 74.0 - uTime * 42.0 - uv.y * 25.13 + uPhase * 1.7) * 0.45;
+            float dispAmp = (0.004 + 0.022 * smoothstep(0.25, 0.95, uv.x));
+            vec3 displaced = position + normal * (turb * dispAmp);
+            vec4 mv = modelViewMatrix * vec4(displaced, 1.0);
+            vNormalView = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mv.xyz);
+            gl_Position = projectionMatrix * mv;
           }
         `,
         fragmentShader: /* glsl */ `
@@ -1556,6 +1608,8 @@ export class FountainEngine {
           uniform float uPhase;
           varying vec2 vUv;
           varying float vAlpha;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
 
           float hash(vec2 p) {
             return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -1574,23 +1628,27 @@ export class FountainEngine {
           void main() {
             if (uIntensity <= 0.02 || vAlpha <= 0.01) discard;
 
-            // Soft frothy luminous aerated water foam along the curved fan arch
-            float span = abs(vUv.y - 0.5) * 2.0;
-            float n1 = vnoise(vec2(vUv.y * 12.0 + uPhase, vUv.x * 14.0 - uTime * 13.0));
-            float n2 = vnoise(vec2(vUv.y * 26.0 - uPhase * 0.6, vUv.x * 24.0 - uTime * 19.0));
-            float fibers = 0.72 + 0.28 * sin(vUv.y * 28.0 + (n1 - 0.5) * 2.6);
-            float foamTex = clamp(n1 * 0.58 + n2 * 0.42, 0.0, 1.0);
-            float froth = clamp(0.58 + fibers * 0.24 + foamTex * 0.36, 0.35, 1.18);
+            // Softer aerated water Fresnel for crisp turbulent S-wave whip streams
+            float rim = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+            float edgeSoft = smoothstep(0.06, 0.72, rim);
 
-            float ledZone = smoothstep(0.42, 0.02, vUv.x) * (1.0 - uDayFactor * 0.62);
-            vec3 mistWhite = vec3(0.95, 0.99, 1.0);
-            vec3 col = mix(mistWhite, mix(uColor, mistWhite, 0.32), ledZone) * (0.86 + 0.22 * foamTex);
+            // High-velocity upward aerated fibers transitioning to cellular upper-crest spray breakup
+            float streak = 0.84 + 0.16 * sin(vUv.x * 42.0 - uTime * 30.0 + uPhase + sin(vUv.y * 12.566));
+            float n1 = vnoise(vec2(vUv.y * 10.0 + uPhase, vUv.x * 18.0 - uTime * 19.0));
+            float n2 = vnoise(vec2(vUv.y * 20.0 - uPhase * 0.7, vUv.x * 32.0 - uTime * 27.0));
+            float foamTex = clamp(n1 * 0.56 + n2 * 0.44, 0.0, 1.0);
 
-            float rootFade = smoothstep(0.0, 0.04, vUv.x);
-            float tipFade = smoothstep(1.0, 0.92, vUv.x);
-            float edgeFade = pow(clamp(1.0 - span, 0.0, 1.0), 1.15);
-            float breakup = mix(0.95, smoothstep(0.08, 0.68, foamTex + 0.24), smoothstep(0.22, 0.95, vUv.x));
-            float alpha = clamp(vAlpha * uIntensity * froth * rootFade * tipFade * edgeFade * breakup * 0.78, 0.0, 0.86);
+            float upperMask = smoothstep(0.56, 0.94, vUv.x);
+            float coreDensity = mix(0.68 + 0.26 * streak, smoothstep(0.22, 0.78, foamTex + 0.14) * 0.75, upperMask);
+
+            // Concentrated underwater spotlight tint near nozzle base, bright aerated white along S-wave
+            float ledZone = smoothstep(0.38, 0.02, vUv.x) * (1.0 - uDayFactor * 0.78);
+            vec3 mistWhite = vec3(0.96, 0.99, 1.0);
+            vec3 col = mix(mistWhite, mix(uColor, mistWhite, 0.34), ledZone) * (0.9 + 0.16 * foamTex);
+
+            float rootFade = smoothstep(0.0, 0.025, vUv.x);
+            float tipFade = smoothstep(1.0, 0.74, vUv.x);
+            float alpha = clamp(edgeSoft * coreDensity * rootFade * tipFade * vAlpha * uIntensity * 0.88, 0.0, 0.84);
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -1608,7 +1666,7 @@ export class FountainEngine {
   }
 
   private buildCircleHaloMeshes(): void {
-    const geo = new THREE.RingGeometry(0.55, 3.45, 64, 6);
+    const geo = new THREE.RingGeometry(0.55, 3.65, 64, 6);
     geo.rotateX(-Math.PI / 2);
 
     this.circleHaloMat = new THREE.ShaderMaterial({
@@ -1653,9 +1711,9 @@ export class FountainEngine {
           if (uIntensity <= 0.02) discard;
           float r = length(vLocalPos.xz);
 
-          // Twin bright concentric spotlight halos directly under r=0.98m and r=2.35m nozzle rings
-          float innerRing = exp(-pow((r - 0.98) / 0.45, 2.0));
-          float outerRing = exp(-pow((r - 2.35) / 0.62, 2.0));
+          // Twin bright concentric spotlight halos directly under r=1.05m and r=2.55m nozzle rings
+          float innerRing = exp(-pow((r - 1.05) / 0.45, 2.0));
+          float outerRing = exp(-pow((r - 2.55) / 0.62, 2.0));
           float ringGlow = max(innerRing * 0.85, outerRing);
 
           // Cartesian domain-warped foam noise prevents radial seam artifacts
@@ -2038,45 +2096,41 @@ export class FountainEngine {
 
   private evalWiggleTilt(index: number, t: number): number {
     const s = this.chaseSpeed;
+    const isPrimary = index < WIGGLE_PRIMARY_COUNT;
+    const secIdx = index - WIGGLE_PRIMARY_COUNT;
     if (this.wiggleMode === 'mirror') {
-      const side = index < 3 ? -1 : 1;
-      const pairIdx = index < 3 ? index : 5 - index;
-      return side * Math.sin(t * 3.05 * s + pairIdx * 0.48) * 0.88;
+      if (!isPrimary && secIdx === 2) {
+        return Math.sin(t * 13.8 * s) * 0.12;
+      }
+      const side = isPrimary
+        ? index < 3 ? -1 : 1
+        : secIdx < 2 ? -1 : 1;
+      const pairIdx = isPrimary
+        ? Math.min(index, WIGGLE_PRIMARY_COUNT - 1 - index)
+        : Math.min(secIdx, WIGGLE_SECONDARY_COUNT - 1 - secIdx);
+      return side * Math.sin(t * 13.8 * s + pairIdx * 0.36) * 0.18;
     }
     if (this.wiggleMode === 'twist') {
-      return (
-        Math.sin(t * 3.6 * s + index * 1.05) * 0.76 +
-        Math.sin(t * 1.55 * s - index * 0.5) * 0.2
-      );
+      const sign = index % 2 === 0 ? 1 : -1;
+      return sign * Math.sin(t * 14.2 * s + index * 0.35) * 0.185;
     }
-    // 'wave': dominant left-to-right pendulum rock across vertical (-50°..0°..+50°)
-    return Math.sin(t * 2.85 * s + index * 0.72) * 0.86;
-  }
-
-  private evalWiggleYaw(index: number, t: number): number {
-    const s = this.chaseSpeed;
-    if (this.wiggleMode === 'mirror') {
-      const side = index < 3 ? -1 : 1;
-      const pairIdx = index < 3 ? index : 5 - index;
-      return side * Math.cos(t * 1.3 * s + pairIdx * 0.4) * 0.28;
+    // 'wave' (default — authentic Canal City __xQgvgZaLs @ 2:01–2:07):
+    // Rapid planar L↔R S-wave whips with subtle organic variation; staggered secondary weave counter-phase
+    if (isPrimary) {
+      const phase = index * 0.42 + Math.sin(index * 2.1) * 0.18;
+      const amp = 0.165 * (0.93 + 0.14 * (((index * 37) % 5) / 4));
+      return Math.sin(t * 13.4 * s + phase) * amp;
     }
-    if (this.wiggleMode === 'twist') {
-      return Math.sin(t * 2.05 * s + index * 0.9) * 0.52;
-    }
-    // 'wave': complementary horizontal turning twist
-    return Math.sin(t * 1.15 * s + index * 0.55) * 0.28;
+    return Math.sin(t * 13.4 * s + (secIdx + 0.5) * 0.42 + Math.PI * 0.88) * 0.155;
   }
 
   private evalWiggleLean(index: number, t: number): number {
     const s = this.chaseSpeed;
-    if (this.wiggleMode === 'mirror') {
-      return 0.24;
-    }
     if (this.wiggleMode === 'twist') {
-      return 0.2 + Math.sin(t * 1.8 * s + index * 0.7) * 0.08;
+      return 0.03 + Math.cos(t * 6.8 * s + index * 0.9) * 0.055;
     }
-    // 'wave': subtle inward -Z arch lean so the jet never collapses onto its own head
-    return 0.22 + Math.cos(t * 1.4 * s + index * 0.4) * 0.06;
+    // Nearly planar L↔R oscillation with gentle slow organic Z-drift (no top quadrature loop)
+    return 0.03 + Math.sin(t * 2.1 * s + index * 1.1) * 0.018;
   }
 
   private getCircleMultiplier(localIdx: number, time: number): number {
@@ -2160,11 +2214,11 @@ export class FountainEngine {
       this.tempColor.lerp(this.tempColor2, 0.55);
     }
 
-    // 9 discrete parabolic finger jets splayed -38° to +38° in flat front fan plane
-    const fingers = 9;
+    // 11 discrete parabolic finger jets splayed across flat front fan plane
+    const fingers = 11;
     const speed = (3.4 + pressure * 7.2) * Math.min(1.2, this.masterPressure);
     for (let f = 0; f < fingers; f++) {
-      const ang = ((f / (fingers - 1)) - 0.5) * 1.32;
+      const ang = ((f / (fingers - 1)) - 0.5) * 1.38;
       const vx = Math.sin(ang) * speed * 0.72;
       const vy = Math.cos(ang * 0.75) * speed;
       const vz = -0.7 + (Math.random() - 0.5) * 0.2;
@@ -2256,7 +2310,7 @@ export class FountainEngine {
     const pal = this.getPalette();
     const strobeGain = this.strobeEnabled ? (Math.sin(time * 28) > 0 ? 1.2 : 0.25) : 1.0;
 
-    // Update all 139 submerged spotlight rings
+    // Update all 144 submerged spotlight rings
     for (let idx = 0; idx < this.nozzles.length; idx++) {
       const n = this.nozzles[idx];
       if (n.burstTimer > 0) n.burstTimer = Math.max(0, n.burstTimer - safeDt);
@@ -2419,7 +2473,7 @@ export class FountainEngine {
           mesh.visible = false;
           continue;
         }
-        maxH = isInnerCircle ? 14.8 : 11.6;
+        maxH = isInnerCircle ? 8.4 : 10.8;
       } else {
         rowIdx = n.localIndex >= colsPerRow ? 1 : 0;
         const colIdx = n.localIndex % colsPerRow;
@@ -2943,30 +2997,28 @@ export class FountainEngine {
     }
     this.archBarrelMesh.instanceMatrix.needsUpdate = true;
 
-    // --- 9. Update 6 Wiggle Fans (framerate-independent analytical ballistic L↔R S-wave + turn) ---
+    // --- 9. Update 11 Wiggle Fans (6 primary + 5 staggered secondary cylindrical ballistic S-wave whips) ---
     const wiggleP = this.currentPressure[8] * this.masterPressure;
     const mScale = Math.min(1.16, this.masterPressure);
-    const halfSpan = (WIGGLE_SPAN - 1) * 0.5;
-    const centerJ = Math.floor(halfSpan);
-    const maxFlight = 1.16;
     const absG = -GRAVITY;
+    const kDrag = 2.85;
+    const cl = this.wiggleCenterline;
 
     for (let i = 0; i < this.wiggleNozzles.length; i++) {
       const n = this.wiggleNozzles[i];
+      const isPrimary = i < WIGGLE_PRIMARY_COUNT;
       const mesh = this.wiggleMeshes[i];
       const mat = this.wiggleMats[i];
       const p = Math.max(wiggleP, n.burstTimer > 0 ? 0.95 : 0);
 
-      // Evaluate live nozzle pose & orient articulated metallic slit-fan head
+      // Evaluate live nozzle pose & orient articulated metallic cylindrical whip barrel
       const tilt0 = this.evalWiggleTilt(i, time);
-      const yaw0 = this.evalWiggleYaw(i, time);
       const lean0 = this.evalWiggleLean(i, time);
-      n.yaw = yaw0;
+      n.yaw = 0;
       n.pitch = tilt0;
+      this.dirVec.set(Math.sin(tilt0), Math.cos(tilt0) * Math.cos(lean0), -Math.sin(lean0)).normalize();
       this.dummy.position.set(n.pos.x, n.pos.y, n.pos.z);
-      this.dummy.rotation.set(0, yaw0, 0);
-      this.dummy.rotateX(-lean0);
-      this.dummy.rotateZ(-tilt0);
+      this.dummy.quaternion.setFromUnitVectors(this.upVec, this.dirVec);
       this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.wiggleHeadMesh.setMatrixAt(i, this.dummy.matrix);
@@ -2977,75 +3029,111 @@ export class FountainEngine {
       }
       mesh.visible = true;
 
-      const speed = (3.4 + p * 5.2) * mScale;
-      const yLaunch = n.pos.y + 0.16;
+      const speed = (isPrimary ? 5.2 + p * 7.2 : 3.8 + p * 5.6) * mScale;
+      const yLaunch = n.pos.y + 0.28;
+      const tApex = speed / absG;
+      const maxFlight = tApex * 1.06;
 
-      const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
-      const alphaAttr = mesh.geometry.attributes.aAlpha as THREE.BufferAttribute;
-      const posArr = posAttr.array as Float32Array;
-      const alphaArr = alphaAttr.array as Float32Array;
-
-      let landX = n.pos.x;
-      let landZ = n.pos.z;
-      let recordedLand = false;
-
-      for (let s = 0; s < WIGGLE_LEN; s++) {
-        const u = s / (WIGGLE_LEN - 1);
+      // Pass 1: ballistic centerline with lateral aerodynamic drag
+      for (let s = 0; s <= WIGGLE_SEGS; s++) {
+        const u = s / WIGGLE_SEGS;
         const tau = u * maxFlight;
         const tLaunch = time - tau;
 
         const tilt = this.evalWiggleTilt(i, tLaunch);
-        const yaw = this.evalWiggleYaw(i, tLaunch);
         const lean = this.evalWiggleLean(i, tLaunch);
-        const cosY = Math.cos(yaw);
-        const sinY = Math.sin(yaw);
+        const vx0 = Math.sin(tilt) * speed;
+        const vy0 = Math.cos(tilt) * Math.cos(lean) * speed;
+        const vz0 = -Math.sin(lean) * speed;
+        const dragTime = (1 - Math.exp(-kDrag * tau)) / kDrag;
 
-        for (let j = 0; j < WIGGLE_SPAN; j++) {
-          const spanFrac = (j - halfSpan) / halfSpan; // -1..+1
-          const angX = tilt + spanFrac * 0.075;
-          const angZ = lean + spanFrac * 0.16;
-          const vxLocal = Math.sin(angX) * speed;
-          const vy = Math.cos(angX) * Math.cos(angZ) * speed;
-          const vzLocal = -Math.sin(angZ) * speed;
+        const c3 = s * 3;
+        cl[c3] = n.pos.x + vx0 * dragTime;
+        cl[c3 + 1] = Math.max(-0.04, yLaunch + vy0 * tau - 0.5 * absG * tau * tau);
+        cl[c3 + 2] = n.pos.z + vz0 * dragTime;
+      }
 
-          // Rotate launch plane by complementary yaw turn
-          const vx = vxLocal * cosY - vzLocal * sinY;
-          const vz = vxLocal * sinY + vzLocal * cosY;
+      const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
+      const normAttr = mesh.geometry.attributes.normal as THREE.BufferAttribute;
+      const alphaAttr = mesh.geometry.attributes.aAlpha as THREE.BufferAttribute;
+      const posArr = posAttr.array as Float32Array;
+      const normArr = normAttr.array as Float32Array;
+      const alphaArr = alphaAttr.array as Float32Array;
 
-          // Exact time until this water ray hits the canal surface (y = 0)
-          const tLand =
-            (vy + Math.sqrt(Math.max(0.01, vy * vy + 2 * absG * Math.max(0.05, yLaunch)))) / absG;
-          const tauEff = Math.min(tau, tLand);
-          const pastLand = tau - tLand;
+      const baseR = isPrimary ? 0.036 : 0.028;
+      const rGrow = isPrimary ? 0.022 : 0.016;
+      const flareAmp = isPrimary ? 0.036 : 0.024;
+      const pGain = 0.78 + Math.min(1.1, p) * 0.24;
 
-          const px = n.pos.x + vx * tauEff;
-          const domeLift =
-            (1 - spanFrac * spanFrac) *
-            0.14 *
-            Math.sin(Math.min(1, tauEff / Math.max(0.1, tLand)) * Math.PI);
-          const py = Math.max(-0.04, yLaunch + vy * tauEff - 0.5 * absG * tauEff * tauEff + domeLift);
-          const pz = n.pos.z + vz * tauEff + spanFrac * (0.04 + u * 0.24) * cosY;
+      // Pass 2: build non-singular 3D cylindrical water tube around centerline
+      for (let s = 0; s <= WIGGLE_SEGS; s++) {
+        const u = s / WIGGLE_SEGS;
+        const c3 = s * 3;
+        const cx = cl[c3];
+        const cy = cl[c3 + 1];
+        const cz = cl[c3 + 2];
 
-          const idx = s * WIGGLE_SPAN + j;
-          const i3 = idx * 3;
-          posArr[i3] = px;
-          posArr[i3 + 1] = py;
-          posArr[i3 + 2] = pz;
+        const sPrev = Math.max(0, s - 1) * 3;
+        const sNext = Math.min(WIGGLE_SEGS, s + 1) * 3;
+        let tx = cl[sNext] - cl[sPrev];
+        let ty = cl[sNext + 1] - cl[sPrev + 1];
+        let tz = cl[sNext + 2] - cl[sPrev + 2];
+        const tLen = Math.max(0.0001, Math.hypot(tx, ty, tz));
+        tx /= tLen;
+        ty /= tLen;
+        tz /= tLen;
 
-          const landFade = pastLand <= 0 ? 1.0 : Math.max(0, 1 - pastLand / 0.06);
-          const edgeAtten = 1 - Math.pow(Math.abs(spanFrac), 2.2) * 0.42;
-          alphaArr[idx] = Math.min(1, p * 1.1) * edgeAtten * landFade;
+        // Cross tangent with (0, 0, 1) (fallback (1, 0, 0) if near Z axis) — zero vertical singularity
+        let u1x: number;
+        let u1y: number;
+        let u1z: number;
+        if (Math.abs(tz) > 0.98) {
+          u1x = 0;
+          u1y = -tz;
+          u1z = ty;
+        } else {
+          u1x = ty;
+          u1y = -tx;
+          u1z = 0;
+        }
+        const u1Len = Math.max(0.0001, Math.hypot(u1x, u1y, u1z));
+        u1x /= u1Len;
+        u1y /= u1Len;
+        u1z /= u1Len;
 
-          if (j === centerJ && (!recordedLand || tau >= tLand)) {
-            if (!recordedLand && (tau >= tLand || s === WIGGLE_LEN - 1)) {
-              landX = px;
-              landZ = pz;
-              recordedLand = true;
-            }
-          }
+        const u2x = ty * u1z - tz * u1y;
+        const u2y = tz * u1x - tx * u1z;
+        const u2z = tx * u1y - ty * u1x;
+
+        const apexFlare = THREE.MathUtils.smoothstep(u, 0.62, 0.92) * flareAmp;
+        const tipTaper = 1.0 - THREE.MathUtils.smoothstep(u, 0.78, 1.0) * 0.68;
+        const rad = (baseR + u * rGrow + apexFlare) * tipTaper * pGain;
+        const segAlpha =
+          Math.min(1, p * 1.15) *
+          (cy < 0.02 ? 0.2 : 1.0) *
+          (1.0 - THREE.MathUtils.smoothstep(u, 0.68, 1.0) * 0.85);
+
+        for (let k = 0; k < WIGGLE_SIDES; k++) {
+          const ang = (k / WIGGLE_SIDES) * Math.PI * 2;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          const nx = ca * u1x + sa * u2x;
+          const ny = ca * u1y + sa * u2y;
+          const nz = ca * u1z + sa * u2z;
+
+          const idx = s * WIGGLE_SIDES + k;
+          const b3 = idx * 3;
+          posArr[b3] = cx + nx * rad;
+          posArr[b3 + 1] = cy + ny * rad;
+          posArr[b3 + 2] = cz + nz * rad;
+          normArr[b3] = nx;
+          normArr[b3 + 1] = ny;
+          normArr[b3 + 2] = nz;
+          alphaArr[idx] = segAlpha;
         }
       }
       posAttr.needsUpdate = true;
+      normAttr.needsUpdate = true;
       alphaAttr.needsUpdate = true;
 
       let wiggleColorHex = pal.colors[(i + 1) % 3];
@@ -3059,54 +3147,61 @@ export class FountainEngine {
       mat.uniforms.uDayFactor.value = this.dayFactor;
       (mat.uniforms.uColor.value as THREE.Color).set(wiggleColorHex);
 
-      // Crest frothy mist clusters, churning landing splash & ripples
+      // Frothy white whip-crest droplets near apex + occasional pool ripples
       if (p > 0.12) {
         this.tempColor.set('#f4fbff');
         if (this.dayFactor < 0.5) {
-          this.tempColor.lerp(mat.uniforms.uColor.value as THREE.Color, 0.22);
+          this.tempColor.lerp(mat.uniforms.uColor.value as THREE.Color, 0.18);
         }
-        for (let k = 0; k < 3; k++) {
-          const u = 0.22 + Math.random() * 0.5;
-          const sIdx = Math.min(WIGGLE_LEN - 2, Math.floor(u * (WIGGLE_LEN - 1)));
-          const jIdx = Math.floor(Math.random() * WIGGLE_SPAN);
-          const idx3 = (sIdx * WIGGLE_SPAN + jIdx) * 3;
-          const sy = posArr[idx3 + 1];
-          if (sy > 0.35) {
+        const crestDrops = isPrimary ? 3 : 2;
+        for (let k = 0; k < crestDrops; k++) {
+          const uDrop = 0.74 + Math.random() * 0.26;
+          const sIdx = Math.min(WIGGLE_SEGS, Math.floor(uDrop * WIGGLE_SEGS));
+          const c3 = sIdx * 3;
+          const sy = cl[c3 + 1];
+          if (sy > 0.45) {
             this.spawnParticle(
-              posArr[idx3] + (Math.random() - 0.5) * 0.2,
-              sy,
-              posArr[idx3 + 2] + (Math.random() - 0.5) * 0.2,
-              (Math.random() - 0.5) * 1.25,
-              0.55 + Math.random() * 1.25,
-              (Math.random() - 0.5) * 1.25,
+              cl[c3] + (Math.random() - 0.5) * 0.22,
+              sy + (Math.random() - 0.5) * 0.16,
+              cl[c3 + 2] + (Math.random() - 0.5) * 0.22,
+              (Math.random() - 0.5) * 3.2,
+              0.4 + Math.random() * 1.4,
+              (Math.random() - 0.5) * 3.2,
               this.tempColor,
-              0.48 + Math.random() * 0.42,
-              0.5 + Math.random() * 0.3,
-              0.26,
+              0.45 + Math.random() * 0.37,
+              0.65 + Math.random() * 0.4,
+              0.3,
               false,
-              0.7
+              0.78
             );
           }
         }
-        for (let k = 0; k < 2; k++) {
-          this.spawnParticle(
-            landX + (Math.random() - 0.5) * 0.7,
-            0.16,
-            landZ + (Math.random() - 0.5) * 0.7,
-            (Math.random() - 0.5) * 1.8,
-            1.1 + Math.random() * 1.4,
-            (Math.random() - 0.5) * 1.8,
-            this.tempColor,
-            0.5 + Math.random() * 0.42,
-            0.48 + Math.random() * 0.25,
-            0.36,
-            false,
-            0.76
-          );
+        if (Math.random() < (isPrimary ? 0.8 : 0.45)) {
+          const uMid = 0.35 + Math.random() * 0.37;
+          const sIdx = Math.min(WIGGLE_SEGS, Math.floor(uMid * WIGGLE_SEGS));
+          const c3 = sIdx * 3;
+          const sy = cl[c3 + 1];
+          if (sy > 0.35) {
+            this.spawnParticle(
+              cl[c3] + (Math.random() - 0.5) * 0.14,
+              sy + (Math.random() - 0.5) * 0.1,
+              cl[c3 + 2] + (Math.random() - 0.5) * 0.14,
+              (Math.random() - 0.5) * 1.35,
+              0.15 + Math.random() * 0.85,
+              (Math.random() - 0.5) * 1.35,
+              this.tempColor,
+              0.34 + Math.random() * 0.22,
+              0.45 + Math.random() * 0.27,
+              0.26,
+              false,
+              0.55
+            );
+          }
         }
         if (this.rippleCooldown <= 0) {
-          this.waterSurface.addRipple(landX, landZ, 0.56);
-          this.rippleCooldown = 0.1;
+          const endIdx = WIGGLE_SEGS * 3;
+          this.waterSurface.addRipple(cl[endIdx], cl[endIdx + 2], 0.48);
+          this.rippleCooldown = 0.12;
         }
       }
     }

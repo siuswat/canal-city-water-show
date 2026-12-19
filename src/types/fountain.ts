@@ -171,12 +171,12 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     name: 'Wiggle Fans',
     jpName: 'スイングファン',
     shortName: 'Wiggle Fans',
-    count: 6,
+    count: 11,
     key: '9',
     defaultColor: '#6ef2ff',
-    maxHeightMeters: 6,
+    maxHeightMeters: 5,
     description:
-      '6 motorized oscillating slit-fan nozzles rocking side-to-side to carve sweeping, twisting frothy water arches across the canal.',
+      '11 motorized rapid-oscillating whip nozzles arranged in a staggered double concave arc (6 primary tall + 5 counter-phase secondary) carving crisp sinusoidal S-wave water streams.',
   },
   {
     id: 'circle',
@@ -187,13 +187,13 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     count: 32,
     key: '0',
     defaultColor: '#9ff5ff',
-    maxHeightMeters: 16,
+    maxHeightMeters: 12,
     description:
-      '32 vertical aerated jets arranged in twin flanking 360° circular rings on the left and right sides of the canal (12 outer + 4 inner per side) over glowing circular submerged spotlights.',
+      '32 vertical aerated jets arranged in twin flanking 360° circular rings on the left and right sides of the canal (12 tall outer crown jets + 4 shorter inner jets per side) over glowing circular submerged spotlights.',
   },
 ] as const;
 
-export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 139
+export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 144
 
 export interface PaletteSpec {
   id: PaletteId;

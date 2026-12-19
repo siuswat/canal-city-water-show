@@ -13,8 +13,10 @@ import {
  * - 0:07–0:20 Intro burst & shimmer
  * - 0:32–0:44 Twin tall flanking columns & low dance
  * - 0:44–1:16 Chorus 1 Punch Shooters + Side Long Arches
- * - 1:58–2:20 Iconic Left-to-Right & Right-to-Left solo 35m Side Long Arch sweeps
- * - 3:30–3:46 Dual Crossing Side Long Arches + 139-Nozzle Grand Finale
+ * - 1:58–2:07 Wiggle Whips + Twin Side Circle Crowns + Crossing Side Arches
+ * - 2:07–2:14 Tall Rear Curved Matrix Wall
+ * - 2:14–2:21 Radial Peacock Finger Fans + Right Arch
+ * - 3:30–3:46 Dual Crossing Side Long Arches + 144-Nozzle Grand Finale
  */
 function buildNewGenesisShow(): ShowDefinition {
   const bpm = 136;
@@ -126,7 +128,7 @@ function buildNewGenesisShow(): ShowDefinition {
       chaseMode: 'center-out',
       punchOnBeats: [0],
       bannerTitle: 'ADO — 新時代 (NEW GENESIS)',
-      bannerSubtitle: 'Real Track Sync · 139 Canal City Nozzles',
+      bannerSubtitle: 'Real Track Sync · 144 Canal City Nozzles',
     },
     {
       // 0:22–0:32 Verse 1 Build: S-Whips, Wiggle Fans, Rings & Matrix Wave
@@ -193,29 +195,37 @@ function buildNewGenesisShow(): ShowDefinition {
       punchOnBeats: [0],
     },
     {
-      // 1:58–2:09 Left-side solo 35m Long Side Arch sweep over low dancing jets
+      // 1:58–2:07 Authentic __xQgvgZaLs @ t=126s: Wiggle Whips + Twin Side Circle Crowns + Crossing Arches
       beat: 252,
-      durationBeats: 24,
-      banks: { arch: 1.0, fan: 0.72, matrix: 0.45, screen: 0.8, wiggle: 0.65 },
+      durationBeats: 20,
+      banks: { arch: 0.96, wiggle: 0.96, circle: 0.88, matrix: 0.35, screen: 0.72 },
       palette: 'neogenesis',
       projection: 'cyber',
-      archMode: 'left',
-      fanStyle: 'sheet',
-      chaseMode: 'ltr',
+      archMode: 'bridge',
       wiggleMode: 'wave',
-      bannerTitle: 'SIDE ARCH SOLO — LEFT TO RIGHT',
-      bannerSubtitle: '35m Outer Cannon Spanning the Canal',
+      circleMode: 'crown',
+      chaseMode: 'ltr',
+      punchOnBeats: [8],
+      bannerTitle: 'WIGGLE WHIPS & CROSSING ARCHES',
+      bannerSubtitle: 'Staggered S-Wave Whips × Twin Side Circle Crowns',
     },
     {
-      // 2:09–2:22 Right-side answering 35m Long Side Arch sweep
-      beat: 276,
-      durationBeats: 26,
-      banks: { arch: 1.0, fan: 0.75, matrix: 0.5, swing: 0.65, screen: 0.8, circle: 0.72 },
+      // 2:07–2:14 Wiggle drops out as tall rear curved Straight Matrix wall erupts
+      beat: 272,
+      durationBeats: 16,
+      banks: { matrix: 0.98, circle: 0.74, geyser: 0.72, screen: 0.82 },
+      chaseMode: 'wave',
+      circleMode: 'crown',
+    },
+    {
+      // 2:14–2:21 Radial Peacock finger fans with right answering arch
+      beat: 288,
+      durationBeats: 14,
+      banks: { fan: 0.96, arch: 0.92, circle: 0.72, matrix: 0.45, screen: 0.78 },
       archMode: 'right',
-      fanStyle: 'dual',
-      swingMode: 'fan',
-      chaseMode: 'rtl',
+      fanStyle: 'peacock',
       circleMode: 'spin',
+      chaseMode: 'rtl',
     },
     {
       // 2:22–3:08 Calm Bridge: Aqua Screen projection, Circle Crown, Peacock Fans & gentle swells
@@ -272,7 +282,7 @@ function buildNewGenesisShow(): ShowDefinition {
       bannerSubtitle: 'Straight Wall Rising into 3:30 Bridge',
     },
     {
-      // 3:30–3:46 Iconic Dual Crossing Side Long Arches + 139-Nozzle Grand Finale!
+      // 3:30–3:46 Iconic Dual Crossing Side Long Arches + 144-Nozzle Grand Finale!
       beat: 456,
       durationBeats: 42,
       banks: {
@@ -299,7 +309,7 @@ function buildNewGenesisShow(): ShowDefinition {
       punchOnBeats: [0, 2],
       climax: true,
       bannerTitle: 'DUAL CROSSING ARCH FINALE',
-      bannerSubtitle: 'Both 35m Side Cannons × All 139 Nozzles',
+      bannerSubtitle: 'Both 35m Side Cannons × All 144 Nozzles',
     }
   );
 
@@ -627,7 +637,7 @@ function buildValkyrieShow(): ShowDefinition {
       strobe: false,
       climax: true,
       bannerTitle: 'GRAND BRASS FINALE',
-      bannerSubtitle: 'All 139 Canal City Nozzles',
+      bannerSubtitle: 'All 144 Canal City Nozzles',
     }
   );
 

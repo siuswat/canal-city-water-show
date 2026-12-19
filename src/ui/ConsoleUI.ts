@@ -23,6 +23,7 @@ import {
   ShowResults,
   SwingMode,
   TimeOfDay,
+  TOTAL_NOZZLES,
   WiggleMode,
   YOUTUBE_PRESETS,
 } from '../types/fountain';
@@ -303,7 +304,7 @@ export class ConsoleUI {
     this.climaxPad = document.createElement('button');
     this.climaxPad.type = 'button';
     this.climaxPad.className = 'climax-pad';
-    this.climaxPad.title = 'Climax Surge (All 139 nozzles: 25m Punch + 35m Arches, Spacebar)';
+    this.climaxPad.title = `Climax Surge (All ${TOTAL_NOZZLES} nozzles: 25m Punch + 35m Arches, Spacebar)`;
     this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
     this.climaxPad.innerHTML = `
       <div class="pad-top">
