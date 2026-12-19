@@ -20,13 +20,82 @@ import {
   ProjectionTheme,
   PunchPattern,
   ShowDefinition,
-  ShowResults,
   SwingMode,
   TimeOfDay,
   TOTAL_NOZZLES,
   WiggleMode,
   YOUTUBE_PRESETS,
 } from '../types/fountain';
+
+interface PatternOption {
+  value: string;
+  label: string;
+}
+
+const CHANNEL_PATTERNS: Partial<Record<typeof BANK_ORDER[number], readonly PatternOption[]>> = {
+  punch: [
+    { value: 'volley', label: 'Volley' },
+    { value: 'center-pair', label: 'Center Pair' },
+    { value: 'sweep-lr', label: 'Sweep' },
+    { value: 'alternate', label: 'Alternate' },
+    { value: 'step', label: 'Step' },
+  ],
+  fan: [
+    { value: 'dual', label: 'Dual Fan' },
+    { value: 'sheet', label: 'V-Sheet' },
+    { value: 'peacock', label: 'Peacock' },
+  ],
+  matrix: [
+    { value: 'wave', label: 'Wave' },
+    { value: 'ltr', label: 'L → R' },
+    { value: 'rtl', label: 'R → L' },
+    { value: 'center-out', label: 'Center' },
+    { value: 'all', label: 'Sync' },
+    { value: 'alternate', label: 'Stagger' },
+  ],
+  swing: [
+    { value: 'whip', label: 'S-Whip' },
+    { value: 'cross', label: 'Cross' },
+    { value: 'fan', label: 'Fan' },
+    { value: 'wave', label: 'Wave' },
+    { value: 'manual', label: 'Manual' },
+  ],
+  arch: [
+    { value: 'bridge', label: 'Bridge' },
+    { value: 'sweep', label: 'Sweep' },
+    { value: 'left', label: 'Left' },
+    { value: 'right', label: 'Right' },
+    { value: 'alternate', label: 'Alt' },
+  ],
+  wiggle: [
+    { value: 'wave', label: 'Wave' },
+    { value: 'mirror', label: 'Mirror' },
+    { value: 'twist', label: 'Twist' },
+  ],
+  circle: [
+    { value: 'crown', label: 'Crown' },
+    { value: 'spin', label: 'Spin' },
+    { value: 'spiral', label: 'Spiral' },
+    { value: 'bloom', label: 'Bloom' },
+  ],
+};
+
+const CHANNEL_SPEC_TAGS: Partial<Record<typeof BANK_ORDER[number], string>> = {
+  ring: '12 Jets',
+  geyser: '26m Spire',
+  screen: 'Mist Veil',
+};
+
+interface DmxChannelUI {
+  root: HTMLDivElement;
+  track: HTMLDivElement;
+  fill: HTMLDivElement;
+  thumb: HTMLDivElement;
+  pct: HTMLSpanElement;
+  latchBtn: HTMLButtonElement;
+  fireBtn: HTMLButtonElement;
+  modeSelect?: HTMLSelectElement;
+}
 
 export interface ConsoleCallbacks {
   onSelectCamera: (preset: CameraPreset) => void;
@@ -42,23 +111,19 @@ export class ConsoleUI {
   private readonly yt = new YouTubeSync();
   private readonly callbacks: ConsoleCallbacks;
 
-  private padElements: HTMLButtonElement[] = [];
-  private padMeterFills: HTMLDivElement[] = [];
-  private climaxPad!: HTMLButtonElement;
-  private climaxMeterFill!: HTMLDivElement;
+  private dmxChannels: DmxChannelUI[] = [];
+  private masterTrackEl!: HTMLDivElement;
+  private masterFillEl!: HTMLDivElement;
+  private masterThumbEl!: HTMLDivElement;
+  private masterPctEl!: HTMLSpanElement;
+  private surgeBtn!: HTMLButtonElement;
 
   private liveStatusEl!: HTMLElement;
   private showHudEl!: HTMLElement;
   private showSelectEl!: HTMLSelectElement;
-  private scoreReadoutEl!: HTMLElement;
-  private hudScoreEl!: HTMLElement;
-  private hudComboEl!: HTMLElement;
-  private hudHypeEl!: HTMLElement;
+  private hudShowTimeEl!: HTMLElement;
+  private hudShowProgressFillEl!: HTMLDivElement;
   private takeoverBtn!: HTMLButtonElement;
-
-  private cueWrapEl!: HTMLElement;
-  private cueCanvas!: HTMLCanvasElement;
-  private cueCtx!: CanvasRenderingContext2D;
 
   private controlDeckEl!: HTMLElement;
   private deckToggleBtn!: HTMLButtonElement;
@@ -99,7 +164,6 @@ export class ConsoleUI {
   private mp3TimeEl!: HTMLElement;
 
   private welcomeDialog!: HTMLDialogElement;
-  private resultsDialog!: HTMLDialogElement;
   private guideDialog!: HTMLDialogElement;
 
   private sliderPressure!: HTMLInputElement;
@@ -160,15 +224,9 @@ export class ConsoleUI {
     this.liveStatusEl = document.getElementById('live-status')!;
     this.showHudEl = document.getElementById('show-hud')!;
     this.showSelectEl = document.getElementById('show-select') as HTMLSelectElement;
-    this.scoreReadoutEl = document.getElementById('score-readout')!;
-    this.hudScoreEl = document.getElementById('hud-score')!;
-    this.hudComboEl = document.getElementById('hud-combo')!;
-    this.hudHypeEl = document.getElementById('hud-hype-fill')!;
+    this.hudShowTimeEl = document.getElementById('hud-show-time')!;
+    this.hudShowProgressFillEl = document.getElementById('hud-show-progress-fill') as HTMLDivElement;
     this.takeoverBtn = document.getElementById('takeover-btn') as HTMLButtonElement;
-
-    this.cueWrapEl = document.getElementById('cue-highway-wrap')!;
-    this.cueCanvas = document.getElementById('cue-highway') as HTMLCanvasElement;
-    this.cueCtx = this.cueCanvas.getContext('2d')!;
 
     this.controlDeckEl = document.getElementById('control-deck')!;
     this.deckToggleBtn = document.getElementById('deck-toggle-btn') as HTMLButtonElement;
@@ -204,7 +262,6 @@ export class ConsoleUI {
     this.mp3TimeEl = document.getElementById('mp3-time')!;
 
     this.welcomeDialog = document.getElementById('welcome-dialog') as HTMLDialogElement;
-    this.resultsDialog = document.getElementById('results-dialog') as HTMLDialogElement;
     this.guideDialog = document.getElementById('guide-dialog') as HTMLDialogElement;
 
     this.sliderPressure = document.getElementById('slider-pressure') as HTMLInputElement;
@@ -261,65 +318,271 @@ export class ConsoleUI {
       this.ytPresetsEl.appendChild(btn);
     });
 
-    // Build 10 Compact Fountain Pads + Space Climax Pad (11 total)
-    const padsRow = document.getElementById('pads-row')!;
+    // Build 10-Channel DMX Fountain Fader Desk + Master/Surge Strip
+    const dmxDesk = document.getElementById('dmx-desk')!;
     const compactNames = ['Punch', 'Fans', 'Matrix', 'Swing', 'Ring', 'Geyser', 'Screen', 'Arches', 'Wiggle', 'Circle'];
+
+    const attachVerticalFader = (
+      track: HTMLDivElement,
+      onNormalized: (norm: number) => void,
+      onDoubleClick?: () => void,
+      onStep?: (delta: number) => void
+    ) => {
+      const computeFromPointer = (clientY: number) => {
+        const rect = track.getBoundingClientRect();
+        if (rect.height <= 0) return 0;
+        return Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+      };
+      let dragging = false;
+      track.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        dragging = true;
+        track.setPointerCapture(e.pointerId);
+        this.nudgeYouTubePlayIfWaiting();
+        onNormalized(computeFromPointer(e.clientY));
+      });
+      track.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        onNormalized(computeFromPointer(e.clientY));
+      });
+      const stopDrag = () => {
+        dragging = false;
+      };
+      track.addEventListener('pointerup', stopDrag);
+      track.addEventListener('pointercancel', stopDrag);
+      if (onDoubleClick) {
+        track.addEventListener('dblclick', (e) => {
+          e.preventDefault();
+          onDoubleClick();
+        });
+      }
+      if (onStep) {
+        track.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            onStep(0.05);
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            onStep(-0.05);
+          } else if (e.key === 'PageUp') {
+            e.preventDefault();
+            onStep(0.2);
+          } else if (e.key === 'PageDown') {
+            e.preventDefault();
+            onStep(-0.2);
+          }
+        });
+      }
+    };
+
     for (let i = 0; i < FOUNTAIN_BANKS.length; i++) {
       const spec = FOUNTAIN_BANKS[i];
-      const pad = document.createElement('button');
-      pad.type = 'button';
-      pad.className = 'fountain-pad';
-      pad.dataset.bank = spec.id;
-      pad.style.setProperty('--pad-color', spec.defaultColor);
-      pad.title = `${spec.name} (${spec.count} nozzles, key ${spec.key})`;
-      pad.setAttribute('aria-label', `${spec.name} (${spec.count} nozzles, key ${spec.key})`);
-      pad.innerHTML = `
-        <div class="pad-top">
-          <span class="pad-key">${spec.key}</span>
-          <span class="pad-name">${compactNames[i] ?? spec.shortName}</span>
-        </div>
-        <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
-      `;
+      const ch = document.createElement('div');
+      ch.className = 'dmx-channel';
+      ch.dataset.bank = spec.id;
+      ch.style.setProperty('--ch-color', spec.defaultColor);
 
-      const fill = pad.querySelector('.pad-meter-fill') as HTMLDivElement;
-      this.padElements.push(pad);
-      this.padMeterFills.push(fill);
+      const head = document.createElement('div');
+      head.className = 'dmx-head';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'dmx-name';
+      nameEl.textContent = compactNames[i] ?? spec.shortName;
+      nameEl.title = `${spec.name} (${spec.count} nozzles, key ${spec.key})`;
+      const pctEl = document.createElement('span');
+      pctEl.className = 'dmx-pct mono';
+      pctEl.textContent = '0%';
+      head.append(nameEl, pctEl);
 
-      pad.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        pad.setPointerCapture(e.pointerId);
-        this.nudgeYouTubePlayIfWaiting();
-        this.director.triggerBankDown(spec.id);
-      });
-      const release = () => {
-        this.director.triggerBankUp(spec.id);
+      const track = document.createElement('div');
+      track.className = 'dmx-fader-track';
+      track.setAttribute('role', 'slider');
+      track.tabIndex = 0;
+      track.setAttribute('aria-valuemin', '0');
+      track.setAttribute('aria-valuemax', '100');
+      track.setAttribute('aria-valuenow', '0');
+      track.setAttribute('aria-label', `${spec.name} height percent`);
+      const fill = document.createElement('div');
+      fill.className = 'dmx-fader-fill';
+      const thumb = document.createElement('div');
+      thumb.className = 'dmx-fader-thumb';
+      track.append(fill, thumb);
+
+      const setLevel = (level: number) => {
+        const clamped = Math.max(0, Math.min(1, level));
+        this.director.setManualBankLevel(spec.id, clamped);
+        if (this.director.getMode() === 'sandbox') {
+          this.refreshModeLayout();
+        }
       };
-      pad.addEventListener('pointerup', release);
-      pad.addEventListener('pointercancel', release);
 
-      padsRow.appendChild(pad);
+      attachVerticalFader(
+        track,
+        setLevel,
+        () => {
+          const cur = this.director.getHUDState().manualLevels[i] ?? 0;
+          setLevel(cur > 0.5 ? 0 : 1);
+        },
+        (delta) => {
+          const cur = this.director.getHUDState().manualLevels[i] ?? 0;
+          setLevel(cur + delta);
+        }
+      );
+
+      ch.append(head, track);
+
+      let modeSelect: HTMLSelectElement | undefined;
+      const patternOptions = CHANNEL_PATTERNS[spec.id];
+      if (patternOptions) {
+        modeSelect = document.createElement('select');
+        modeSelect.className = 'dmx-mode-select';
+        modeSelect.setAttribute('aria-label', `${spec.name} pattern`);
+        for (const optDef of patternOptions) {
+          const opt = document.createElement('option');
+          opt.value = optDef.value;
+          opt.textContent = optDef.label;
+          modeSelect.appendChild(opt);
+        }
+        modeSelect.addEventListener('change', () => {
+          const val = modeSelect!.value;
+          if (spec.id === 'punch') {
+            this.director.setPunchPattern(val as PunchPattern);
+            this.syncPunchButtons(val as PunchPattern);
+          } else if (spec.id === 'fan') {
+            this.director.setFanStyle(val as FanStyle);
+            this.syncFanButtons(val as FanStyle);
+          } else if (spec.id === 'matrix') {
+            this.director.setChaseMode(val as ChaseMode);
+            this.syncChaseButtons(val as ChaseMode);
+          } else if (spec.id === 'swing') {
+            this.director.setSwingMode(val as SwingMode);
+            this.syncSwingButtons(val as SwingMode);
+          } else if (spec.id === 'arch') {
+            this.director.setArchMode(val as ArchMode);
+            this.syncArchButtons(val as ArchMode);
+          } else if (spec.id === 'wiggle') {
+            this.director.setWiggleMode(val as WiggleMode);
+            this.syncWiggleButtons(val as WiggleMode);
+          } else if (spec.id === 'circle') {
+            this.director.setCircleMode(val as CircleMode);
+            this.syncCircleButtons(val as CircleMode);
+          }
+        });
+        ch.appendChild(modeSelect);
+      } else {
+        const tag = document.createElement('div');
+        tag.className = 'dmx-spec-tag';
+        tag.textContent = CHANNEL_SPEC_TAGS[spec.id] ?? `${spec.count} Jets`;
+        ch.appendChild(tag);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'dmx-actions';
+      const latchBtn = document.createElement('button');
+      latchBtn.type = 'button';
+      latchBtn.className = 'dmx-latch-btn';
+      latchBtn.textContent = 'ON';
+      latchBtn.setAttribute('aria-pressed', 'false');
+      latchBtn.title = `Toggle ${spec.name} on/off at last height`;
+      latchBtn.addEventListener('click', () => {
+        this.nudgeYouTubePlayIfWaiting();
+        this.director.toggleBankLatch(spec.id);
+        this.refreshModeLayout();
+      });
+
+      const fireBtn = document.createElement('button');
+      fireBtn.type = 'button';
+      fireBtn.className = 'dmx-fire-btn';
+      fireBtn.textContent = 'FIRE';
+      fireBtn.title = `Momentary full-pressure pulse for ${spec.name} (key ${spec.key})`;
+      fireBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        fireBtn.setPointerCapture(e.pointerId);
+        fireBtn.classList.add('active');
+        this.nudgeYouTubePlayIfWaiting();
+        this.director.pulseBankDown(spec.id);
+      });
+      const releaseFire = () => {
+        fireBtn.classList.remove('active');
+        this.director.pulseBankUp(spec.id);
+      };
+      fireBtn.addEventListener('pointerup', releaseFire);
+      fireBtn.addEventListener('pointercancel', releaseFire);
+
+      actions.append(latchBtn, fireBtn);
+      ch.appendChild(actions);
+      dmxDesk.appendChild(ch);
+
+      this.dmxChannels.push({ root: ch, track, fill, thumb, pct: pctEl, latchBtn, fireBtn, modeSelect });
     }
 
-    // 11th pad: Space Climax Surge
-    this.climaxPad = document.createElement('button');
-    this.climaxPad.type = 'button';
-    this.climaxPad.className = 'climax-pad';
-    this.climaxPad.title = `Climax Surge (All ${TOTAL_NOZZLES} nozzles: 25m Punch + 35m Arches, Spacebar)`;
-    this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
-    this.climaxPad.innerHTML = `
-      <div class="pad-top">
-        <span class="pad-key">SPACE</span>
-        <span class="pad-name">Surge</span>
-      </div>
-      <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
-    `;
-    this.climaxMeterFill = this.climaxPad.querySelector('.pad-meter-fill') as HTMLDivElement;
-    this.climaxPad.addEventListener('pointerdown', (e) => {
+    // 11th strip: Master Pressure Fader + Surge / All Off
+    const masterCh = document.createElement('div');
+    masterCh.className = 'dmx-master-channel';
+    const masterHead = document.createElement('div');
+    masterHead.className = 'dmx-head';
+    const masterName = document.createElement('span');
+    masterName.className = 'dmx-name';
+    masterName.textContent = 'Master';
+    this.masterPctEl = document.createElement('span');
+    this.masterPctEl.className = 'dmx-pct mono';
+    this.masterPctEl.textContent = '100%';
+    masterHead.append(masterName, this.masterPctEl);
+
+    this.masterTrackEl = document.createElement('div');
+    this.masterTrackEl.className = 'dmx-fader-track';
+    this.masterTrackEl.setAttribute('role', 'slider');
+    this.masterTrackEl.tabIndex = 0;
+    this.masterTrackEl.setAttribute('aria-valuemin', '25');
+    this.masterTrackEl.setAttribute('aria-valuemax', '135');
+    this.masterTrackEl.setAttribute('aria-valuenow', '100');
+    this.masterTrackEl.setAttribute('aria-label', 'Master pressure percent');
+    this.masterFillEl = document.createElement('div');
+    this.masterFillEl.className = 'dmx-fader-fill';
+    this.masterThumbEl = document.createElement('div');
+    this.masterThumbEl.className = 'dmx-fader-thumb';
+    this.masterTrackEl.append(this.masterFillEl, this.masterThumbEl);
+
+    const setMasterPct = (pctVal: number) => {
+      const clamped = Math.round(Math.max(25, Math.min(135, pctVal)));
+      this.fountain.setMasterPressure(clamped / 100);
+      this.sliderPressure.value = String(clamped);
+      this.sliderPressure.style.setProperty('--control-value', String(clamped));
+      this.sliderPressure.setAttribute('aria-valuetext', `${clamped} percent`);
+      document.getElementById('out-pressure')!.textContent = `${clamped}%`;
+    };
+    attachVerticalFader(
+      this.masterTrackEl,
+      (norm) => setMasterPct(25 + norm * 110),
+      () => setMasterPct(100),
+      (delta) => setMasterPct(this.fountain.getMasterPressure() * 100 + delta * 100)
+    );
+
+    const masterActions = document.createElement('div');
+    masterActions.className = 'dmx-master-actions';
+    this.surgeBtn = document.createElement('button');
+    this.surgeBtn.type = 'button';
+    this.surgeBtn.className = 'dmx-surge-btn';
+    this.surgeBtn.textContent = 'SURGE';
+    this.surgeBtn.title = `Climax Surge (All ${TOTAL_NOZZLES} nozzles, Spacebar)`;
+    this.surgeBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.nudgeYouTubePlayIfWaiting();
       this.triggerClimaxUI();
     });
-    padsRow.appendChild(this.climaxPad);
+
+    const stopBtn = document.createElement('button');
+    stopBtn.type = 'button';
+    stopBtn.className = 'dmx-stop-btn';
+    stopBtn.textContent = 'ALL OFF';
+    stopBtn.title = 'Close all valves and zero all faders';
+    stopBtn.addEventListener('click', () => {
+      this.director.applyFormation('stop');
+      this.announce('All fountain valves closed');
+    });
+
+    masterActions.append(this.surgeBtn, stopBtn);
+    masterCh.append(masterHead, this.masterTrackEl, masterActions);
+    dmxDesk.appendChild(masterCh);
 
     // Palette Pills in Mixer Drawer
     const palWrap = document.getElementById('palette-pills')!;
@@ -428,17 +691,19 @@ export class ConsoleUI {
     this.showSelectEl.addEventListener('change', () => {
       const id = this.showSelectEl.value;
       this.selectedWelcomeShowId = id;
-      const mode = this.director.getMode();
-      this.director.startMode(mode === 'sandbox' ? 'director' : mode, id);
+      this.director.startMode('showcase', id);
       this.refreshModeLayout();
       this.syncControllerPills();
       this.syncShowMusic(this.director.getShow(), true);
-      this.announce(`Started show ${this.director.getShow().title}`);
+      this.announce(`Started auto show ${this.director.getShow().title}`);
     });
 
-    // Take Over Control in Showcase mode (preserve active YouTube/MP3 music!)
+    // Take Over Faders in Auto Show mode (preserve active YouTube/MP3 music and current jet levels!)
     this.takeoverBtn.addEventListener('click', () => {
-      this.switchMode('sandbox', true);
+      this.director.takeOverLiveControl();
+      this.refreshModeLayout();
+      this.syncControllerPills();
+      this.announce('Took over live DMX faders while music keeps playing');
     });
 
     // Camera presets in toolbar
@@ -626,18 +891,6 @@ export class ConsoleUI {
       this.sliderVolume.setAttribute('aria-valuetext', `${val} percent`);
     });
 
-    // Trigger Hold/Latch pills
-    document.querySelectorAll<HTMLButtonElement>('[data-trigger]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const latch = btn.dataset.trigger === 'latch';
-        this.director.setTriggerLatchMode(latch);
-        document.querySelectorAll<HTMLButtonElement>('[data-trigger]').forEach((b) => {
-          b.setAttribute('aria-pressed', String(b === btn));
-        });
-        this.announce(latch ? 'Latch toggle mode enabled' : 'Hold momentary mode enabled');
-      });
-    });
-
     // Fan nozzle style pills (V-Sheet, Peacock, Dual)
     document.querySelectorAll<HTMLButtonElement>('[data-fan]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -755,10 +1008,6 @@ export class ConsoleUI {
     });
 
     // Welcome Modal Actions
-    document.getElementById('start-director-btn')!.addEventListener('click', () => {
-      this.welcomeDialog.close('director');
-      this.startFromWelcome('director');
-    });
     document.getElementById('start-sandbox-btn')!.addEventListener('click', () => {
       this.welcomeDialog.close('sandbox');
       this.startFromWelcome('sandbox');
@@ -766,29 +1015,6 @@ export class ConsoleUI {
     document.getElementById('start-showcase-btn')!.addEventListener('click', () => {
       this.welcomeDialog.close('showcase');
       this.startFromWelcome('showcase');
-    });
-
-    // Results Modal Actions
-    document.getElementById('res-replay-btn')!.addEventListener('click', () => {
-      this.resultsDialog.close('replay');
-      this.director.startMode('director', this.director.getShow().id);
-      this.refreshModeLayout();
-      this.syncControllerPills();
-      this.syncShowMusic(this.director.getShow(), true);
-    });
-    document.getElementById('res-next-btn')!.addEventListener('click', () => {
-      this.resultsDialog.close('next');
-      const idx = SHOWS.findIndex((s) => s.id === this.director.getShow().id);
-      const nextShow = SHOWS[(idx + 1) % SHOWS.length];
-      this.showSelectEl.value = nextShow.id;
-      this.director.startMode('director', nextShow.id);
-      this.refreshModeLayout();
-      this.syncControllerPills();
-      this.syncShowMusic(this.director.getShow(), true);
-    });
-    document.getElementById('res-sandbox-btn')!.addEventListener('click', () => {
-      this.resultsDialog.close('sandbox');
-      this.switchMode('sandbox');
     });
 
     // Keyboard bindings (keys 1..9, 0 + Space)
@@ -1001,8 +1227,8 @@ export class ConsoleUI {
       this.drawerToggleBtn.setAttribute('aria-expanded', 'false');
     }
     this.deckToggleBtn.setAttribute('aria-pressed', String(visible));
-    this.deckToggleBtn.textContent = visible ? 'Pads: On' : 'Pads: Off';
-    this.announce(visible ? 'Bottom fountain pads shown' : 'Bottom fountain pads hidden for unobstructed view');
+    this.deckToggleBtn.textContent = visible ? 'Desk: On' : 'Desk: Off';
+    this.announce(visible ? 'Bottom DMX fader desk shown' : 'Bottom DMX fader desk hidden for unobstructed view');
   }
 
   private startFromWelcome(mode: GameMode): void {
@@ -1052,20 +1278,9 @@ export class ConsoleUI {
 
     if (mode === 'sandbox') {
       this.showHudEl.setAttribute('hidden', '');
-      this.cueWrapEl.setAttribute('hidden', '');
       this.takeoverBtn.setAttribute('hidden', '');
-    } else if (mode === 'director') {
-      this.showHudEl.removeAttribute('hidden');
-      this.scoreReadoutEl.removeAttribute('hidden');
-      this.cueWrapEl.removeAttribute('hidden');
-      this.takeoverBtn.setAttribute('hidden', '');
-      this.mixerDrawerEl.setAttribute('hidden', '');
-      this.drawerToggleBtn.setAttribute('aria-expanded', 'false');
     } else {
-      // showcase
       this.showHudEl.removeAttribute('hidden');
-      this.scoreReadoutEl.setAttribute('hidden', '');
-      this.cueWrapEl.setAttribute('hidden', '');
       this.takeoverBtn.removeAttribute('hidden');
       this.mixerDrawerEl.setAttribute('hidden', '');
       this.drawerToggleBtn.setAttribute('aria-expanded', 'false');
@@ -1266,20 +1481,6 @@ export class ConsoleUI {
     this.liveStatusEl.textContent = msg;
   }
 
-  showResults(results: ShowResults): void {
-    document.getElementById('res-rank')!.textContent = results.rank;
-    document.getElementById('res-score')!.textContent = results.score.toLocaleString();
-    document.getElementById('res-acc')!.textContent = `${results.accuracy}%`;
-    document.getElementById('res-combo')!.textContent = `${results.maxCombo}x`;
-    document.getElementById('res-hype')!.textContent = `${results.peakHype}%`;
-    document.getElementById(
-      'res-breakdown'
-    )!.textContent = `PERFECT ${results.perfectCount}  ·  GREAT ${results.greatCount}  ·  GOOD ${results.goodCount}  ·  MISS ${results.missCount}`;
-    if (!this.resultsDialog.open) {
-      this.resultsDialog.showModal();
-    }
-  }
-
   update(dt: number): void {
     // Handle Q / E smooth manual Swing Whip aim steering
     if (this.activeQKey || this.activeEKey) {
@@ -1365,21 +1566,49 @@ export class ConsoleUI {
     const pressures = this.fountain.getAllCurrentPressures();
     const pal = this.fountain.getPalette();
 
-    // Update all 10 Pad meters & active glow
+    // Update 10-Channel DMX Fader Desk (live motorized faders in Auto Show mode)
+    const isAutoShow = hud.mode === 'showcase';
+    const currentModes: Partial<Record<typeof BANK_ORDER[number], string>> = {
+      punch: this.fountain.getPunchPattern(),
+      fan: this.fountain.getFanStyle(),
+      matrix: this.fountain.getChaseMode(),
+      swing: this.fountain.getSwingMode(),
+      arch: this.fountain.getArchMode(),
+      wiggle: this.fountain.getWiggleMode(),
+      circle: this.fountain.getCircleMode(),
+    };
+
     for (let i = 0; i < BANK_ORDER.length; i++) {
-      const pad = this.padElements[i];
-      const fill = this.padMeterFills[i];
-      const p = Math.min(1, pressures[i]);
-      const isPressed = hud.heldBanks[i] || (hud.triggerLatchMode && hud.latchedBanks[i]) || p > 0.15;
-      pad.classList.toggle('active', isPressed);
-      const c = pal.colors[i % 3];
-      pad.style.setProperty('--pad-color', c);
-      fill.style.width = `${Math.round(p * 100)}%`;
+      const bankId = BANK_ORDER[i];
+      const ch = this.dmxChannels[i];
+      if (!ch) continue;
+      const liveP = Math.max(0, Math.min(1, pressures[i]));
+      const thumbPos = isAutoShow ? liveP : Math.max(0, Math.min(1, hud.manualLevels[i] ?? 0));
+      const pctNum = Math.round(liveP * 100);
+      const isLatched = !isAutoShow && (hud.manualLevels[i] ?? 0) > 0.01;
+      const isActive = isLatched || hud.heldBanks[i] || liveP > 0.08;
+
+      ch.root.classList.toggle('active', isActive);
+      ch.root.style.setProperty('--ch-color', pal.colors[i % 3]);
+      ch.fill.style.height = `${Math.round(liveP * 100)}%`;
+      ch.thumb.style.bottom = `${Math.round(thumbPos * 100)}%`;
+      ch.pct.textContent = `${pctNum}%`;
+      ch.track.setAttribute('aria-valuenow', String(Math.round(thumbPos * 100)));
+      ch.latchBtn.setAttribute('aria-pressed', String(isLatched));
+
+      if (ch.modeSelect && currentModes[bankId] && ch.modeSelect.value !== currentModes[bankId]) {
+        ch.modeSelect.value = currentModes[bankId]!;
+      }
     }
 
-    const climaxActive = this.climaxFlashTimer > 0;
-    this.climaxPad.classList.toggle('active', climaxActive);
-    this.climaxMeterFill.style.width = climaxActive ? '100%' : `${Math.round(this.fountain.getTotalFlow() * 75)}%`;
+    // Update Master Pressure vertical fader & Surge flash
+    const masterPct = Math.round(this.fountain.getMasterPressure() * 100);
+    const masterNorm = Math.max(0, Math.min(1, (masterPct - 25) / 110));
+    this.masterFillEl.style.height = `${Math.round(masterNorm * 100)}%`;
+    this.masterThumbEl.style.bottom = `${Math.round(masterNorm * 100)}%`;
+    this.masterPctEl.textContent = `${masterPct}%`;
+    this.masterTrackEl.setAttribute('aria-valuenow', String(masterPct));
+    this.surgeBtn.classList.toggle('active', this.climaxFlashTimer > 0);
 
     // Update Recorder & Replay button state
     if (!hud.isReplaying && this.playRecBtn.getAttribute('aria-pressed') === 'true') {
@@ -1387,272 +1616,13 @@ export class ConsoleUI {
     }
     this.playRecBtn.setAttribute('aria-disabled', String(!hud.hasRecording));
 
-    if (hud.mode !== 'sandbox') {
-      this.hudScoreEl.textContent = String(hud.score).padStart(6, '0');
-      this.hudComboEl.textContent = `${hud.combo}x`;
-      this.hudHypeEl.style.width = `${Math.round(hud.hype * 100)}%`;
+    // Update Auto Show progress bar & elapsed/total time
+    if (isAutoShow) {
+      const secPerBeat = 60 / hud.show.bpm;
+      const totalSec = hud.show.totalBeats * secPerBeat;
+      const curSec = Math.max(0, Math.min(totalSec, hud.currentBeat * secPerBeat));
+      this.hudShowTimeEl.textContent = `${this.formatAudioTime(curSec)} / ${this.formatAudioTime(totalSec)}`;
+      this.hudShowProgressFillEl.style.width = `${Math.round(hud.showProgress * 100)}%`;
     }
-
-    if (hud.mode === 'director') {
-      this.renderCueHighway(hud.currentBeat, hud.show.bpm);
-    }
-  }
-
-  private renderCueHighway(currentBeat: number, bpm: number): void {
-    const rect = this.cueCanvas.getBoundingClientRect();
-    if (rect.width < 10 || rect.height < 10) return;
-
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.round(rect.width * dpr);
-    const targetH = Math.round(rect.height * dpr);
-    if (this.cueCanvas.width !== targetW || this.cueCanvas.height !== targetH) {
-      this.cueCanvas.width = targetW;
-      this.cueCanvas.height = targetH;
-    }
-
-    const ctx = this.cueCtx;
-    ctx.save();
-    ctx.scale(dpr, dpr);
-
-    const w = rect.width;
-    const h = rect.height;
-    ctx.clearRect(0, 0, w, h);
-
-    // Measure actual DOM bounds of the 11 console pads so highway lanes align pixel-for-pixel
-    const unitW = w / 11.18;
-    const headers = [
-      '1 PUNCH',
-      '2 FAN',
-      '3 MATRIX',
-      '4 SWING',
-      '5 RING',
-      '6 GEYSER',
-      '7 SCREEN',
-      '8 ARCH',
-      '9 WIGGLE',
-      '0 CIRCLE',
-      'SPACE',
-    ];
-    const pressures = this.fountain.getAllCurrentPressures();
-    const hud = this.director.getHUDState();
-    const pal = this.fountain.getPalette();
-
-    const laneBounds: {
-      x: number;
-      w: number;
-      color: string;
-      header: string;
-      keyLabel: string;
-      active: boolean;
-    }[] = [];
-
-    for (let i = 0; i < BANK_ORDER.length; i++) {
-      const pr = this.padElements[i]?.getBoundingClientRect();
-      const lx = pr && pr.width >= 10 ? pr.left - rect.left : i * unitW;
-      const lw = pr && pr.width >= 10 ? pr.width : unitW;
-      laneBounds.push({
-        x: lx,
-        w: lw,
-        color: pal.colors[i % 3],
-        header: headers[i],
-        keyLabel: FOUNTAIN_BANKS[i].key,
-        active:
-          hud.heldBanks[i] ||
-          (hud.triggerLatchMode && hud.latchedBanks[i]) ||
-          pressures[i] > 0.15,
-      });
-    }
-
-    const cr = this.climaxPad?.getBoundingClientRect();
-    laneBounds.push({
-      x: cr && cr.width >= 10 ? cr.left - rect.left : BANK_ORDER.length * unitW,
-      w: cr && cr.width >= 10 ? cr.width : 1.18 * unitW,
-      color: '#e8b85c',
-      header: headers[BANK_ORDER.length],
-      keyLabel: 'SPACE',
-      active: this.climaxFlashTimer > 0,
-    });
-
-    const headerH = 15;
-    const trackTop = 16;
-    const hitY = h - 13;
-    const secPerBeat = 60 / bpm;
-    const lookAheadSec = 1.9;
-    const pixelsPerSec = (hitY - trackTop) / lookAheadSec;
-
-    // Active column glow
-    for (const lb of laneBounds) {
-      if (!lb.active) continue;
-      ctx.fillStyle = lb.color;
-      ctx.globalAlpha = 0.08;
-      ctx.fillRect(lb.x, headerH, lb.w, h - headerH);
-      ctx.globalAlpha = 1;
-    }
-
-    // Subtle vertical lane dividers centered in pad gutters
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < laneBounds.length; i++) {
-      const divX = (laneBounds[i - 1].x + laneBounds[i - 1].w + laneBounds[i].x) * 0.5;
-      ctx.beginPath();
-      ctx.moveTo(divX, 0);
-      ctx.lineTo(divX, h);
-      ctx.stroke();
-    }
-
-    // Top Lane Headers
-    ctx.fillStyle = 'rgba(5, 10, 18, 0.44)';
-    ctx.fillRect(0, 0, w, headerH);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-    ctx.beginPath();
-    ctx.moveTo(0, headerH);
-    ctx.lineTo(w, headerH);
-    ctx.stroke();
-
-    ctx.font = '700 8.5px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const lb of laneBounds) {
-      ctx.fillStyle = lb.active ? '#ffffff' : lb.color;
-      ctx.globalAlpha = lb.active ? 1 : 0.88;
-      ctx.fillText(lb.header, lb.x + lb.w / 2, headerH / 2 + 0.5, Math.max(12, lb.w - 6));
-      ctx.globalAlpha = 1;
-    }
-
-    // Beat measure horizontal grid lines
-    const minBeat = Math.floor(currentBeat);
-    const maxBeat = Math.ceil(currentBeat + lookAheadSec / secPerBeat);
-    for (let b = minBeat; b <= maxBeat; b++) {
-      const timeDelta = (b - currentBeat) * secPerBeat;
-      const y = hitY - timeDelta * pixelsPerSec;
-      if (y < trackTop || y > h) continue;
-      ctx.strokeStyle = b % 4 === 0 ? 'rgba(232, 184, 92, 0.24)' : 'rgba(255, 255, 255, 0.07)';
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-
-    // Receptor Hit Line & glowing active lane targets
-    ctx.strokeStyle = 'rgba(56, 212, 232, 0.55)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(0, hitY);
-    ctx.lineTo(w, hitY);
-    ctx.stroke();
-
-    for (const lb of laneBounds) {
-      const rx = lb.x + 5;
-      const rw = Math.max(12, lb.w - 10);
-      ctx.beginPath();
-      ctx.roundRect(rx, hitY - 6, rw, 12, 4);
-      if (lb.active) {
-        ctx.fillStyle = lb.color;
-        ctx.globalAlpha = 0.34;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-        ctx.fill();
-        ctx.strokeStyle = lb.color;
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
-      }
-    }
-
-    // Render Upcoming Cues
-    const cues = this.director.getActiveCues();
-    for (const cue of cues) {
-      if (cue.resolved && !cue.holding) continue;
-      const timeUntil = (cue.beat - currentBeat) * secPerBeat;
-      if (timeUntil > lookAheadSec + 0.3 || timeUntil < -0.5) continue;
-
-      const laneIdx = cue.bank === 'climax' ? BANK_ORDER.length : BANK_ORDER.indexOf(cue.bank);
-      const lb = laneBounds[laneIdx];
-      const y = hitY - timeUntil * pixelsPerSec;
-
-      // Hold tail
-      if (cue.type === 'hold' && cue.durationBeats > 1) {
-        const tailH = cue.durationBeats * secPerBeat * pixelsPerSec;
-        const tailTop = Math.max(trackTop, y - tailH);
-        const tailBottom = Math.min(hitY, y);
-        if (tailBottom > tailTop) {
-          ctx.fillStyle = lb.color;
-          ctx.globalAlpha = 0.28;
-          ctx.fillRect(lb.x + lb.w * 0.32, tailTop, lb.w * 0.36, tailBottom - tailTop);
-          ctx.globalAlpha = 1;
-        }
-      }
-
-      // 14px Cue capsule with descriptive movement label
-      const padH = cue.type === 'climax' ? 15 : 14;
-      const pillW = Math.max(16, lb.w - 10);
-      const pillX = lb.x + (lb.w - pillW) * 0.5;
-      const pillY = Math.max(trackTop + 1, Math.min(h - padH - 2, y - padH / 2));
-
-      ctx.fillStyle = lb.color;
-      ctx.beginPath();
-      ctx.roundRect(pillX, pillY, pillW, padH, 5);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(4, 8, 16, 0.72)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      const pillText = cue.label ?? (cue.type === 'climax' ? 'SPACE · SURGE' : lb.keyLabel);
-      ctx.fillStyle = '#070d16';
-      ctx.font = '700 8.5px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(pillText, lb.x + lb.w / 2, pillY + padH / 2 + 0.5, Math.max(12, pillW - 6));
-    }
-
-    // Floating Judgment Callouts
-    const nowMs = performance.now();
-    for (const c of this.director.getCallouts()) {
-      const age = (nowMs - c.timestamp) / 850;
-      const lb = laneBounds[Math.min(8, Math.max(0, c.laneIndex))];
-      const y = Math.max(trackTop + 7, hitY - 12 - age * 22);
-      ctx.globalAlpha = Math.max(0, 1 - age);
-      ctx.fillStyle =
-        c.judgment === 'perfect'
-          ? '#ffd46e'
-          : c.judgment === 'great'
-          ? '#38d4e8'
-          : c.judgment === 'good'
-          ? '#35e0a1'
-          : '#ff7b6b';
-      ctx.font = '700 11px "Outfit", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(c.text, lb.x + lb.w / 2, y);
-      ctx.globalAlpha = 1;
-    }
-
-    // Waiting-for-YouTube overlay prompt when paused/cued
-    if (this.audio.isExternalClockPaused() && this.currentMusicSource === 'youtube') {
-      const waitMsg = this.yt.hasUserPlayedOnce()
-        ? '❚❚ YouTube Paused — Click ▶ in video to resume Director cues'
-        : '▶ Click Play in YouTube video (or press 1–0 / Offline Synth) to start beat cues';
-      ctx.font = '600 10.5px "Outfit", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const boxW = Math.min(w - 24, ctx.measureText(waitMsg).width + 28);
-      const boxH = 22;
-      const boxX = (w - boxW) * 0.5;
-      const boxY = headerH + (hitY - headerH) * 0.42 - boxH * 0.5;
-      ctx.fillStyle = 'rgba(6, 12, 22, 0.72)';
-      ctx.beginPath();
-      ctx.roundRect(boxX, boxY, boxW, boxH, 7);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(56, 212, 232, 0.6)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = '#e8f4fc';
-      ctx.fillText(waitMsg, w * 0.5, boxY + boxH * 0.5 + 0.5, boxW - 16);
-    }
-
-    ctx.restore();
   }
 }

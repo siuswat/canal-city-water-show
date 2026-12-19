@@ -1,4 +1,4 @@
-import { AudioEnergy, DrumHit, HitJudgment, ShowDefinition, SynthNote } from '../types/fountain';
+import { AudioEnergy, DrumHit, ShowDefinition, SynthNote } from '../types/fountain';
 
 function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -489,39 +489,6 @@ export class AudioEngine {
     );
 
     return { text, muted: this.muted, speechSupported };
-  }
-
-  playHitFeedback(judgment: HitJudgment): void {
-    if (!this.ctx || !this.compressor || this.muted) return;
-    const now = this.ctx.currentTime;
-
-    if (judgment === 'miss') {
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(110, now);
-      osc.frequency.exponentialRampToValueAtTime(65, now + 0.12);
-      g.gain.setValueAtTime(0.08, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-      osc.connect(g);
-      g.connect(this.compressor);
-      osc.start(now);
-      osc.stop(now + 0.15);
-      return;
-    }
-
-    const freq = judgment === 'perfect' ? 1046.5 : judgment === 'great' ? 880 : 659.25;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, now);
-    g.gain.setValueAtTime(judgment === 'perfect' ? 0.1 : 0.07, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-    osc.connect(g);
-    g.connect(this.compressor);
-    if (this.reverbSend) g.connect(this.reverbSend);
-    osc.start(now);
-    osc.stop(now + 0.16);
   }
 
   playCrowdCheer(intensity = 0.8): void {

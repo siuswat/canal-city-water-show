@@ -18,7 +18,7 @@ export type PaletteId =
   | 'emerald'
   | 'prism';
 
-export type GameMode = 'director' | 'sandbox' | 'showcase';
+export type GameMode = 'sandbox' | 'showcase';
 export type TimeOfDay = 'night' | 'dusk' | 'day';
 export type CameraPreset = 'stage' | 'nozzle' | 'balcony' | 'atrium' | 'auto';
 export type ProjectionTheme = 'hakata' | 'cyber' | 'aurora' | 'fireworks' | 'off';
@@ -32,7 +32,6 @@ export type WiggleMode = 'wave' | 'mirror' | 'twist';
 export type CircleMode = 'crown' | 'spin' | 'spiral' | 'bloom';
 export type FormationId = 'finale' | 'fan-punch' | 'side-arch' | 'whip-cross' | 'aquatree' | 'stop';
 export type MusicSourceMode = 'builtin' | 'youtube' | 'audiofile';
-export type HitJudgment = 'perfect' | 'great' | 'good' | 'miss';
 
 export interface FountainBankSpec {
   id: BankId;
@@ -379,28 +378,6 @@ export interface RecordedEvent {
   bank?: BankId;
   value?: number;
   strValue?: string;
-}
-
-export interface ShowResults {
-  showId: string;
-  showTitle: string;
-  score: number;
-  maxCombo: number;
-  accuracy: number;
-  peakHype: number;
-  rank: 'S' | 'A' | 'B' | 'C';
-  perfectCount: number;
-  greatCount: number;
-  goodCount: number;
-  missCount: number;
-}
-
-export interface JudgmentCallout {
-  id: number;
-  judgment: HitJudgment;
-  text: string;
-  laneIndex: number;
-  timestamp: number;
 }
 
 export interface AudioEnergy {
