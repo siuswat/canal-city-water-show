@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const MAX_RIPPLES = 16;
-const BANK_COUNT = 8;
+const BANK_COUNT = 10;
 
 export class WaterSurface {
   readonly mesh: THREE.Mesh;
@@ -19,6 +19,8 @@ export class WaterSurface {
     new THREE.Vector3(0, 0, -3.3),     // super geyser
     new THREE.Vector3(0, 0, -6.5),     // water screen
     new THREE.Vector3(0, 0, -0.8),     // side long arches
+    new THREE.Vector3(0, 0, 2.9),      // wiggle fans
+    new THREE.Vector3(0, 0, -0.35),    // circle crown
   ];
   private readonly bankColors: THREE.Color[] = Array.from(
     { length: BANK_COUNT },
@@ -76,9 +78,9 @@ export class WaterSurface {
         uniform vec3 uSunColor;
         uniform vec3 uSunPos;
         uniform vec4 uRipples[16];
-        uniform vec3 uBankPos[8];
-        uniform vec3 uBankColor[8];
-        uniform float uBankIntensity[8];
+        uniform vec3 uBankPos[10];
+        uniform vec3 uBankColor[10];
+        uniform float uBankIntensity[10];
         uniform vec3 uPanoramaTint;
 
         varying vec3 vWorldPos;
@@ -162,14 +164,14 @@ export class WaterSurface {
           float spec = pow(ndh, 96.0);
           color += uSunColor * spec * mix(0.85, 0.65, uDayFactor);
 
-          // 8 Underwater LED Illumination Zones + caustic sparkle
+          // 10 Underwater LED Illumination Zones + caustic sparkle
           float ledGlowFactor = mix(1.25, 0.35, uDayFactor);
-          for (int i = 0; i < 8; i++) {
+          for (int i = 0; i < 10; i++) {
             float inten = uBankIntensity[i];
             if (inten > 0.01) {
               vec2 diff = vWorldPos.xz - uBankPos[i].xz;
-              // Wider spread along X for fan/matrix/screen/side-arch banks
-              float scaleX = (i == 1 || i == 2 || i == 6 || i == 7) ? 0.045 : 0.095;
+              // Wider spread along X for fan/matrix/screen/side-arch/wiggle banks; circular for circle crown
+              float scaleX = (i == 1 || i == 2 || i == 6 || i == 7 || i == 8) ? 0.045 : (i == 9 ? 0.075 : 0.095);
               float distSq = diff.x * diff.x * scaleX + diff.y * diff.y * 0.18;
               float pool = exp(-distSq * 0.72) * inten;
               float caustic = 0.72 + 0.28 * sin(wData.z * 28.0 + float(i) * 1.7 + uTime * 3.0);

@@ -14,7 +14,7 @@ import {
  * - 0:32–0:44 Twin tall flanking columns & low dance
  * - 0:44–1:16 Chorus 1 Punch Shooters + Side Long Arches
  * - 1:58–2:20 Iconic Left-to-Right & Right-to-Left solo 35m Side Long Arch sweeps
- * - 3:30–3:46 Dual Crossing Side Long Arches + 101-Nozzle Grand Finale
+ * - 3:30–3:46 Dual Crossing Side Long Arches + 129-Nozzle Grand Finale
  */
 function buildNewGenesisShow(): ShowDefinition {
   const bpm = 136;
@@ -126,30 +126,32 @@ function buildNewGenesisShow(): ShowDefinition {
       chaseMode: 'center-out',
       punchOnBeats: [0],
       bannerTitle: 'ADO — 新時代 (NEW GENESIS)',
-      bannerSubtitle: 'Real Track Sync · 101 Canal City Nozzles',
+      bannerSubtitle: 'Real Track Sync · 129 Canal City Nozzles',
     },
     {
-      // 0:22–0:32 Verse 1 Build: S-Whips, Rings & Matrix Wave
+      // 0:22–0:32 Verse 1 Build: S-Whips, Wiggle Fans, Rings & Matrix Wave
       beat: 32,
       durationBeats: 24,
-      banks: { matrix: 0.8, swing: 0.8, fan: 0.85, ring: 0.7, screen: 0.85 },
+      banks: { matrix: 0.8, swing: 0.8, fan: 0.85, ring: 0.7, screen: 0.85, wiggle: 0.85 },
       fanStyle: 'dual',
       swingMode: 'whip',
       chaseMode: 'ltr',
+      wiggleMode: 'wave',
     },
     {
-      // 0:32–0:44 Twin tall flanking plumes, Straight Wall & Punch Pairs
+      // 0:32–0:44 Twin tall flanking plumes, Straight Wall, Circle Crown & Punch Pairs
       beat: 56,
       durationBeats: 28,
-      banks: { matrix: 0.92, geyser: 0.88, punch: 0.82, fan: 0.9, screen: 0.9 },
+      banks: { matrix: 0.92, geyser: 0.88, punch: 0.82, fan: 0.9, screen: 0.9, circle: 0.85 },
       fanStyle: 'peacock',
       punchPattern: 'center-pair',
       swingMode: 'fan',
       chaseMode: 'center-out',
+      circleMode: 'crown',
       punchOnBeats: [0, 2],
     },
     {
-      // 0:44–1:16 Chorus 1: Punch Shooters + Sweeping Side Long Arches
+      // 0:44–1:16 Chorus 1: Punch Shooters + Wiggle Fans + Circle Crown + Side Arches
       beat: 84,
       durationBeats: 72,
       banks: {
@@ -161,39 +163,46 @@ function buildNewGenesisShow(): ShowDefinition {
         geyser: 0.9,
         screen: 0.9,
         arch: 0.92,
+        wiggle: 0.92,
+        circle: 0.9,
       },
       fanStyle: 'dual',
       punchPattern: 'volley',
       swingMode: 'cross',
       archMode: 'sweep',
       chaseMode: 'wave',
+      wiggleMode: 'mirror',
+      circleMode: 'spin',
       punchOnBeats: [0, 2],
       climax: true,
       bannerTitle: 'NEW GENESIS CHORUS',
-      bannerSubtitle: 'Punch Shooters & Sweeping Side Arches',
+      bannerSubtitle: 'Punch Shooters, Wiggle Fans & Circle Crown',
     },
     {
       // 1:16–1:58 Verse 2 / Dance Break
       beat: 156,
       durationBeats: 96,
-      banks: { fan: 0.84, matrix: 0.78, swing: 0.88, ring: 0.85, screen: 0.88, punch: 0.75 },
+      banks: { fan: 0.84, matrix: 0.78, swing: 0.88, ring: 0.85, screen: 0.88, punch: 0.75, wiggle: 0.88, circle: 0.78 },
       palette: 'prism',
       projection: 'aurora',
       fanStyle: 'peacock',
       swingMode: 'whip',
       chaseMode: 'rtl',
+      wiggleMode: 'twist',
+      circleMode: 'spiral',
       punchOnBeats: [0],
     },
     {
       // 1:58–2:09 Left-side solo 35m Long Side Arch sweep over low dancing jets
       beat: 252,
       durationBeats: 24,
-      banks: { arch: 1.0, fan: 0.72, matrix: 0.45, screen: 0.8 },
+      banks: { arch: 1.0, fan: 0.72, matrix: 0.45, screen: 0.8, wiggle: 0.65 },
       palette: 'neogenesis',
       projection: 'cyber',
       archMode: 'left',
       fanStyle: 'sheet',
       chaseMode: 'ltr',
+      wiggleMode: 'wave',
       bannerTitle: 'SIDE ARCH SOLO — LEFT TO RIGHT',
       bannerSubtitle: '35m Outer Cannon Spanning the Canal',
     },
@@ -201,14 +210,15 @@ function buildNewGenesisShow(): ShowDefinition {
       // 2:09–2:22 Right-side answering 35m Long Side Arch sweep
       beat: 276,
       durationBeats: 26,
-      banks: { arch: 1.0, fan: 0.75, matrix: 0.5, swing: 0.65, screen: 0.8 },
+      banks: { arch: 1.0, fan: 0.75, matrix: 0.5, swing: 0.65, screen: 0.8, circle: 0.72 },
       archMode: 'right',
       fanStyle: 'dual',
       swingMode: 'fan',
       chaseMode: 'rtl',
+      circleMode: 'spin',
     },
     {
-      // 2:22–3:08 Calm Bridge: Aqua Screen projection, Peacock Fans, Bouquet Rings & gentle swells
+      // 2:22–3:08 Calm Bridge: Aqua Screen projection, Circle Crown, Peacock Fans & gentle swells
       beat: 302,
       durationBeats: 106,
       banks: {
@@ -219,6 +229,7 @@ function buildNewGenesisShow(): ShowDefinition {
         swing: 0.68,
         geyser: 0.6,
         arch: 0.55,
+        circle: 0.92,
       },
       palette: 'sakura',
       projection: 'aurora',
@@ -226,11 +237,12 @@ function buildNewGenesisShow(): ShowDefinition {
       swingMode: 'wave',
       archMode: 'alternate',
       chaseMode: 'center-out',
+      circleMode: 'bloom',
       bannerTitle: 'GLOWING CANAL BRIDGE',
-      bannerSubtitle: 'Aqua Screen Projection & Shimmering Rings',
+      bannerSubtitle: 'Aqua Screen Projection & Circle Crown',
     },
     {
-      // 3:08–3:30 Final Crescendo: Straight Matrix Wall rising with Punch Volleys
+      // 3:08–3:30 Final Crescendo: Straight Matrix Wall rising with Punch Volleys & Wiggle Fans
       beat: 408,
       durationBeats: 48,
       banks: {
@@ -242,6 +254,8 @@ function buildNewGenesisShow(): ShowDefinition {
         geyser: 0.9,
         screen: 0.92,
         arch: 0.92,
+        wiggle: 0.92,
+        circle: 0.95,
       },
       palette: 'neogenesis',
       projection: 'cyber',
@@ -250,13 +264,15 @@ function buildNewGenesisShow(): ShowDefinition {
       swingMode: 'cross',
       archMode: 'sweep',
       chaseMode: 'all',
+      wiggleMode: 'twist',
+      circleMode: 'spiral',
       punchOnBeats: [0, 2],
       climax: true,
       bannerTitle: 'FINAL CRESCENDO',
       bannerSubtitle: 'Straight Wall Rising into 3:30 Bridge',
     },
     {
-      // 3:30–3:46 Iconic Dual Crossing Side Long Arches + 101-Nozzle Grand Finale!
+      // 3:30–3:46 Iconic Dual Crossing Side Long Arches + 129-Nozzle Grand Finale!
       beat: 456,
       durationBeats: 42,
       banks: {
@@ -268,6 +284,8 @@ function buildNewGenesisShow(): ShowDefinition {
         geyser: 1.0,
         screen: 1.0,
         arch: 1.0,
+        wiggle: 1.0,
+        circle: 1.0,
       },
       palette: 'neogenesis',
       projection: 'fireworks',
@@ -276,10 +294,12 @@ function buildNewGenesisShow(): ShowDefinition {
       swingMode: 'cross',
       archMode: 'bridge',
       chaseMode: 'alternate',
+      wiggleMode: 'wave',
+      circleMode: 'crown',
       punchOnBeats: [0, 2],
       climax: true,
       bannerTitle: 'DUAL CROSSING ARCH FINALE',
-      bannerSubtitle: 'Both 35m Side Cannons × All 101 Nozzles',
+      bannerSubtitle: 'Both 35m Side Cannons × All 129 Nozzles',
     }
   );
 
@@ -303,8 +323,10 @@ function buildNewGenesisShow(): ShowDefinition {
 
   // 0:22–0:32 Verse 1 Build (Beats 32..56)
   push(32, 'swing', 4, 'hold', { swingMode: 'whip', label: '4 · S-WHIP' });
+  push(36, 'wiggle', 4, 'hold', { wiggleMode: 'wave', label: '9 · WIGGLE' });
   push(38, 'ring', 2.5, 'tap', { label: '5 · RING' });
   push(44, 'matrix', 4, 'hold', { chaseMode: 'ltr', label: '3 · MATRIX' });
+  push(48, 'circle', 4, 'hold', { circleMode: 'spin', label: '0 · CIRCLE' });
   push(50, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
 
   // 0:32–0:44 Pre-Chorus Flanking Pillars & Punch Pairs (Beats 56..84)
@@ -320,9 +342,11 @@ function buildNewGenesisShow(): ShowDefinition {
   push(90, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
   push(96, 'swing', 4, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
   push(104, 'arch', 5, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
+  push(108, 'circle', 4, 'hold', { circleMode: 'crown', label: '0 · CROWN' });
   push(112, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
   push(118, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
   push(124, 'arch', 5, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
+  push(128, 'wiggle', 4, 'hold', { wiggleMode: 'twist', label: '9 · TWIST' });
   push(132, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
   push(138, 'ring', 3, 'tap', { label: '5 · RING' });
   push(144, 'geyser', 4, 'hold', { label: '6 · GEYSER' });
@@ -332,11 +356,13 @@ function buildNewGenesisShow(): ShowDefinition {
   push(156, 'screen', 5, 'hold', { label: '7 · SCREEN' });
   push(164, 'swing', 4.5, 'hold', { swingMode: 'whip', label: '4 · S-WHIP' });
   push(172, 'fan', 4, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(176, 'wiggle', 4, 'hold', { wiggleMode: 'mirror', label: '9 · MIRROR' });
   push(180, 'ring', 3, 'tap', { label: '5 · RING' });
   push(188, 'matrix', 4.5, 'hold', { chaseMode: 'rtl', label: '3 · MATRIX' });
   push(196, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
   push(202, 'swing', 4.5, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
   push(210, 'fan', 4, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(214, 'circle', 4, 'hold', { circleMode: 'spiral', label: '0 · SPIRAL' });
   push(218, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
   push(226, 'ring', 3, 'tap', { label: '5 · RING' });
   push(234, 'matrix', 4.5, 'hold', { chaseMode: 'center-out', label: '3 · WALL' });
@@ -355,12 +381,14 @@ function buildNewGenesisShow(): ShowDefinition {
   // 2:22–3:08 Calm Bridge (Beats 302..408)
   push(302, 'screen', 6, 'hold', { label: '7 · SCREEN' });
   push(312, 'fan', 4.5, 'hold', { fanStyle: 'peacock', label: '2 · PEACOCK' });
+  push(318, 'circle', 5, 'hold', { circleMode: 'bloom', label: '0 · BLOOM' });
   push(322, 'ring', 3, 'tap', { label: '5 · RING' });
   push(330, 'swing', 5, 'hold', { swingMode: 'wave', label: '4 · S-WHIP' });
   push(340, 'matrix', 4.5, 'hold', { chaseMode: 'wave', label: '3 · MATRIX' });
   push(350, 'arch', 6, 'hold', { archMode: 'left', label: '8 · L-ARCH' });
   push(360, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
   push(370, 'fan', 4, 'hold', { fanStyle: 'sheet', label: '2 · V-FAN' });
+  push(374, 'wiggle', 4.5, 'hold', { wiggleMode: 'wave', label: '9 · WIGGLE' });
   push(378, 'ring', 3, 'tap', { label: '5 · RING' });
   push(386, 'arch', 6, 'hold', { archMode: 'right', label: '8 · R-ARCH' });
   push(396, 'punch', 1.5, 'tap', { punchPattern: 'center-pair', label: '1 · PAIR' });
@@ -369,8 +397,10 @@ function buildNewGenesisShow(): ShowDefinition {
   // 3:08–3:30 Final Crescendo Wall (Beats 408..456)
   push(408, 'matrix', 5, 'hold', { chaseMode: 'all', label: '3 · WALL' });
   push(416, 'fan', 4, 'hold', { fanStyle: 'dual', label: '2 · DUAL FAN' });
+  push(420, 'circle', 4, 'hold', { circleMode: 'crown', label: '0 · CIRCLE' });
   push(424, 'punch', 1.5, 'tap', { punchPattern: 'volley', label: '1 · VOLLEY' });
   push(430, 'swing', 4.5, 'hold', { swingMode: 'cross', label: '4 · CROSS' });
+  push(434, 'wiggle', 4, 'hold', { wiggleMode: 'twist', label: '9 · TWIST' });
   push(438, 'geyser', 4.5, 'hold', { label: '6 · GEYSER' });
   push(446, 'punch', 1.5, 'tap', { punchPattern: 'sweep-lr', label: '1 · SWEEP' });
 
@@ -524,11 +554,23 @@ function buildValkyrieShow(): ShowDefinition {
     {
       beat: 16,
       durationBeats: 48,
-      banks: { punch: 0.85, fan: 0.9, matrix: 0.85, swing: 0.95, ring: 0.75, screen: 0.8, arch: 0.82 },
+      banks: {
+        punch: 0.85,
+        fan: 0.9,
+        matrix: 0.85,
+        swing: 0.95,
+        ring: 0.75,
+        screen: 0.8,
+        arch: 0.82,
+        wiggle: 0.78,
+        circle: 0.72,
+      },
       fanStyle: 'dual',
       punchPattern: 'alternate',
       swingMode: 'whip',
       archMode: 'alternate',
+      wiggleMode: 'wave',
+      circleMode: 'spin',
       chaseMode: 'center-out',
       punchOnBeats: [0, 2],
       climax: true,
@@ -545,11 +587,15 @@ function buildValkyrieShow(): ShowDefinition {
         geyser: 0.85,
         screen: 0.85,
         arch: 0.92,
+        wiggle: 0.88,
+        circle: 0.85,
       },
       fanStyle: 'peacock',
       punchPattern: 'step',
       swingMode: 'cross',
       archMode: 'sweep',
+      wiggleMode: 'mirror',
+      circleMode: 'bloom',
       chaseMode: 'wave',
       punchOnBeats: [0, 2],
       bannerTitle: 'VALKYRIE CRESCENDO',
@@ -567,17 +613,21 @@ function buildValkyrieShow(): ShowDefinition {
         geyser: 1.0,
         screen: 0.95,
         arch: 1.0,
+        wiggle: 0.95,
+        circle: 1.0,
       },
       fanStyle: 'dual',
       punchPattern: 'volley',
       swingMode: 'whip',
       archMode: 'bridge',
+      wiggleMode: 'twist',
+      circleMode: 'crown',
       chaseMode: 'alternate',
       punchOnBeats: [0, 2],
       strobe: false,
       climax: true,
       bannerTitle: 'GRAND BRASS FINALE',
-      bannerSubtitle: 'All 101 Canal City Nozzles',
+      bannerSubtitle: 'All 129 Canal City Nozzles',
     }
   );
 
@@ -738,10 +788,14 @@ function buildGoodbyeShow(): ShowDefinition {
         geyser: 0.85,
         screen: 0.9,
         arch: 0.9,
+        wiggle: 0.72,
+        circle: 0.8,
       },
       fanStyle: 'dual',
       swingMode: 'cross',
       archMode: 'sweep',
+      wiggleMode: 'mirror',
+      circleMode: 'bloom',
       chaseMode: 'wave',
       punchOnBeats: [0],
     },
@@ -757,6 +811,8 @@ function buildGoodbyeShow(): ShowDefinition {
         geyser: 1.0,
         screen: 0.98,
         arch: 1.0,
+        wiggle: 0.9,
+        circle: 0.95,
       },
       palette: 'valkyrie',
       projection: 'fireworks',
@@ -764,11 +820,13 @@ function buildGoodbyeShow(): ShowDefinition {
       punchPattern: 'center-pair',
       swingMode: 'cross',
       archMode: 'bridge',
+      wiggleMode: 'wave',
+      circleMode: 'crown',
       chaseMode: 'center-out',
       punchOnBeats: [0, 2],
       climax: true,
       bannerTitle: 'SOARING ARIA FINALE',
-      bannerSubtitle: 'Dual Side Bridges & Super Geyser',
+      bannerSubtitle: 'Dual Side Bridges, Circle Crown & Super Geyser',
     }
   );
 
@@ -943,10 +1001,21 @@ function buildBlueDanubeShow(): ShowDefinition {
     {
       beat: 48,
       durationBeats: 48,
-      banks: { fan: 0.88, matrix: 0.8, swing: 0.9, ring: 0.85, screen: 0.85, arch: 0.82 },
+      banks: {
+        fan: 0.88,
+        matrix: 0.8,
+        swing: 0.9,
+        ring: 0.85,
+        screen: 0.85,
+        arch: 0.82,
+        wiggle: 0.72,
+        circle: 0.76,
+      },
       fanStyle: 'peacock',
       swingMode: 'cross',
       archMode: 'sweep',
+      wiggleMode: 'wave',
+      circleMode: 'spin',
       chaseMode: 'center-out',
       punchOnBeats: [0],
     },
@@ -962,16 +1031,20 @@ function buildBlueDanubeShow(): ShowDefinition {
         geyser: 0.85,
         screen: 0.9,
         arch: 0.95,
+        wiggle: 0.85,
+        circle: 0.95,
       },
       fanStyle: 'dual',
       punchPattern: 'center-pair',
       swingMode: 'wave',
       archMode: 'bridge',
+      wiggleMode: 'mirror',
+      circleMode: 'crown',
       chaseMode: 'wave',
       punchOnBeats: [0],
       climax: true,
       bannerTitle: 'DANUBE FINALE',
-      bannerSubtitle: 'Golden & Aqua Waltz Bloom × Side Bridges',
+      bannerSubtitle: 'Golden & Aqua Waltz Bloom × Circle Crown × Side Bridges',
     }
   );
 

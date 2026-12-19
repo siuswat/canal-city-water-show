@@ -319,7 +319,7 @@ select:focus-visible {
   flex-direction: column;
   gap: 4px;
   align-items: stretch;
-  width: min(1160px, 100%);
+  width: min(1248px, 100%);
   margin-inline: auto;
 }
 
@@ -563,8 +563,8 @@ kbd {
 
 .pads-row {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr)) 1.25fr;
-  gap: 5px;
+  grid-template-columns: repeat(10, minmax(0, 1fr)) 1.18fr;
+  gap: 4px;
 }
 
 .fountain-pad,
@@ -575,7 +575,7 @@ kbd {
   justify-content: space-between;
   align-items: stretch;
   text-align: left;
-  padding: 4px 6px;
+  padding: 4px 5px;
   min-block-size: 38px;
   border-radius: 8px;
   background: rgba(14, 21, 34, 0.72);
@@ -1082,7 +1082,7 @@ dialog h2 {
     grid-template-columns: 1fr 1fr;
   }
   .pads-row {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .deck-hint {
     display: none;
@@ -1106,7 +1106,7 @@ dialog h2 {
     grid-template-columns: 1fr;
   }
   .pads-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .fountain-pad,
   .climax-pad {

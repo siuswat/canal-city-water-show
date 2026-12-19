@@ -6,7 +6,9 @@ export type BankId =
   | 'ring'
   | 'geyser'
   | 'screen'
-  | 'arch';
+  | 'arch'
+  | 'wiggle'
+  | 'circle';
 
 export type PaletteId =
   | 'hakata'
@@ -26,6 +28,8 @@ export type PunchPattern = 'volley' | 'center-pair' | 'sweep-lr' | 'alternate' |
 export type SwingMode = 'whip' | 'cross' | 'fan' | 'wave' | 'manual';
 export type ArchMode = 'bridge' | 'sweep' | 'left' | 'right' | 'alternate';
 export type ChaseMode = 'wave' | 'ltr' | 'rtl' | 'center-out' | 'alternate' | 'all';
+export type WiggleMode = 'wave' | 'mirror' | 'twist';
+export type CircleMode = 'crown' | 'spin' | 'spiral' | 'bloom';
 export type FormationId = 'finale' | 'fan-punch' | 'side-arch' | 'whip-cross' | 'aquatree' | 'stop';
 export type MusicSourceMode = 'builtin' | 'youtube' | 'audiofile';
 export type HitJudgment = 'perfect' | 'great' | 'good' | 'miss';
@@ -52,6 +56,8 @@ export const BANK_ORDER: readonly BankId[] = [
   'geyser',
   'screen',
   'arch',
+  'wiggle',
+  'circle',
 ] as const;
 
 export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
@@ -159,9 +165,35 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     description:
       '4 outer left and right long-range parabolic cannons launching colossal 35m luminous water bridges all the way across the plaza.',
   },
+  {
+    id: 'wiggle',
+    index: 8,
+    name: 'Wiggle Fans',
+    jpName: 'スイングファン',
+    shortName: 'Wiggle Fans',
+    count: 6,
+    key: '9',
+    defaultColor: '#6ef2ff',
+    maxHeightMeters: 6,
+    description:
+      '6 motorized oscillating slit-fan nozzles rocking side-to-side to carve sweeping, twisting frothy water arches across the canal.',
+  },
+  {
+    id: 'circle',
+    index: 9,
+    name: 'Circle Crown',
+    jpName: '円形サークル噴水',
+    shortName: 'Circle Crown',
+    count: 22,
+    key: '0',
+    defaultColor: '#9ff5ff',
+    maxHeightMeters: 16,
+    description:
+      '22 vertical aerated jets arranged in a grand 360° outer circle (16) and concentric inner ring (6) over glowing circular submerged spotlights.',
+  },
 ] as const;
 
-export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 101
+export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 129
 
 export interface PaletteSpec {
   id: PaletteId;
@@ -264,6 +296,8 @@ export interface CueEvent {
   swingMode?: SwingMode;
   archMode?: ArchMode;
   chaseMode?: ChaseMode;
+  wiggleMode?: WiggleMode;
+  circleMode?: CircleMode;
 }
 
 export interface ChoreographyEvent {
@@ -276,6 +310,8 @@ export interface ChoreographyEvent {
   swingMode?: SwingMode;
   archMode?: ArchMode;
   chaseMode?: ChaseMode;
+  wiggleMode?: WiggleMode;
+  circleMode?: CircleMode;
   projection?: ProjectionTheme;
   strobe?: boolean;
   climax?: boolean;
@@ -329,6 +365,8 @@ export interface RecordedEvent {
     | 'swingMode'
     | 'archMode'
     | 'chaseMode'
+    | 'wiggleMode'
+    | 'circleMode'
     | 'formation'
     | 'aim';
   bank?: BankId;

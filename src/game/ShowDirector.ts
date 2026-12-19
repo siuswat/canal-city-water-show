@@ -7,6 +7,7 @@ import {
   BANK_ORDER,
   BankId,
   ChaseMode,
+  CircleMode,
   CueEvent,
   FanStyle,
   FormationId,
@@ -20,6 +21,7 @@ import {
   ShowDefinition,
   ShowResults,
   SwingMode,
+  WiggleMode,
 } from '../types/fountain';
 import { getShowById, SHOWS } from './shows';
 
@@ -80,12 +82,12 @@ export class ShowDirector {
   private lastShowcaseBeat = -1;
   private prevShowBeat = 0;
 
-  // Manual & Director sustain bank state (8 banks)
+  // Manual & Director sustain bank state (10 banks)
   private triggerLatchMode = false;
-  private heldBanks: boolean[] = new Array(8).fill(false);
-  private latchedBanks: boolean[] = new Array(8).fill(false);
-  private manualLevels: number[] = new Array(8).fill(1.0);
-  private directorSustainTimers: number[] = new Array(8).fill(0);
+  private heldBanks: boolean[] = new Array(BANK_ORDER.length).fill(false);
+  private latchedBanks: boolean[] = new Array(BANK_ORDER.length).fill(false);
+  private manualLevels: number[] = new Array(BANK_ORDER.length).fill(1.0);
+  private directorSustainTimers: number[] = new Array(BANK_ORDER.length).fill(0);
 
   // Sandbox Recorder
   private isRecording = false;
@@ -183,7 +185,7 @@ export class ShowDirector {
       this.isShowRunning = false;
       this.fountain.applyFormation('stop');
       this.fountain.setChaseMode('wave');
-      this.env.panorama.setBanner('LIVE CONSOLE', '101 Canal City Nozzles Ready', 2.4);
+      this.env.panorama.setBanner('LIVE CONSOLE', '129 Canal City Nozzles Ready', 2.4);
       return;
     }
 
@@ -265,11 +267,17 @@ export class ShowDirector {
           ? 2.6
           : bank === 'screen'
             ? 2.4
-            : bank === 'swing' || bank === 'fan' || bank === 'geyser' || bank === 'matrix'
-              ? 2.1
-              : bank === 'ring'
-                ? 1.8
-                : 0.42;
+            : bank === 'circle'
+              ? 2.2
+              : bank === 'swing' ||
+                  bank === 'fan' ||
+                  bank === 'geyser' ||
+                  bank === 'matrix' ||
+                  bank === 'wiggle'
+                ? 2.1
+                : bank === 'ring'
+                  ? 1.8
+                  : 0.42;
       const cueSustainSec = hitCue
         ? Math.max(defaultTapSec, Math.min(3.8, hitCue.durationBeats * secPerBeat))
         : defaultTapSec;
@@ -330,11 +338,17 @@ export class ShowDirector {
           ? 2.6
           : bank === 'screen'
             ? 2.4
-            : bank === 'swing' || bank === 'fan' || bank === 'geyser' || bank === 'matrix'
-              ? 2.1
-              : bank === 'ring'
-                ? 1.8
-                : 0.42;
+            : bank === 'circle'
+              ? 2.2
+              : bank === 'swing' ||
+                  bank === 'fan' ||
+                  bank === 'geyser' ||
+                  bank === 'matrix' ||
+                  bank === 'wiggle'
+                ? 2.1
+                : bank === 'ring'
+                  ? 1.8
+                  : 0.42;
       const cueSustainSec = hitCue
         ? Math.max(defaultTapSec, Math.min(3.5, hitCue.durationBeats * secPerBeat))
         : defaultTapSec;
@@ -362,7 +376,7 @@ export class ShowDirector {
     if (this.mode === 'sandbox') {
       this.recordEvent({ kind: 'climax' });
     } else if (this.mode === 'director' && this.isShowRunning) {
-      this.evaluateCueHit('climax', 8);
+      this.evaluateCueHit('climax', BANK_ORDER.length);
     }
 
     this.fountain.triggerClimaxSurge();
@@ -387,11 +401,11 @@ export class ShowDirector {
       this.latchedBanks.fill(false);
     } else if (this.mode === 'sandbox' && this.triggerLatchMode) {
       const map: Record<Exclude<FormationId, 'stop'>, boolean[]> = {
-        finale: [true, true, true, true, true, true, true, true],
-        'fan-punch': [true, true, true, false, true, false, true, false],
-        'side-arch': [false, true, true, false, true, true, true, true],
-        'whip-cross': [false, true, true, true, true, true, false, true],
-        aquatree: [false, true, true, false, true, true, true, false],
+        finale: [true, true, true, true, true, true, true, true, true, true],
+        'fan-punch': [true, true, true, false, true, false, true, false, true, true],
+        'side-arch': [false, true, true, false, true, true, true, true, true, true],
+        'whip-cross': [false, true, true, true, true, true, false, true, true, true],
+        aquatree: [false, true, true, false, true, true, true, false, false, true],
       };
       this.latchedBanks = [...map[formation]];
     }
@@ -446,6 +460,20 @@ export class ShowDirector {
     this.fountain.setArchMode(mode);
     if (this.mode === 'sandbox') {
       this.recordEvent({ kind: 'archMode', strValue: mode });
+    }
+  }
+
+  setWiggleMode(mode: WiggleMode): void {
+    this.fountain.setWiggleMode(mode);
+    if (this.mode === 'sandbox') {
+      this.recordEvent({ kind: 'wiggleMode', strValue: mode });
+    }
+  }
+
+  setCircleMode(mode: CircleMode): void {
+    this.fountain.setCircleMode(mode);
+    if (this.mode === 'sandbox') {
+      this.recordEvent({ kind: 'circleMode', strValue: mode });
     }
   }
 
@@ -527,7 +555,7 @@ export class ShowDirector {
   }
 
   private syncManualBankPressures(): void {
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < BANK_ORDER.length; i++) {
       const active = this.triggerLatchMode ? this.latchedBanks[i] : this.heldBanks[i];
       this.fountain.setBankTarget(BANK_ORDER[i], active ? this.manualLevels[i] : 0);
     }
@@ -535,9 +563,9 @@ export class ShowDirector {
 
   private playBankSfx(bank: BankId): void {
     if (bank === 'punch') this.audio.playPunchCannon(1.05, 4);
-    else if (bank === 'fan') this.audio.playFanWhoosh();
+    else if (bank === 'fan' || bank === 'wiggle') this.audio.playFanWhoosh();
     else if (bank === 'arch') this.audio.playArchRoar(1.0);
-    else if (bank === 'matrix' || bank === 'swing') this.audio.playMatrixSnap();
+    else if (bank === 'matrix' || bank === 'swing' || bank === 'circle') this.audio.playMatrixSnap();
   }
 
   private applyCueStyleOverrides(cue: ActiveCueState): void {
@@ -545,6 +573,8 @@ export class ShowDirector {
     if (cue.punchPattern) this.fountain.setPunchPattern(cue.punchPattern);
     if (cue.swingMode) this.fountain.setSwingMode(cue.swingMode);
     if (cue.archMode) this.fountain.setArchMode(cue.archMode);
+    if (cue.wiggleMode) this.fountain.setWiggleMode(cue.wiggleMode);
+    if (cue.circleMode) this.fountain.setCircleMode(cue.circleMode);
     if (cue.chaseMode) this.fountain.setChaseMode(cue.chaseMode);
   }
 
@@ -650,6 +680,10 @@ export class ShowDirector {
             this.fountain.setSwingMode(evt.strValue as SwingMode);
           } else if (evt.kind === 'archMode' && evt.strValue) {
             this.fountain.setArchMode(evt.strValue as ArchMode);
+          } else if (evt.kind === 'wiggleMode' && evt.strValue) {
+            this.fountain.setWiggleMode(evt.strValue as WiggleMode);
+          } else if (evt.kind === 'circleMode' && evt.strValue) {
+            this.fountain.setCircleMode(evt.strValue as CircleMode);
           } else if (evt.kind === 'chaseMode' && evt.strValue) {
             this.fountain.setChaseMode(evt.strValue as ChaseMode);
           } else if (evt.kind === 'aim' && evt.value !== undefined) {
@@ -674,6 +708,12 @@ export class ShowDirector {
         if (!this.heldBanks[7]) {
           this.fountain.setBankTarget('arch', energy.overall > 0.42 ? Math.min(1, energy.overall * 1.15) : 0);
         }
+        if (!this.heldBanks[8]) {
+          this.fountain.setBankTarget('wiggle', Math.min(1, 0.22 + energy.mid * 0.92));
+        }
+        if (!this.heldBanks[9]) {
+          this.fountain.setBankTarget('circle', Math.min(1, 0.28 + energy.overall * 1.0));
+        }
       }
     }
 
@@ -685,9 +725,10 @@ export class ShowDirector {
       this.fountain.setBankTarget('ring', breathe);
       this.fountain.setBankTarget('geyser', 0.65);
       this.fountain.setBankTarget('screen', 0.68);
+      this.fountain.setBankTarget('circle', breathe * 0.85);
     }
 
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < BANK_ORDER.length; i++) {
       if (this.directorSustainTimers[i] > 0) {
         this.directorSustainTimers[i] = Math.max(0, this.directorSustainTimers[i] - dt);
         if (this.directorSustainTimers[i] <= 0 && !this.heldBanks[i]) {
@@ -736,6 +777,8 @@ export class ShowDirector {
             if (ch.punchPattern) this.fountain.setPunchPattern(ch.punchPattern);
             if (ch.swingMode) this.fountain.setSwingMode(ch.swingMode);
             if (ch.archMode) this.fountain.setArchMode(ch.archMode);
+            if (ch.wiggleMode) this.fountain.setWiggleMode(ch.wiggleMode);
+            if (ch.circleMode) this.fountain.setCircleMode(ch.circleMode);
             if (ch.chaseMode) this.fountain.setChaseMode(ch.chaseMode);
             if (ch.strobe !== undefined) this.fountain.setStrobe(ch.strobe);
             if (ch.bannerTitle) {
@@ -799,7 +842,7 @@ export class ShowDirector {
                 this.missCount++;
                 this.combo = 0;
                 this.hype = Math.max(0.1, this.hype - 0.05);
-                const lane = cue.bank === 'climax' ? 8 : BANK_ORDER.indexOf(cue.bank);
+                const lane = cue.bank === 'climax' ? BANK_ORDER.length : BANK_ORDER.indexOf(cue.bank);
                 this.pushCallout('miss', 'MISS', lane);
                 this.audio.playHitFeedback('miss');
               }

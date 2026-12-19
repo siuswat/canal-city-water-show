@@ -9,6 +9,7 @@ import {
   BANK_ORDER,
   CameraPreset,
   ChaseMode,
+  CircleMode,
   COLOR_PALETTES,
   FanStyle,
   FormationId,
@@ -22,6 +23,7 @@ import {
   ShowResults,
   SwingMode,
   TimeOfDay,
+  WiggleMode,
   YOUTUBE_PRESETS,
 } from '../types/fountain';
 
@@ -258,9 +260,9 @@ export class ConsoleUI {
       this.ytPresetsEl.appendChild(btn);
     });
 
-    // Build 8 Compact Fountain Pads + Space Climax Pad (9 total)
+    // Build 10 Compact Fountain Pads + Space Climax Pad (11 total)
     const padsRow = document.getElementById('pads-row')!;
-    const compactNames = ['Punch', 'Fans', 'Matrix', 'Swing', 'Ring', 'Geyser', 'Screen', 'Arches'];
+    const compactNames = ['Punch', 'Fans', 'Matrix', 'Swing', 'Ring', 'Geyser', 'Screen', 'Arches', 'Wiggle', 'Circle'];
     for (let i = 0; i < FOUNTAIN_BANKS.length; i++) {
       const spec = FOUNTAIN_BANKS[i];
       const pad = document.createElement('button');
@@ -297,11 +299,11 @@ export class ConsoleUI {
       padsRow.appendChild(pad);
     }
 
-    // 9th pad: Space Climax Surge
+    // 11th pad: Space Climax Surge
     this.climaxPad = document.createElement('button');
     this.climaxPad.type = 'button';
     this.climaxPad.className = 'climax-pad';
-    this.climaxPad.title = 'Climax Surge (All 101 nozzles: 25m Punch + 35m Arches, Spacebar)';
+    this.climaxPad.title = 'Climax Surge (All 129 nozzles: 25m Punch + 35m Arches, Spacebar)';
     this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
     this.climaxPad.innerHTML = `
       <div class="pad-top">
@@ -665,6 +667,26 @@ export class ConsoleUI {
       });
     });
 
+    // Wiggle Fan mode pills
+    document.querySelectorAll<HTMLButtonElement>('[data-wiggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.wiggle as WiggleMode;
+        this.director.setWiggleMode(mode);
+        this.syncWiggleButtons(mode);
+        this.announce(`Wiggle Fans set to ${btn.textContent?.trim()}`);
+      });
+    });
+
+    // Circle Crown mode pills
+    document.querySelectorAll<HTMLButtonElement>('[data-circle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.circle as CircleMode;
+        this.director.setCircleMode(mode);
+        this.syncCircleButtons(mode);
+        this.announce(`Circle Crown set to ${btn.textContent?.trim()}`);
+      });
+    });
+
     // Swing Whip mode pills
     document.querySelectorAll<HTMLButtonElement>('[data-swing]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -768,17 +790,23 @@ export class ConsoleUI {
       this.switchMode('sandbox');
     });
 
-    // Keyboard bindings (keys 1..8 + Space)
+    // Keyboard bindings (keys 1..9, 0 + Space)
+    const keyToBankIdx = (key: string): number => {
+      if (key >= '1' && key <= '9') return Number(key) - 1;
+      if (key === '0') return 9;
+      return -1;
+    };
+
     window.addEventListener('keydown', (e) => {
       if (document.querySelector('dialog[open]')) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
-      if (e.key >= '1' && e.key <= '8') {
+      const bankIdx = keyToBankIdx(e.key);
+      if (bankIdx >= 0) {
         if (e.repeat) return;
         this.nudgeYouTubePlayIfWaiting();
-        const idx = Number(e.key) - 1;
-        this.director.triggerBankDown(BANK_ORDER[idx]);
+        this.director.triggerBankDown(BANK_ORDER[bankIdx]);
       } else if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;
@@ -800,9 +828,9 @@ export class ConsoleUI {
     });
 
     window.addEventListener('keyup', (e) => {
-      if (e.key >= '1' && e.key <= '8') {
-        const idx = Number(e.key) - 1;
-        this.director.triggerBankUp(BANK_ORDER[idx]);
+      const bankIdx = keyToBankIdx(e.key);
+      if (bankIdx >= 0) {
+        this.director.triggerBankUp(BANK_ORDER[bankIdx]);
       } else if (e.key === 'q' || e.key === 'Q') {
         this.activeQKey = false;
       } else if (e.key === 'e' || e.key === 'E') {
@@ -1003,6 +1031,8 @@ export class ConsoleUI {
     this.syncFanButtons(this.fountain.getFanStyle());
     this.syncPunchButtons(this.fountain.getPunchPattern());
     this.syncArchButtons(this.fountain.getArchMode());
+    this.syncWiggleButtons(this.fountain.getWiggleMode());
+    this.syncCircleButtons(this.fountain.getCircleMode());
     this.syncSwingButtons(this.fountain.getSwingMode());
     this.syncChaseButtons(this.fountain.getChaseMode());
     this.strobeBtn.setAttribute('aria-pressed', String(this.fountain.getStrobe()));
@@ -1193,6 +1223,18 @@ export class ConsoleUI {
     });
   }
 
+  private syncWiggleButtons(mode: WiggleMode): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-wiggle]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.wiggle === mode));
+    });
+  }
+
+  private syncCircleButtons(mode: CircleMode): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-circle]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.circle === mode));
+    });
+  }
+
   private syncSwingButtons(mode: SwingMode): void {
     document.querySelectorAll<HTMLButtonElement>('[data-swing]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.swing === mode));
@@ -1296,7 +1338,7 @@ export class ConsoleUI {
           this.audio.setExternalClockTime(trackTime, true);
           this.ytStatusEl.textContent =
             st === 'paused'
-              ? 'Paused · Click ▶ in video or press 1–8'
+              ? 'Paused · Click ▶ in video or press 1–0'
               : 'Waiting · Click ▶ in video (or choose Offline Synth)';
         }
       } else {
@@ -1317,8 +1359,8 @@ export class ConsoleUI {
     const pressures = this.fountain.getAllCurrentPressures();
     const pal = this.fountain.getPalette();
 
-    // Update all 8 Pad meters & active glow
-    for (let i = 0; i < 8; i++) {
+    // Update all 10 Pad meters & active glow
+    for (let i = 0; i < BANK_ORDER.length; i++) {
       const pad = this.padElements[i];
       const fill = this.padMeterFills[i];
       const p = Math.min(1, pressures[i]);
@@ -1370,9 +1412,21 @@ export class ConsoleUI {
     const h = rect.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Measure actual DOM bounds of the 9 console pads so highway lanes align pixel-for-pixel
-    const unitW = w / 9.25;
-    const headers = ['1 PUNCH', '2 FAN', '3 MATRIX', '4 SWING', '5 RING', '6 GEYSER', '7 SCREEN', '8 ARCH', 'SPACE'];
+    // Measure actual DOM bounds of the 11 console pads so highway lanes align pixel-for-pixel
+    const unitW = w / 11.18;
+    const headers = [
+      '1 PUNCH',
+      '2 FAN',
+      '3 MATRIX',
+      '4 SWING',
+      '5 RING',
+      '6 GEYSER',
+      '7 SCREEN',
+      '8 ARCH',
+      '9 WIGGLE',
+      '0 CIRCLE',
+      'SPACE',
+    ];
     const pressures = this.fountain.getAllCurrentPressures();
     const hud = this.director.getHUDState();
     const pal = this.fountain.getPalette();
@@ -1386,7 +1440,7 @@ export class ConsoleUI {
       active: boolean;
     }[] = [];
 
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < BANK_ORDER.length; i++) {
       const pr = this.padElements[i]?.getBoundingClientRect();
       const lx = pr && pr.width >= 10 ? pr.left - rect.left : i * unitW;
       const lw = pr && pr.width >= 10 ? pr.width : unitW;
@@ -1405,10 +1459,10 @@ export class ConsoleUI {
 
     const cr = this.climaxPad?.getBoundingClientRect();
     laneBounds.push({
-      x: cr && cr.width >= 10 ? cr.left - rect.left : 8 * unitW,
-      w: cr && cr.width >= 10 ? cr.width : 1.25 * unitW,
+      x: cr && cr.width >= 10 ? cr.left - rect.left : BANK_ORDER.length * unitW,
+      w: cr && cr.width >= 10 ? cr.width : 1.18 * unitW,
       color: '#e8b85c',
-      header: headers[8],
+      header: headers[BANK_ORDER.length],
       keyLabel: 'SPACE',
       active: this.climaxFlashTimer > 0,
     });
@@ -1510,7 +1564,7 @@ export class ConsoleUI {
       const timeUntil = (cue.beat - currentBeat) * secPerBeat;
       if (timeUntil > lookAheadSec + 0.3 || timeUntil < -0.5) continue;
 
-      const laneIdx = cue.bank === 'climax' ? 8 : BANK_ORDER.indexOf(cue.bank);
+      const laneIdx = cue.bank === 'climax' ? BANK_ORDER.length : BANK_ORDER.indexOf(cue.bank);
       const lb = laneBounds[laneIdx];
       const y = hitY - timeUntil * pixelsPerSec;
 
@@ -1574,7 +1628,7 @@ export class ConsoleUI {
     if (this.audio.isExternalClockPaused() && this.currentMusicSource === 'youtube') {
       const waitMsg = this.yt.hasUserPlayedOnce()
         ? '❚❚ YouTube Paused — Click ▶ in video to resume Director cues'
-        : '▶ Click Play in YouTube video (or press 1–8 / Offline Synth) to start beat cues';
+        : '▶ Click Play in YouTube video (or press 1–0 / Offline Synth) to start beat cues';
       ctx.font = '600 10.5px "Outfit", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
