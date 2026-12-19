@@ -135,15 +135,15 @@ export class FountainEngine {
   private columnNozzles: NozzleNode[] = []; // 36 matrix + 3 geyser + 32 twin side circle = 71
   private readonly matrixColsPerRow = 18;
   private matrixNozzleLevels: number[] = new Array(36).fill(0);
-  // 18 foreground frothy foaming plumes (1.5m - 3.8m undulating crest line)
+  // 18 foreground frothy foaming plumes (1.8m - 4.2m undulating crest line)
   private readonly matrixFrontMaxH = [
-    1.6, 2.2, 1.9, 2.7, 3.1, 2.5, 3.4, 2.9, 3.8,
-    3.5, 2.8, 3.3, 2.4, 3.0, 2.1, 2.6, 1.8, 1.5,
+    1.8, 2.4, 2.1, 2.9, 3.3, 2.8, 3.7, 3.2, 4.2,
+    3.9, 3.1, 3.6, 2.7, 3.3, 2.4, 2.8, 2.1, 1.8,
   ];
-  // 18 rear sweeping organ-pipe / staircase columns (5.4m - 16.8m double-peak wave)
+  // 18 rear sweeping symmetrical columns (14.8m - 21.8m rising to 4F–5F across center bays)
   private readonly matrixRearMaxH = [
-    14.8, 16.4, 13.6, 11.4, 9.6, 7.8, 6.4, 5.4, 7.6,
-    10.2, 12.8, 15.2, 16.8, 14.4, 11.8, 9.2, 11.2, 13.2,
+    14.8, 16.2, 17.6, 18.8, 19.8, 20.6, 21.2, 21.6, 21.8,
+    21.8, 21.6, 21.2, 20.6, 19.8, 18.8, 17.6, 16.2, 14.8,
   ];
 
   // 4. Swing Whips (12 dynamic ballistic S-curve trails)
@@ -402,10 +402,10 @@ export class FountainEngine {
 
     // 8. Side Long Arches (4) — Outer left & right heavy monitor cannons shooting 31m across canal
     const archConfigs = [
-      { x: -17.6, z: -0.35, dirX: 1, elev: 1.0 },
-      { x: -16.4, z: -1.75, dirX: 1, elev: 1.05 },
-      { x: 17.6, z: -0.35, dirX: -1, elev: 1.0 },
-      { x: 16.4, z: -1.75, dirX: -1, elev: 1.05 },
+      { x: -17.6, z: -0.35, dirX: 1, elev: 1.14 },
+      { x: -16.4, z: -1.75, dirX: 1, elev: 1.16 },
+      { x: 17.6, z: -0.35, dirX: -1, elev: 1.14 },
+      { x: 16.4, z: -1.75, dirX: -1, elev: 1.16 },
     ];
     for (let i = 0; i < archConfigs.length; i++) {
       const cfg = archConfigs[i];
@@ -2162,9 +2162,9 @@ export class FountainEngine {
     }
     // 'crown': tall luminous concentric rings on both sides with subtle undulating shimmer
     if (isInner) {
-      return 0.9 + 0.1 * Math.cos(time * 2.0 * s + ang * 2);
+      return 0.88 + 0.12 * Math.cos(time * 2.0 * s + ang * 2);
     }
-    return 0.8 + 0.2 * Math.sin(time * 2.3 * s + ang * 3);
+    return 0.86 + 0.14 * Math.sin(time * 2.3 * s + ang * 3);
   }
 
   private spawnParticle(
@@ -2214,11 +2214,11 @@ export class FountainEngine {
       this.tempColor.lerp(this.tempColor2, 0.55);
     }
 
-    // 11 discrete parabolic finger jets splayed across flat front fan plane
-    const fingers = 11;
-    const speed = (3.4 + pressure * 7.2) * Math.min(1.2, this.masterPressure);
+    // 13 discrete parabolic finger jets splayed across flat front fan plane (1F canopy height)
+    const fingers = 13;
+    const speed = (4.2 + pressure * 8.0) * Math.min(1.2, this.masterPressure);
     for (let f = 0; f < fingers; f++) {
-      const ang = ((f / (fingers - 1)) - 0.5) * 1.38;
+      const ang = ((f / (fingers - 1)) - 0.5) * 1.55;
       const vx = Math.sin(ang) * speed * 0.72;
       const vy = Math.cos(ang * 0.75) * speed;
       const vz = -0.7 + (Math.random() - 0.5) * 0.2;
@@ -2473,7 +2473,7 @@ export class FountainEngine {
           mesh.visible = false;
           continue;
         }
-        maxH = isInnerCircle ? 8.4 : 10.8;
+        maxH = isInnerCircle ? 16.4 : 19.2;
       } else {
         rowIdx = n.localIndex >= colsPerRow ? 1 : 0;
         const colIdx = n.localIndex % colsPerRow;
@@ -2505,8 +2505,8 @@ export class FountainEngine {
         mat.uniforms.uRadius.value = n.localIndex === 1 ? 1.75 : 1.35;
         mat.uniforms.uCrownScale.value = 1.4;
       } else if (isCircle) {
-        mat.uniforms.uRadius.value = isInnerCircle ? 0.82 + p * 0.22 : 0.76 + p * 0.2;
-        mat.uniforms.uCrownScale.value = 1.05;
+        mat.uniforms.uRadius.value = isInnerCircle ? 1.04 + p * 0.28 : 1.0 + p * 0.28;
+        mat.uniforms.uCrownScale.value = 1.25;
       } else if (rowIdx === 0) {
         mat.uniforms.uRadius.value = 0.78 + p * 0.2;
         mat.uniforms.uCrownScale.value = 1.15;
@@ -2530,24 +2530,27 @@ export class FountainEngine {
         }
 
         if (isCircle) {
-          // Keep twin side Circle Crown particle emission throttled (1 crest cluster/nozzle/frame)
-          const ang = Math.random() * Math.PI * 2;
-          const spread = Math.random() * 0.16;
-          const outSpeed = 0.45 + Math.random() * 0.78;
-          this.spawnParticle(
-            n.pos.x + Math.cos(ang) * spread,
-            h * (0.86 + Math.random() * 0.15),
-            n.pos.z + Math.sin(ang) * spread,
-            Math.cos(ang) * outSpeed,
-            0.7 + Math.random() * 1.4,
-            Math.sin(ang) * outSpeed,
-            this.tempColor,
-            0.46 + Math.random() * 0.34,
-            0.85 + Math.min(1.0, h * 0.06),
-            0.18,
-            Math.random() < 0.25,
-            0.8
-          );
+          // Twin side Circle Crown frothy crest plumes matching towering 19m reference columns
+          const crownDrops = p > 0.55 ? 2 : 1;
+          for (let k = 0; k < crownDrops; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spread = Math.random() * 0.16;
+            const outSpeed = 0.45 + Math.random() * 0.78;
+            this.spawnParticle(
+              n.pos.x + Math.cos(ang) * spread,
+              h * (0.86 + Math.random() * 0.15),
+              n.pos.z + Math.sin(ang) * spread,
+              Math.cos(ang) * outSpeed,
+              0.7 + Math.random() * 1.4,
+              Math.sin(ang) * outSpeed,
+              this.tempColor,
+              0.46 + Math.random() * 0.34,
+              0.85 + Math.min(1.0, h * 0.06),
+              0.18,
+              Math.random() < 0.25,
+              0.8
+            );
+          }
           if (Math.random() < 0.28 * p) {
             const bAng = Math.random() * Math.PI * 2;
             this.spawnParticle(
@@ -2794,7 +2797,7 @@ export class FountainEngine {
       mat.uniforms.uDayFactor.value = this.dayFactor;
       (mat.uniforms.uColor.value as THREE.Color).set(pal.colors[(i + 1) % 3]);
 
-      const vVert = 3.8 + p * 9.8;
+      const vVert = 4.5 + p * 11.0;
       const vOut = 1.0 + p * 2.6;
       const totalFlight = (2 * vVert) / -GRAVITY;
       const posAttr = mesh.geometry.attributes.position as THREE.BufferAttribute;
@@ -2854,8 +2857,8 @@ export class FountainEngine {
           : n.pitch;
       const speed =
         (this.archMode === 'sweep'
-          ? 22.3 + Math.cos(time * 0.8 * this.chaseSpeed + i * 0.6) * 1.2
-          : 22.8 + (Math.min(1.2, rawP) - 1.0) * 1.8) * Math.min(1.14, 0.8 + this.masterPressure * 0.2);
+          ? 25.8 + Math.cos(time * 0.8 * this.chaseSpeed + i * 0.6) * 1.2
+          : 26.4 + (Math.min(1.2, rawP) - 1.0) * 1.8) * Math.min(1.14, 0.8 + this.masterPressure * 0.2);
 
       // Rotate physical monitor cannon barrel inward toward canal center
       this.dummy.position.set(n.pos.x, -0.05, n.pos.z);

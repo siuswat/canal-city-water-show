@@ -96,7 +96,7 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     count: 36,
     key: '3',
     defaultColor: '#5cf2d6',
-    maxHeightMeters: 17,
+    maxHeightMeters: 22,
     description:
       '36 vertical aerated water columns in two dense curving canal rows (18 frothy foreground plumes + 18 tall tiered staircase columns), each with a recessed underwater spotlight ring.',
   },
@@ -161,7 +161,7 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     count: 4,
     key: '8',
     defaultColor: '#69f0ff',
-    maxHeightMeters: 16,
+    maxHeightMeters: 19,
     description:
       '4 outer left and right long-range parabolic cannons launching colossal 35m luminous water bridges all the way across the plaza.',
   },
@@ -187,7 +187,7 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     count: 32,
     key: '0',
     defaultColor: '#9ff5ff',
-    maxHeightMeters: 12,
+    maxHeightMeters: 19,
     description:
       '32 vertical aerated jets arranged in twin flanking 360° circular rings on the left and right sides of the canal (12 tall outer crown jets + 4 shorter inner jets per side) over glowing circular submerged spotlights.',
   },
