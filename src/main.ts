@@ -20,7 +20,7 @@ const CAMERA_PRESETS: Record<
   stage: { pos: [0, 6.2, 26.2], target: [0, 4.3, -2.0] },
   nozzle: { pos: [-10.5, 2.0, 7.0], target: [1.5, 2.1, -1.0] },
   balcony: { pos: [13.2, 11.4, 15.8], target: [0, 4.5, -1.5] },
-  atrium: { pos: [0, 18.5, 22.0], target: [0, 4.0, -3.5] },
+  atrium: { pos: [0, 15.5, 30.0], target: [0, 11.0, -10.0] },
 };
 
 const PRESET_ORDER: CameraPreset[] = ['stage', 'nozzle', 'balcony', 'atrium', 'auto'];

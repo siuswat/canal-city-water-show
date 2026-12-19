@@ -3,10 +3,35 @@ import { AudioEnergy, PaletteSpec, TimeOfDay } from '../types/fountain';
 import { buildRealisticAudience } from './AudienceBuilder';
 import {
   AquaPanoramaRenderer,
-  createGlassFacadeTexture,
+  createHotelTowerTextures,
+  createHyattBayTextures,
+  createHyattParapetTexture,
+  createHyattPodiumTextures,
+  createLouverTexture,
+  createRailingTexture,
   createStageDeckTexture,
   createStuccoTexture,
 } from './textures';
+
+// Grand Hyatt Fukuoka podium geometry (concave crescent wrapping the canal basin)
+const HYATT_CZ = 45.2; // circle center Z (in front of the facade, toward Sun Plaza)
+const HYATT_R = 58.6; // podium facade radius -> back of crescent at z = -13.4
+const HYATT_ARC = 0.9; // ~52m wide podium
+const HYATT_TOP = 20.2; // top of 4F before roof parapet
+const PARAPET_TOP = 23.4;
+const BAY_HALF = 9.5; // convex central glass bay half-width
+const BAY_FRONT_Z = -11.5; // convex bay bulges ~1.1m forward of the crescent
+const BAY_TOP = 15.8;
+const TOWER_R = 68.5;
+const TOWER_ARC = 0.78;
+const TOWER_BASE = 23.0;
+const TOWER_TOP = 57.0;
+
+interface FacadeGlowMat {
+  mat: THREE.MeshStandardMaterial;
+  night: number;
+  day: number;
+}
 import { WaterSurface } from './WaterSurface';
 
 interface MovingBeam {
@@ -33,6 +58,9 @@ export class CanalCityEnvironment {
   private panoramaMat!: THREE.MeshBasicMaterial;
 
   private storefrontMats: THREE.MeshStandardMaterial[] = [];
+  private facadeGlowMats: FacadeGlowMat[] = [];
+  private readonly bayRadius: number;
+  private readonly bayCenterZ: number;
   private coveStripMats: THREE.MeshBasicMaterial[] = [];
   private movingBeams: MovingBeam[] = [];
 
@@ -76,6 +104,10 @@ export class CanalCityEnvironment {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    const edgeZ = HYATT_CZ - Math.sqrt(HYATT_R * HYATT_R - BAY_HALF * BAY_HALF);
+    const sag = BAY_FRONT_Z - edgeZ;
+    this.bayRadius = (BAY_HALF * BAY_HALF + sag * sag) / (2 * sag);
+    this.bayCenterZ = BAY_FRONT_Z - this.bayRadius;
     this.scene.add(this.group);
 
     this.buildSkyAndLighting();
@@ -265,109 +297,327 @@ export class CanalCityEnvironment {
     }
   }
 
-  private buildGrandHyattAndPanorama(): void {
-    const glassTex = createGlassFacadeTexture();
-    glassTex.repeat.set(3, 2);
-    const terracottaTex = createStuccoTexture('#b84f34', '#df7d56');
-    terracottaTex.repeat.set(3, 2);
-    const ochreTex = createStuccoTexture('#cf8e3c', '#f0bf6c');
-    ochreTex.repeat.set(3, 2);
+  /** Front-face Z of the Grand Hyatt podium (concave crescent + convex central glass bay). */
+  private facadeFrontZ(x: number): number {
+    const ax = Math.min(Math.abs(x), HYATT_R - 0.01);
+    const flank = HYATT_CZ - Math.sqrt(HYATT_R * HYATT_R - ax * ax);
+    if (ax < BAY_HALF) {
+      const bay = this.bayCenterZ + Math.sqrt(this.bayRadius * this.bayRadius - ax * ax);
+      return Math.max(flank, bay);
+    }
+    return flank;
+  }
 
-    const glassMat = new THREE.MeshStandardMaterial({
-      map: glassTex,
-      roughness: 0.28,
-      metalness: 0.72,
+  /** Concave crescent band concentric with the Grand Hyatt podium, facing +Z toward Sun Plaza. */
+  private addCrescentBand(
+    radius: number,
+    height: number,
+    centerY: number,
+    arc: number,
+    mat: THREE.Material,
+    segs = 48
+  ): THREE.Mesh {
+    const geo = new THREE.CylinderGeometry(radius, radius, height, segs, 1, true, Math.PI - arc / 2, arc);
+    geo.scale(-1, 1, 1);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, centerY, HYATT_CZ);
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  /** Point on a crescent of given radius at angle phi (0 = back-center, + = right). */
+  private crescentPoint(radius: number, phi: number): { x: number; z: number } {
+    return { x: radius * Math.sin(phi), z: HYATT_CZ - radius * Math.cos(phi) };
+  }
+
+  private buildGrandHyattAndPanorama(): void {
+    const beigeTex = createStuccoTexture('#c8b4a2', '#e2d3c3');
+    beigeTex.repeat.set(2, 4);
+    const beigeMat = new THREE.MeshStandardMaterial({ map: beigeTex, roughness: 0.78, metalness: 0.04 });
+    const mauveTex = createStuccoTexture('#a98b81', '#c2a59a');
+    mauveTex.repeat.set(3, 4);
+    const mauveMat = new THREE.MeshStandardMaterial({ map: mauveTex, roughness: 0.82, metalness: 0.04 });
+
+    // --- 1. Concave crescent podium flanks (canal-level brick, banded mauve stucco floors, 4F ribbon windows)
+    const podium = createHyattPodiumTextures();
+    const podiumRepeat = Math.round((HYATT_R * HYATT_ARC) / 6.6);
+    podium.map.repeat.set(podiumRepeat, 1);
+    podium.emissiveMap.repeat.set(podiumRepeat, 1);
+    const podiumMat = new THREE.MeshStandardMaterial({
+      map: podium.map,
+      emissiveMap: podium.emissiveMap,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.9,
+      roughness: 0.82,
+      metalness: 0.04,
     });
-    const terracottaMat = new THREE.MeshStandardMaterial({
-      map: terracottaTex,
-      roughness: 0.75,
+    this.facadeGlowMats.push({ mat: podiumMat, night: 0.95, day: 0.0 });
+    const podiumH = HYATT_TOP + 1;
+    this.addCrescentBand(HYATT_R, podiumH, -1 + podiumH / 2, HYATT_ARC, podiumMat, 72);
+
+    // Return walls closing both ends of the crescent podium
+    for (const sign of [-1, 1]) {
+      const phi = sign * HYATT_ARC * 0.5;
+      const p = this.crescentPoint(HYATT_R + 6, phi);
+      const end = new THREE.Mesh(new THREE.BoxGeometry(0.8, PARAPET_TOP + 1, 12), mauveMat);
+      end.position.set(p.x, (PARAPET_TOP - 1) / 2, p.z);
+      end.rotation.y = Math.PI - phi;
+      this.group.add(end);
+    }
+
+    // --- 2. Convex central glass bay (warm canal-level restaurant + 2F/3F glass curtain walls)
+    const bayTex = createHyattBayTextures();
+    const bayMat = new THREE.MeshStandardMaterial({
+      map: bayTex.map,
+      emissiveMap: bayTex.emissiveMap,
+      emissive: '#ffffff',
+      emissiveIntensity: 1.0,
+      roughness: 0.24,
+      metalness: 0.5,
+    });
+    this.facadeGlowMats.push({ mat: bayMat, night: 1.05, day: 0.1 });
+    const bayHalfAng = Math.asin(BAY_HALF / this.bayRadius);
+    const bayH = BAY_TOP + 1;
+    const bay = new THREE.Mesh(
+      new THREE.CylinderGeometry(this.bayRadius, this.bayRadius, bayH, 40, 1, true, -bayHalfAng, bayHalfAng * 2),
+      bayMat
+    );
+    bay.position.set(0, -1 + bayH / 2, this.bayCenterZ);
+    this.group.add(bay);
+
+    // Curved beige cap slab over the glass bay
+    const capR = this.bayRadius + 0.55;
+    const capHalf = Math.asin(Math.min(0.99, (BAY_HALF + 0.4) / capR));
+    const bayCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(capR, capR, 0.5, 40, 1, false, -capHalf, capHalf * 2),
+      beigeMat
+    );
+    bayCap.position.set(0, BAY_TOP + 0.25, this.bayCenterZ);
+    this.group.add(bayCap);
+
+    // Two great round beige columns + bay edge pilasters
+    for (const cx of [-3.4, 3.4]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, bayH, 20), beigeMat);
+      col.position.set(cx, -1 + bayH / 2, this.facadeFrontZ(cx) + 0.62);
+      this.group.add(col);
+    }
+    for (const sign of [-1, 1]) {
+      const px = sign * BAY_HALF;
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.3, bayH + 0.5, 1.4), beigeMat);
+      pil.position.set(px, -1 + (bayH + 0.5) / 2, this.facadeFrontZ(px) + 0.45);
+      pil.rotation.y = -Math.asin(px / HYATT_R);
+      this.group.add(pil);
+    }
+
+    // --- 3. Long curved glass canopy over the canal-level restaurants
+    const canopySamples = 96;
+    const canopyPos: number[] = [];
+    const canopyIdx: number[] = [];
+    const outerPts: THREE.Vector3[] = [];
+    const covePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= canopySamples; i++) {
+      const x = THREE.MathUtils.lerp(-24, 24, i / canopySamples);
+      const fz = this.facadeFrontZ(x);
+      canopyPos.push(x, 5.6, fz + 0.12, x, 5.25, fz + 2.5);
+      outerPts.push(new THREE.Vector3(x, 5.22, fz + 2.5));
+      covePts.push(new THREE.Vector3(x, 5.08, fz + 2.42));
+      if (i < canopySamples) {
+        const a = i * 2;
+        canopyIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const canopyGeo = new THREE.BufferGeometry();
+    canopyGeo.setAttribute('position', new THREE.Float32BufferAttribute(canopyPos, 3));
+    canopyGeo.setIndex(canopyIdx);
+    canopyGeo.computeVertexNormals();
+    const canopy = new THREE.Mesh(
+      canopyGeo,
+      new THREE.MeshPhysicalMaterial({
+        color: '#cfe0ea',
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.15,
+        metalness: 0.3,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.group.add(canopy);
+    const canopyFrameMat = new THREE.MeshStandardMaterial({ color: '#8d969e', roughness: 0.35, metalness: 0.85 });
+    this.group.add(
+      new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outerPts), 96, 0.09, 6, false), canopyFrameMat)
+    );
+    const canopyCoveMat = new THREE.MeshBasicMaterial({ color: '#ffd59a' });
+    this.coveStripMats.push(canopyCoveMat);
+    this.group.add(
+      new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(covePts), 96, 0.045, 5, false), canopyCoveMat)
+    );
+
+    // --- 4. Roof terrace parapet, beige coping, black baluster railing & spotlight fixtures
+    const parapetTex = createHyattParapetTexture();
+    parapetTex.repeat.set(podiumRepeat, 1);
+    const parapetMat = new THREE.MeshStandardMaterial({ map: parapetTex, roughness: 0.8, metalness: 0.04 });
+    const parapetH = PARAPET_TOP - HYATT_TOP;
+    this.addCrescentBand(HYATT_R, parapetH, HYATT_TOP + parapetH / 2, HYATT_ARC, parapetMat, 72);
+    this.addCrescentBand(HYATT_R - 0.35, 0.42, PARAPET_TOP - 0.2, HYATT_ARC + 0.01, beigeMat, 72);
+    this.addCrescentBand(HYATT_R - 0.3, 0.3, HYATT_TOP + 0.1, HYATT_ARC + 0.01, beigeMat, 72);
+
+    const railTex = createRailingTexture();
+    railTex.repeat.set(Math.round((HYATT_R * HYATT_ARC) / 1.2), 1);
+    const railMat = new THREE.MeshStandardMaterial({
+      color: '#1d1e22',
+      map: railTex,
+      alphaTest: 0.5,
+      side: THREE.DoubleSide,
+      roughness: 0.5,
+      metalness: 0.6,
+    });
+    this.addCrescentBand(HYATT_R - 0.15, 1.2, PARAPET_TOP + 0.6, HYATT_ARC, railMat, 72);
+
+    const fixtureCount = 26;
+    const fixtures = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.34, 0.3, 0.44),
+      new THREE.MeshStandardMaterial({ color: '#16171b', roughness: 0.45, metalness: 0.7 }),
+      fixtureCount
+    );
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < fixtureCount; i++) {
+      const phi = THREE.MathUtils.lerp(-HYATT_ARC * 0.47, HYATT_ARC * 0.47, i / (fixtureCount - 1));
+      const p = this.crescentPoint(HYATT_R - 0.42, phi);
+      dummy.position.set(p.x, PARAPET_TOP - 0.85, p.z);
+      dummy.rotation.set(0, -phi, 0);
+      dummy.updateMatrix();
+      fixtures.setMatrixAt(i, dummy.matrix);
+    }
+    fixtures.instanceMatrix.needsUpdate = true;
+    this.group.add(fixtures);
+
+    // --- 5. Planted roof terrace (deck, hedge line & trees)
+    const deckGeo = new THREE.RingGeometry(HYATT_R - 0.2, TOWER_R + 0.5, 64, 1, Math.PI / 2 - HYATT_ARC / 2, HYATT_ARC);
+    deckGeo.rotateX(-Math.PI / 2);
+    const deck = new THREE.Mesh(deckGeo, new THREE.MeshStandardMaterial({ color: '#5d5953', roughness: 0.9 }));
+    deck.position.set(0, PARAPET_TOP - 0.05, HYATT_CZ);
+    this.group.add(deck);
+
+    const hedgeTex = createStuccoTexture('#2f5a2c', '#5b9a46');
+    hedgeTex.repeat.set(24, 1);
+    const hedgeMat = new THREE.MeshStandardMaterial({ map: hedgeTex, roughness: 0.95 });
+    this.addCrescentBand(HYATT_R + 0.9, 1.1, PARAPET_TOP + 0.5, HYATT_ARC * 0.96, hedgeMat, 64);
+
+    const treeCount = 36;
+    const trunks = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.1, 0.16, 1, 6),
+      new THREE.MeshStandardMaterial({ color: '#4a3a2c', roughness: 0.9 }),
+      treeCount
+    );
+    const crowns = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 1),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, flatShading: true }),
+      treeCount
+    );
+    let seed = 8128;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const leafColors = ['#3f7a3a', '#4f8f40', '#5c9a48', '#356b34', '#6aa552'];
+    for (let i = 0; i < treeCount; i++) {
+      const phi = (rand() - 0.5) * HYATT_ARC * 0.92;
+      const r = HYATT_R + 1.8 + rand() * 6.8;
+      const p = this.crescentPoint(r, phi);
+      const h = 2.2 + rand() * 2.8;
+      dummy.position.set(p.x, PARAPET_TOP + h / 2, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, h, 1);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+
+      const cr = 1.0 + rand() * 1.1;
+      dummy.position.set(p.x, PARAPET_TOP + h + cr * 0.45, p.z);
+      dummy.rotation.set(rand() * 3, rand() * 3, 0);
+      dummy.scale.set(cr * 1.25, cr * 0.9, cr * 1.25);
+      dummy.updateMatrix();
+      crowns.setMatrixAt(i, dummy.matrix);
+      crowns.setColorAt(i, this.tempColor.set(leafColors[i % leafColors.length]));
+    }
+    trunks.instanceMatrix.needsUpdate = true;
+    crowns.instanceMatrix.needsUpdate = true;
+    if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
+    this.group.add(trunks, crowns);
+
+    // --- 6. Salmon-pink Grand Hyatt Fukuoka hotel tower rising behind the terrace
+    const tower = createHotelTowerTextures();
+    const towerH = TOWER_TOP - TOWER_BASE;
+    const towerRepeatX = Math.round((TOWER_R * TOWER_ARC) / 7.2);
+    tower.map.repeat.set(towerRepeatX, towerH / 9);
+    tower.emissiveMap.repeat.set(towerRepeatX, towerH / 9);
+    const towerMat = new THREE.MeshStandardMaterial({
+      map: tower.map,
+      emissiveMap: tower.emissiveMap,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.85,
+      roughness: 0.78,
       metalness: 0.05,
     });
-    const ochreMat = new THREE.MeshStandardMaterial({
-      map: ochreTex,
-      roughness: 0.74,
-      metalness: 0.06,
-    });
+    this.facadeGlowMats.push({ mat: towerMat, night: 0.85, day: 0.0 });
+    this.addCrescentBand(TOWER_R, towerH, TOWER_BASE + towerH / 2, TOWER_ARC, towerMat, 64);
 
-    // Sweeping Grand Hyatt central curved glass wall (behind the Aqua Panorama screen)
-    const wallRadius = 58;
-    const wallArc = 0.88; // ~51m chord
-    const centralGlassGeo = new THREE.CylinderGeometry(
-      wallRadius,
-      wallRadius,
-      27,
-      36,
-      1,
-      true,
-      Math.PI - wallArc / 2,
-      wallArc
-    );
-    // Flip normals inward so interior cylinder faces +Z toward Sun Plaza
-    centralGlassGeo.scale(-1, 1, 1);
-    const centralWall = new THREE.Mesh(centralGlassGeo, glassMat);
-    centralWall.position.set(0, 13.5, 45.2);
-    this.group.add(centralWall);
+    const salmonTex = createStuccoTexture('#d99389', '#eab0a6');
+    salmonTex.repeat.set(3, 6);
+    const salmonMat = new THREE.MeshStandardMaterial({ map: salmonTex, roughness: 0.82, metalness: 0.04 });
+    this.addCrescentBand(TOWER_R - 0.45, 1.4, TOWER_TOP + 0.4, TOWER_ARC + 0.012, salmonMat, 64);
+    const roofGeo = new THREE.RingGeometry(TOWER_R - 0.5, TOWER_R + 14, 48, 1, Math.PI / 2 - TOWER_ARC / 2, TOWER_ARC);
+    roofGeo.rotateX(-Math.PI / 2);
+    const towerRoof = new THREE.Mesh(roofGeo, new THREE.MeshStandardMaterial({ color: '#8f7a74', roughness: 0.9 }));
+    towerRoof.position.set(0, TOWER_TOP + 1.1, HYATT_CZ);
+    this.group.add(towerRoof);
+    for (const sign of [-1, 1]) {
+      const phi = sign * TOWER_ARC * 0.5;
+      const p = this.crescentPoint(TOWER_R + 7, phi);
+      const end = new THREE.Mesh(new THREE.BoxGeometry(0.8, towerH + 1.1, 14), salmonMat);
+      end.position.set(p.x, TOWER_BASE + (towerH + 1.1) / 2, p.z);
+      end.rotation.y = Math.PI - phi;
+      this.group.add(end);
+    }
 
-    // The 2,500-inch Canal Aqua Panorama Projection Surface (curved 50m x 17.8m screen)
-    const panoArc = 0.84;
-    const panoRadius = 57.2;
-    const panoGeo = new THREE.CylinderGeometry(
-      panoRadius,
-      panoRadius,
-      18.2,
-      40,
-      1,
-      true,
-      Math.PI - panoArc / 2,
-      panoArc
-    );
-    panoGeo.scale(-1, 1, 1);
+    // Central service core with stacked horizontal louvers, stepping above the roofline
+    const louverTex = createLouverTexture();
+    louverTex.repeat.set(2, 14);
+    const louverMat = new THREE.MeshStandardMaterial({ map: louverTex, roughness: 0.6, metalness: 0.2 });
+    const corePhi = -0.07;
+    const coreP = this.crescentPoint(TOWER_R - 1.4, corePhi);
+    const coreH = towerH + 4.5;
+    const core = new THREE.Mesh(new THREE.BoxGeometry(5.6, coreH, 3.2), louverMat);
+    core.position.set(coreP.x, TOWER_BASE + coreH / 2, coreP.z);
+    core.rotation.y = -corePhi;
+    this.group.add(core);
+    const coreTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.4, 2.4), salmonMat);
+    coreTop.position.set(coreP.x, TOWER_BASE + coreH + 1.2, coreP.z);
+    coreTop.rotation.y = -corePhi;
+    this.group.add(coreTop);
+
+    // --- 7. Canal Aqua Panorama projection skin wrapping the podium facade (projection-mapped)
+    const panoGeo = new THREE.PlaneGeometry(46, 18.2, 120, 1);
+    const pPos = panoGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pPos.count; i++) {
+      const x = pPos.getX(i);
+      const ax = Math.abs(x);
+      const columnClear = ax <= 4.2 ? 1 : ax >= 5.4 ? 0 : 1 - (ax - 4.2) / 1.2;
+      pPos.setZ(i, this.facadeFrontZ(x) + 0.35 + columnClear * 0.95);
+    }
+    pPos.needsUpdate = true;
+    panoGeo.computeVertexNormals();
     this.panoramaMat = new THREE.MeshBasicMaterial({
       map: this.panorama.texture,
       transparent: true,
       opacity: 0.36,
       blending: THREE.NormalBlending,
+      side: THREE.DoubleSide,
     });
     this.panoramaMesh = new THREE.Mesh(panoGeo, this.panoramaMat);
-    this.panoramaMesh.position.set(0, 10.6, 45.2);
+    this.panoramaMesh.position.set(0, 10.6, 0);
     this.panoramaMesh.name = 'AquaPanoramaProjectionWall';
     this.group.add(this.panoramaMesh);
-
-    // Frame trim & roof cornice above Grand Hyatt glass curtain
-    const corniceGeo = new THREE.CylinderGeometry(
-      wallRadius - 0.5,
-      wallRadius - 0.5,
-      2.2,
-      36,
-      1,
-      true,
-      Math.PI - wallArc / 2 - 0.05,
-      wallArc + 0.1
-    );
-    corniceGeo.scale(-1, 1, 1);
-    const cornice = new THREE.Mesh(corniceGeo, ochreMat);
-    cornice.position.set(0, 27.6, 45.2);
-    this.group.add(cornice);
-
-    // Flanking Grand Hyatt / Center Walk stepped hotel wing towers on left & right of projection wall
-    for (const side of [-1, 1]) {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(14, 30, 10), terracottaMat);
-      tower.position.set(side * 28.5, 14.5, -13.5);
-      tower.rotation.y = side * -0.22;
-      this.group.add(tower);
-
-      // Lit hotel window facade overlay facing the canal
-      const winPanel = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 24), glassMat);
-      winPanel.position.set(side * 28.5 + (side === 1 ? -1.1 : 1.1), 15.0, -8.3);
-      winPanel.rotation.y = side * -0.22;
-      this.group.add(winPanel);
-
-      // Warm hotel roof band
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(14.8, 1.8, 10.8), ochreMat);
-      cap.position.set(side * 28.5, 29.5, -13.5);
-      cap.rotation.y = side * -0.22;
-      this.group.add(cap);
-    }
   }
 
   private buildJerdeCanyonWings(): void {
@@ -763,6 +1013,10 @@ export class CanalCityEnvironment {
     const storeEmissive = THREE.MathUtils.lerp(0.58, 0.12, df);
     for (const m of this.storefrontMats) {
       m.emissiveIntensity = storeEmissive;
+    }
+    // Grand Hyatt podium / tower lit windows glow at night and switch off in daylight
+    for (const g of this.facadeGlowMats) {
+      g.mat.emissiveIntensity = THREE.MathUtils.lerp(g.night, g.day, df);
     }
 
     // Projection mapping wall stays soft at night/dusk and subtle on glass during day

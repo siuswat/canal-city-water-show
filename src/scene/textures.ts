@@ -161,6 +161,365 @@ export function createGlassFacadeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export interface FacadeTextureSet {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+}
+
+function makeSeededRand(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+function finishCanvasTexture(canvas: HTMLCanvasElement, srgb = true): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Grand Hyatt Fukuoka podium flank facade (one 6.6m-wide tile, y = -1m .. 20.2m).
+ * Dark brown brick canal level, mauve/brown horizontally banded stucco floors with
+ * small dark punched windows, beige floor slab bands and a 4F ribbon window band.
+ */
+export function createHyattPodiumTextures(): FacadeTextureSet {
+  const W = 512;
+  const H = 1024;
+  const pxPerM = H / 21.2;
+  const tileW = 6.6;
+  const pxPerMx = W / tileW;
+  const Y = (ym: number) => H - (ym + 1) * pxPerM;
+  const X = (xm: number) => xm * pxPerMx;
+
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  const e = document.createElement('canvas');
+  e.width = W;
+  e.height = H;
+  const ectx = e.getContext('2d')!;
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+
+  const rand = makeSeededRand(2025);
+  const band = (y0: number, y1: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, Y(y1), W, Y(y0) - Y(y1));
+  };
+
+  // Mauve stucco base for upper floors
+  band(5.1, 20.2, '#ab8d83');
+  // Signature alternating darker brown horizontal stripes
+  for (let ym = 5.7; ym < 15.6; ym += 0.95) {
+    band(ym, ym + 0.36, '#86665d');
+  }
+  // Beige floor slab bands
+  band(4.95, 5.7, '#d4bfae');
+  band(10.25, 10.95, '#d8c3b2');
+  band(15.45, 16.15, '#dcc8b7');
+  // 4F pale banded parapet-level floor with dark ribbon window
+  band(16.15, 20.2, '#c8ae9f');
+  band(18.95, 19.35, '#a88c7e');
+  band(17.25, 18.75, '#1e252c');
+  ctx.fillStyle = 'rgba(150, 185, 205, 0.18)';
+  ctx.fillRect(0, Y(18.75), W, (Y(17.25) - Y(18.75)) * 0.4);
+  ctx.fillStyle = '#6e5a52';
+  for (let xm = 0; xm < tileW; xm += 0.82) {
+    ctx.fillRect(X(xm), Y(18.75), 3, Y(17.25) - Y(18.75));
+  }
+  for (let xm = 0.4; xm < tileW; xm += 0.82) {
+    if (rand() > 0.55) {
+      ectx.fillStyle = rand() > 0.5 ? 'rgba(255, 206, 140, 0.75)' : 'rgba(190, 215, 240, 0.45)';
+      ectx.fillRect(X(xm) - 18, Y(18.6), 36, Y(17.4) - Y(18.6));
+    }
+  }
+
+  // Canal level: dark brown brick
+  band(-1, 4.95, '#5b4139');
+  ctx.strokeStyle = 'rgba(15, 9, 7, 0.55)';
+  ctx.lineWidth = 1;
+  for (let ym = -1; ym < 4.95; ym += 0.18) {
+    ctx.beginPath();
+    ctx.moveTo(0, Y(ym));
+    ctx.lineTo(W, Y(ym));
+    ctx.stroke();
+    const offset = Math.round((ym + 1) / 0.18) % 2 === 0 ? 0 : 0.21;
+    for (let xm = offset; xm < tileW; xm += 0.42) {
+      ctx.beginPath();
+      ctx.moveTo(X(xm), Y(ym));
+      ctx.lineTo(X(xm), Y(ym + 0.18));
+      ctx.stroke();
+    }
+  }
+  // Canal-level restaurant / shop windows (warm at night)
+  for (const wx of [0.55, 3.85]) {
+    ctx.fillStyle = '#161b21';
+    ctx.fillRect(X(wx), Y(4.35), X(2.2), Y(1.1) - Y(4.35));
+    ctx.fillStyle = 'rgba(255, 196, 120, 0.14)';
+    ctx.fillRect(X(wx), Y(2.6), X(2.2), Y(1.1) - Y(2.6));
+    ctx.fillStyle = '#2c2420';
+    ctx.fillRect(X(wx + 1.1) - 2, Y(4.35), 4, Y(1.1) - Y(4.35));
+    ectx.fillStyle = 'rgba(255, 196, 120, 0.92)';
+    ectx.fillRect(X(wx) + 4, Y(4.2), X(2.2) - 8, Y(1.2) - Y(4.2));
+  }
+
+  // 2F / 3F punched windows: tall narrow window + pair of small squares per tile
+  for (const [f0, f1] of [
+    [5.7, 10.25],
+    [10.95, 15.45],
+  ]) {
+    const mid = (f0 + f1) * 0.5;
+    const tall = [X(1.0), Y(f1 - 0.55), X(0.85), Y(f0 + 0.55) - Y(f1 - 0.55)] as const;
+    ctx.fillStyle = '#1b2026';
+    ctx.fillRect(...tall);
+    ctx.fillStyle = 'rgba(160, 190, 210, 0.22)';
+    ctx.fillRect(tall[0], tall[1], tall[2], tall[3] * 0.35);
+    ctx.fillStyle = '#c4ad9c';
+    ctx.fillRect(tall[0] - 4, tall[1] + tall[3], tall[2] + 8, 5);
+    if (rand() > 0.35) {
+      ectx.fillStyle = 'rgba(255, 200, 135, 0.7)';
+      ectx.fillRect(tall[0] + 3, tall[1] + 3, tall[2] - 6, tall[3] - 6);
+    }
+    for (const sx of [3.6, 4.55]) {
+      const sq = [X(sx), Y(mid + 0.45), X(0.72), Y(mid - 0.45) - Y(mid + 0.45)] as const;
+      ctx.fillStyle = '#1a1e24';
+      ctx.fillRect(...sq);
+      ctx.fillStyle = 'rgba(150, 180, 200, 0.2)';
+      ctx.fillRect(sq[0], sq[1], sq[2], sq[3] * 0.4);
+      if (rand() > 0.5) {
+        ectx.fillStyle = 'rgba(255, 210, 150, 0.6)';
+        ectx.fillRect(sq[0] + 3, sq[1] + 3, sq[2] - 6, sq[3] - 6);
+      }
+    }
+  }
+
+  // Weathering speckle
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255, 235, 220, 0.05)' : 'rgba(20, 10, 8, 0.07)';
+    ctx.fillRect(rand() * W, rand() * H, 1 + rand() * 2, 1);
+  }
+
+  return { map: finishCanvasTexture(c), emissiveMap: finishCanvasTexture(e) };
+}
+
+/**
+ * Convex central glass bay of the Grand Hyatt podium (19.2m x 16.8m, y = -1m .. 15.8m):
+ * dark stone plinth, warm-lit canal-level restaurant, 2F/3F glass curtain walls and 3F balcony band.
+ */
+export function createHyattBayTextures(): FacadeTextureSet {
+  const W = 1024;
+  const H = 1024;
+  const spanW = 19.2;
+  const spanH = 16.8;
+  const X = (xm: number) => (xm / spanW) * W;
+  const Y = (ym: number) => H - ((ym + 1) / spanH) * H;
+
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  const e = document.createElement('canvas');
+  e.width = W;
+  e.height = H;
+  const ectx = e.getContext('2d')!;
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+  const rand = makeSeededRand(77);
+
+  const band = (y0: number, y1: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, Y(y1), W, Y(y0) - Y(y1));
+  };
+  const glass = (y0: number, y1: number, top: string, bottom: string, mullion: number) => {
+    const g = ctx.createLinearGradient(0, Y(y1), 0, Y(y0));
+    g.addColorStop(0, top);
+    g.addColorStop(1, bottom);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, Y(y1), W, Y(y0) - Y(y1));
+    ctx.fillStyle = '#0c1014';
+    for (let xm = 0; xm <= spanW; xm += mullion) {
+      ctx.fillRect(X(xm) - 2, Y(y1), 4, Y(y0) - Y(y1));
+    }
+  };
+
+  band(-1, 1.2, '#3a2c27');
+  glass(1.2, 5.0, '#2a2622', '#141516', 1.6);
+  ctx.fillStyle = '#0c1014';
+  ctx.fillRect(0, Y(4.25), W, 4);
+  band(5.0, 5.8, '#2a2e33');
+  band(5.65, 5.8, '#8c8f92');
+  glass(5.8, 10.3, '#7f909c', '#2e3c46', 1.2);
+  ctx.fillStyle = '#0c1014';
+  ctx.fillRect(0, Y(8.3), W, 3);
+  band(10.3, 11.0, '#2a2e33');
+  band(11.0, 12.05, '#262c33');
+  band(11.95, 12.1, '#bca896');
+  glass(12.1, 15.4, '#7d8e9a', '#2f3d47', 1.2);
+  band(15.4, 15.8, '#c9b6a4');
+
+  // Warm canal-level restaurant interior: pendant lamps, tables & diners
+  ectx.fillStyle = 'rgba(255, 205, 140, 0.85)';
+  ectx.fillRect(0, Y(4.2), W, Y(1.3) - Y(4.2));
+  for (let i = 0; i < 70; i++) {
+    const lx = rand() * W;
+    const ly = Y(3.2 + rand() * 0.9);
+    ectx.fillStyle = 'rgba(255, 236, 190, 0.95)';
+    ectx.fillRect(lx, ly, 5, 5);
+    ctx.fillStyle = 'rgba(255, 215, 150, 0.28)';
+    ctx.fillRect(lx, ly, 5, 5);
+  }
+  for (let i = 0; i < 46; i++) {
+    const tx = rand() * W;
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.55)';
+    ctx.fillRect(tx, Y(2.2), 18 + rand() * 12, Y(1.3) - Y(2.2));
+    ectx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ectx.fillRect(tx, Y(2.2), 18, Y(1.3) - Y(2.2));
+  }
+  // Upper floor lit hotel lounge / ballroom panels
+  for (const [y0, y1] of [
+    [6.0, 10.1],
+    [12.3, 15.2],
+  ]) {
+    for (let xm = 0; xm < spanW; xm += 1.2) {
+      const r = rand();
+      if (r > 0.42) {
+        ectx.fillStyle = r > 0.8 ? 'rgba(255, 214, 156, 0.75)' : 'rgba(255, 190, 120, 0.45)';
+        ectx.fillRect(X(xm) + 4, Y(y1), X(1.2) - 8, Y(y0) - Y(y1));
+      }
+    }
+  }
+
+  return { map: finishCanvasTexture(c), emissiveMap: finishCanvasTexture(e) };
+}
+
+/** Pale mauve roof-terrace parapet wall with dark brown horizontal stripes (6.6m x 3.2m tile). */
+export function createHyattParapetTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = 160;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#b99d92';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#7e5f55';
+  ctx.fillRect(0, 34, W, 12);
+  ctx.fillRect(0, 76, W, 12);
+  ctx.fillRect(0, 118, W, 10);
+  ctx.fillStyle = '#c8b2a4';
+  ctx.fillRect(0, 0, W, 10);
+  ctx.fillStyle = 'rgba(20, 10, 8, 0.35)';
+  ctx.fillRect(0, 10, W, 4);
+  const rand = makeSeededRand(512);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255, 240, 225, 0.06)' : 'rgba(20, 10, 8, 0.08)';
+    ctx.fillRect(rand() * W, rand() * H, 1 + rand() * 2, 1);
+  }
+  return finishCanvasTexture(c);
+}
+
+/** Alpha-tested black steel baluster railing (1.2m x 1.2m tile). */
+export function createRailingTexture(): THREE.CanvasTexture {
+  const W = 128;
+  const H = 128;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, 9);
+  ctx.fillRect(0, H - 10, W, 10);
+  for (let x = 2; x < W; x += 11) {
+    ctx.fillRect(x, 0, 4, H);
+  }
+  return finishCanvasTexture(c, false);
+}
+
+/**
+ * Salmon-pink Grand Hyatt Fukuoka hotel tower facade (7.2m x 9m tile = 4 bays x 3 floors)
+ * with pale blue-glass punched windows and randomly lit guest rooms at night.
+ */
+export function createHotelTowerTextures(): FacadeTextureSet {
+  const W = 512;
+  const H = 640;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  const e = document.createElement('canvas');
+  e.width = W;
+  e.height = H;
+  const ectx = e.getContext('2d')!;
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, W, H);
+  const rand = makeSeededRand(4096);
+
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, '#e2a097');
+  g.addColorStop(0.5, '#eaaca2');
+  g.addColorStop(1, '#df9c93');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  const bayW = W / 4;
+  const floorH = H / 3;
+  for (let f = 0; f < 3; f++) {
+    ctx.fillStyle = 'rgba(150, 80, 72, 0.18)';
+    ctx.fillRect(0, f * floorH + floorH - 10, W, 6);
+    for (let b = 0; b < 4; b++) {
+      const wx = b * bayW + bayW * 0.22;
+      const wy = f * floorH + floorH * 0.22;
+      const ww = bayW * 0.56;
+      const wh = floorH * 0.5;
+      ctx.fillStyle = '#f4e6de';
+      ctx.fillRect(wx - 5, wy - 5, ww + 10, wh + 10);
+      const wg = ctx.createLinearGradient(0, wy, 0, wy + wh);
+      wg.addColorStop(0, '#c9e3ef');
+      wg.addColorStop(1, '#8fb6c9');
+      ctx.fillStyle = wg;
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.fillStyle = '#d9cfc8';
+      ctx.fillRect(wx + ww * 0.5 - 2, wy, 4, wh);
+      const r = rand();
+      if (r > 0.45) {
+        ectx.fillStyle = r > 0.85 ? 'rgba(200, 225, 255, 0.55)' : 'rgba(255, 205, 140, 0.8)';
+        ectx.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+      }
+    }
+  }
+  for (let i = 0; i < 1800; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255, 245, 240, 0.06)' : 'rgba(120, 60, 50, 0.06)';
+    ctx.fillRect(rand() * W, rand() * H, 1 + rand() * 2, 1);
+  }
+  return { map: finishCanvasTexture(c), emissiveMap: finishCanvasTexture(e) };
+}
+
+/** Stacked horizontal louver texture for the hotel tower's central service core. */
+export function createLouverTexture(): THREE.CanvasTexture {
+  const W = 128;
+  const H = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  for (let y = 0; y < H; y += 16) {
+    ctx.fillStyle = '#e4ddd6';
+    ctx.fillRect(0, y, W, 10);
+    ctx.fillStyle = '#6f6763';
+    ctx.fillRect(0, y + 10, W, 6);
+  }
+  return finishCanvasTexture(c);
+}
+
 /**
  * Procedural 128x128 lacy aerated water-spray cluster texture (mist wisp + foam tufts + 24 crisp micro-droplets).
  */
