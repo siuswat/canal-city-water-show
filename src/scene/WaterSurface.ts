@@ -169,11 +169,20 @@ export class WaterSurface {
           for (int i = 0; i < 10; i++) {
             float inten = uBankIntensity[i];
             if (inten > 0.01) {
-              vec2 diff = vWorldPos.xz - uBankPos[i].xz;
-              // Wider spread along X for fan/matrix/screen/side-arch/wiggle banks; circular for circle crown
-              float scaleX = (i == 1 || i == 2 || i == 6 || i == 7 || i == 8) ? 0.045 : (i == 9 ? 0.075 : 0.095);
-              float distSq = diff.x * diff.x * scaleX + diff.y * diff.y * 0.18;
-              float pool = exp(-distSq * 0.72) * inten;
+              float pool = 0.0;
+              if (i == 9) {
+                vec2 dL = vWorldPos.xz - vec2(-12.8, -0.35);
+                vec2 dR = vWorldPos.xz - vec2(12.8, -0.35);
+                float pL = exp(-(dL.x * dL.x + dL.y * dL.y) * 0.11);
+                float pR = exp(-(dR.x * dR.x + dR.y * dR.y) * 0.11);
+                pool = max(pL, pR) * inten;
+              } else {
+                vec2 diff = vWorldPos.xz - uBankPos[i].xz;
+                // Wider spread along X for fan/matrix/screen/side-arch/wiggle banks
+                float scaleX = (i == 1 || i == 2 || i == 6 || i == 7 || i == 8) ? 0.045 : 0.095;
+                float distSq = diff.x * diff.x * scaleX + diff.y * diff.y * 0.18;
+                pool = exp(-distSq * 0.72) * inten;
+              }
               float caustic = 0.72 + 0.28 * sin(wData.z * 28.0 + float(i) * 1.7 + uTime * 3.0);
               color += uBankColor[i] * pool * caustic * ledGlowFactor;
             }

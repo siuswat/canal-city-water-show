@@ -64,8 +64,14 @@ const ARCH_SEGS = 44;
 const ARCH_SIDES = 8;
 const WIGGLE_LEN = 36;
 const WIGGLE_SPAN = 9;
-const CIRCLE_OUTER_COUNT = 16;
-const CIRCLE_INNER_COUNT = 6;
+const CIRCLE_OUTER_PER_SIDE = 12;
+const CIRCLE_INNER_PER_SIDE = 4;
+const CIRCLE_PER_SIDE = CIRCLE_OUTER_PER_SIDE + CIRCLE_INNER_PER_SIDE; // 16
+const CIRCLE_TOTAL = CIRCLE_PER_SIDE * 2; // 32 (Left + Right flanking rings)
+const CIRCLE_CENTERS_X = [-12.8, 12.8] as const;
+const CIRCLE_CENTER_Z = -0.35;
+const CIRCLE_OUTER_R = 2.35;
+const CIRCLE_INNER_R = 0.98;
 
 export class FountainEngine {
   readonly group = new THREE.Group();
@@ -121,7 +127,7 @@ export class FountainEngine {
   // 3. Straight Matrix (36 dynamic vertical liquid columns) & 6. Super Geysers (3 tall liquid columns)
   private columnMeshes: THREE.Mesh[] = [];
   private columnMats: THREE.ShaderMaterial[] = [];
-  private columnNozzles: NozzleNode[] = []; // 36 matrix + 3 geyser + 22 circle = 61
+  private columnNozzles: NozzleNode[] = []; // 36 matrix + 3 geyser + 32 twin side circle = 71
   private readonly matrixColsPerRow = 18;
   private matrixNozzleLevels: number[] = new Array(36).fill(0);
   // 18 foreground frothy foaming plumes (1.5m - 3.8m undulating crest line)
@@ -163,9 +169,9 @@ export class FountainEngine {
   private wiggleMeshes: THREE.Mesh[] = [];
   private wiggleMats: THREE.ShaderMaterial[] = [];
 
-  // 10. Circle Crown (22 concentric vertical jets + misty circular pool halo)
-  private circleNozzleLevels: number[] = new Array(CIRCLE_OUTER_COUNT + CIRCLE_INNER_COUNT).fill(0);
-  private circleHaloMesh!: THREE.Mesh;
+  // 10. Twin Side Circle Crowns (32 vertical jets across Left & Right flanking rings + twin pool halos)
+  private circleNozzleLevels: number[] = new Array(CIRCLE_TOTAL).fill(0);
+  private circleHaloMeshes: THREE.Mesh[] = [];
   private circleHaloMat!: THREE.ShaderMaterial;
 
   // Pooled Spray / Breakup / Peacock Particle System
@@ -213,7 +219,7 @@ export class FountainEngine {
     this.buildWaterScreenCurtain();
     this.buildSideArchMeshes();
     this.buildWiggleFanMeshes();
-    this.buildCircleHaloMesh();
+    this.buildCircleHaloMeshes();
     this.buildParticleSystem();
   }
 
@@ -222,14 +228,14 @@ export class FountainEngine {
 
     // 1. Strong Punch Shooters (8) — 4 symmetric pairs along the central canal curve
     const punchPairs = [
-      { x: -12.6, z: -1.1 },
-      { x: -10.8, z: -0.95 },
+      { x: -9.2, z: -0.95 },
+      { x: -7.6, z: -0.85 },
       { x: -5.4, z: -0.6 },
       { x: -3.6, z: -0.55 },
       { x: 3.6, z: -0.55 },
       { x: 5.4, z: -0.6 },
-      { x: 10.8, z: -0.95 },
-      { x: 12.6, z: -1.1 },
+      { x: 7.6, z: -0.85 },
+      { x: 9.2, z: -0.95 },
     ];
     for (let i = 0; i < punchPairs.length; i++) {
       const node: NozzleNode = {
@@ -271,14 +277,14 @@ export class FountainEngine {
       this.fanNozzles.push(node);
     }
 
-    // 3. Straight Matrix (36) — Two parallel curving rows (18 frothy front plumes + 18 tall rear columns)
+    // 3. Straight Matrix (36) — Two parallel curving rows cleanly between the twin side circles
     for (let row = 0; row < 2; row++) {
       for (let i = 0; i < this.matrixColsPerRow; i++) {
         const frac = i / (this.matrixColsPerRow - 1);
         const x =
           row === 0
-            ? THREE.MathUtils.lerp(-13.8, 13.8, frac)
-            : THREE.MathUtils.lerp(-13.4, 13.4, frac);
+            ? THREE.MathUtils.lerp(-9.8, 9.8, frac)
+            : THREE.MathUtils.lerp(-9.5, 9.5, frac);
         const baseZ = row === 0 ? 1.55 : -1.75;
         const curveZ = baseZ - Math.pow((frac - 0.5) * 2, 2) * 0.85;
         const node: NozzleNode = {
@@ -435,45 +441,56 @@ export class FountainEngine {
       this.wiggleNozzles.push(node);
     }
 
-    // 10. Circle Crown Nozzles (22) — Outer 16-nozzle circle (r=3.15m) + inner 6-nozzle ring (r=1.35m)
-    const circleCenterZ = -0.35;
-    for (let k = 0; k < CIRCLE_OUTER_COUNT; k++) {
-      const ang = (k / CIRCLE_OUTER_COUNT) * Math.PI * 2;
-      const r = 3.15;
-      const node: NozzleNode = {
-        id: id++,
-        bank: 'circle',
-        bankIndex: 9,
-        localIndex: k,
-        bankCount: CIRCLE_OUTER_COUNT + CIRCLE_INNER_COUNT,
-        pos: new THREE.Vector3(Math.cos(ang) * r, -0.16, circleCenterZ + Math.sin(ang) * r),
-        yaw: ang,
-        pitch: 0,
-        targetYaw: ang,
-        targetPitch: 0,
-        burstTimer: 0,
-      };
-      this.nozzles.push(node);
-      this.columnNozzles.push(node);
-    }
-    for (let k = 0; k < CIRCLE_INNER_COUNT; k++) {
-      const ang = (k / CIRCLE_INNER_COUNT) * Math.PI * 2 + Math.PI / 6;
-      const r = 1.35;
-      const node: NozzleNode = {
-        id: id++,
-        bank: 'circle',
-        bankIndex: 9,
-        localIndex: CIRCLE_OUTER_COUNT + k,
-        bankCount: CIRCLE_OUTER_COUNT + CIRCLE_INNER_COUNT,
-        pos: new THREE.Vector3(Math.cos(ang) * r, -0.16, circleCenterZ + Math.sin(ang) * r),
-        yaw: ang,
-        pitch: 0,
-        targetYaw: ang,
-        targetPitch: 0,
-        burstTimer: 0,
-      };
-      this.nozzles.push(node);
-      this.columnNozzles.push(node);
+    // 10. Twin Side Circle Crown Nozzles (32) — Left & Right flanking circles (12 outer + 4 inner per side)
+    for (let sideIdx = 0; sideIdx < CIRCLE_CENTERS_X.length; sideIdx++) {
+      const cx = CIRCLE_CENTERS_X[sideIdx];
+      const baseIdx = sideIdx * CIRCLE_PER_SIDE;
+
+      for (let k = 0; k < CIRCLE_OUTER_PER_SIDE; k++) {
+        const ang = (k / CIRCLE_OUTER_PER_SIDE) * Math.PI * 2;
+        const node: NozzleNode = {
+          id: id++,
+          bank: 'circle',
+          bankIndex: 9,
+          localIndex: baseIdx + k,
+          bankCount: CIRCLE_TOTAL,
+          pos: new THREE.Vector3(
+            cx + Math.cos(ang) * CIRCLE_OUTER_R,
+            -0.16,
+            CIRCLE_CENTER_Z + Math.sin(ang) * CIRCLE_OUTER_R
+          ),
+          yaw: ang,
+          pitch: 0,
+          targetYaw: ang,
+          targetPitch: 0,
+          burstTimer: 0,
+        };
+        this.nozzles.push(node);
+        this.columnNozzles.push(node);
+      }
+
+      for (let k = 0; k < CIRCLE_INNER_PER_SIDE; k++) {
+        const ang = (k / CIRCLE_INNER_PER_SIDE) * Math.PI * 2 + Math.PI / 4;
+        const node: NozzleNode = {
+          id: id++,
+          bank: 'circle',
+          bankIndex: 9,
+          localIndex: baseIdx + CIRCLE_OUTER_PER_SIDE + k,
+          bankCount: CIRCLE_TOTAL,
+          pos: new THREE.Vector3(
+            cx + Math.cos(ang) * CIRCLE_INNER_R,
+            -0.16,
+            CIRCLE_CENTER_Z + Math.sin(ang) * CIRCLE_INNER_R
+          ),
+          yaw: ang,
+          pitch: 0,
+          targetYaw: ang,
+          targetPitch: 0,
+          burstTimer: 0,
+        };
+        this.nozzles.push(node);
+        this.columnNozzles.push(node);
+      }
     }
   }
 
@@ -492,7 +509,7 @@ export class FountainEngine {
       this.group.add(pipe);
     }
 
-    // Submerged cylindrical housing bodies for all 129 nozzles (recessed beneath the pool floor)
+    // Submerged cylindrical housing bodies for all 139 nozzles (recessed beneath the pool floor)
     const bodyGeo = new THREE.CylinderGeometry(0.14, 0.21, 0.42, 12);
     const bodyMat = new THREE.MeshStandardMaterial({
       color: '#232b36',
@@ -554,7 +571,7 @@ export class FountainEngine {
     this.whiteRingMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.whiteRingMesh);
 
-    // 129 Submerged glowing circular underwater spotlight discs
+    // 139 Submerged glowing circular underwater spotlight discs
     const ledGeo = new THREE.RingGeometry(0.05, 0.21, 18);
     ledGeo.rotateX(-Math.PI / 2);
     const ledMat = new THREE.MeshBasicMaterial({
@@ -916,7 +933,7 @@ export class FountainEngine {
   }
 
   private buildColumnMeshes(): void {
-    // 36 Straight Matrix columns + 3 Super Geysers + 22 Circle Crown jets = 61 vertical 3-shell aerated water jets
+    // 36 Straight Matrix columns + 3 Super Geysers + 32 twin side Circle Crown jets = 71 vertical 3-shell aerated water jets
     const RAD = 14;
     const H_SEGS = 22;
     const V_SEGS = 14;
@@ -1590,8 +1607,8 @@ export class FountainEngine {
     }
   }
 
-  private buildCircleHaloMesh(): void {
-    const geo = new THREE.RingGeometry(1.0, 4.4, 72, 6);
+  private buildCircleHaloMeshes(): void {
+    const geo = new THREE.RingGeometry(0.55, 3.45, 64, 6);
     geo.rotateX(-Math.PI / 2);
 
     this.circleHaloMat = new THREE.ShaderMaterial({
@@ -1636,13 +1653,13 @@ export class FountainEngine {
           if (uIntensity <= 0.02) discard;
           float r = length(vLocalPos.xz);
 
-          // Twin bright concentric spotlight halos directly under r=1.35m and r=3.15m nozzle rings
-          float innerRing = exp(-pow((r - 1.35) / 0.58, 2.0));
-          float outerRing = exp(-pow((r - 3.15) / 0.78, 2.0));
+          // Twin bright concentric spotlight halos directly under r=0.98m and r=2.35m nozzle rings
+          float innerRing = exp(-pow((r - 0.98) / 0.45, 2.0));
+          float outerRing = exp(-pow((r - 2.35) / 0.62, 2.0));
           float ringGlow = max(innerRing * 0.85, outerRing);
 
           // Cartesian domain-warped foam noise prevents radial seam artifacts
-          vec2 np = vLocalPos.xz * 1.45;
+          vec2 np = vLocalPos.xz * 1.65;
           float n1 = vnoise(np + vec2(uTime * 0.55, -uTime * 0.42));
           float n2 = vnoise(np * 2.1 - vec2(uTime * 0.7, uTime * 0.6));
           float foam = 0.58 + 0.42 * (n1 * 0.6 + n2 * 0.4);
@@ -1656,11 +1673,14 @@ export class FountainEngine {
       `,
     });
 
-    this.circleHaloMesh = new THREE.Mesh(geo, this.circleHaloMat);
-    this.circleHaloMesh.position.set(0, 0.055, -0.35);
-    this.circleHaloMesh.renderOrder = 1;
-    this.circleHaloMesh.visible = false;
-    this.group.add(this.circleHaloMesh);
+    for (const cx of CIRCLE_CENTERS_X) {
+      const mesh = new THREE.Mesh(geo, this.circleHaloMat);
+      mesh.position.set(cx, 0.055, CIRCLE_CENTER_Z);
+      mesh.renderOrder = 1;
+      mesh.visible = false;
+      this.group.add(mesh);
+      this.circleHaloMeshes.push(mesh);
+    }
   }
 
   private buildParticleSystem(): void {
@@ -2035,29 +2055,33 @@ export class FountainEngine {
   }
 
   private getCircleMultiplier(localIdx: number, time: number): number {
-    const isInner = localIdx >= CIRCLE_OUTER_COUNT;
-    const count = isInner ? CIRCLE_INNER_COUNT : CIRCLE_OUTER_COUNT;
-    const ringIdx = isInner ? localIdx - CIRCLE_OUTER_COUNT : localIdx;
-    const ang = (ringIdx / count) * Math.PI * 2 + (isInner ? Math.PI / 6 : 0);
+    const sideIdx = Math.floor(localIdx / CIRCLE_PER_SIDE);
+    const inSide = localIdx % CIRCLE_PER_SIDE;
+    const isInner = inSide >= CIRCLE_OUTER_PER_SIDE;
+    const count = isInner ? CIRCLE_INNER_PER_SIDE : CIRCLE_OUTER_PER_SIDE;
+    const ringIdx = isInner ? inSide - CIRCLE_OUTER_PER_SIDE : inSide;
+    const ang = (ringIdx / count) * Math.PI * 2 + (isInner ? Math.PI / 4 : 0);
+    const dir = sideIdx === 0 ? 1 : -1;
     const s = this.chaseSpeed;
 
     if (this.circleMode === 'spin') {
       if (isInner) {
-        return 0.52 + 0.48 * Math.pow(0.5 + 0.5 * Math.cos(ang + time * 2.6 * s), 1.6);
+        return 0.52 + 0.48 * Math.pow(0.5 + 0.5 * Math.cos(ang + dir * time * 2.6 * s), 1.6);
       }
-      return 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.cos(ang - time * 3.8 * s), 2.1);
+      return 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.cos(ang - dir * time * 3.8 * s), 2.1);
     }
     if (this.circleMode === 'spiral') {
       return (
         0.24 +
-        0.76 * Math.pow(0.5 + 0.5 * Math.sin(ang * 2 - time * 4.2 * s + (isInner ? 1.5 : 0)), 1.5)
+        0.76 *
+          Math.pow(0.5 + 0.5 * Math.sin(ang * 2 - dir * time * 4.2 * s + (isInner ? 1.5 : 0)), 1.5)
       );
     }
     if (this.circleMode === 'bloom') {
       const wave = Math.sin(time * 2.9 * s - (isInner ? 0 : 1.35));
       return 0.32 + 0.68 * Math.pow(0.5 + 0.5 * wave, 1.35);
     }
-    // 'crown': tall luminous concentric ring with subtle undulating shimmer
+    // 'crown': tall luminous concentric rings on both sides with subtle undulating shimmer
     if (isInner) {
       return 0.9 + 0.1 * Math.cos(time * 2.0 * s + ang * 2);
     }
@@ -2207,7 +2231,7 @@ export class FountainEngine {
     const pal = this.getPalette();
     const strobeGain = this.strobeEnabled ? (Math.sin(time * 28) > 0 ? 1.2 : 0.25) : 1.0;
 
-    // Update all 129 submerged spotlight rings
+    // Update all 139 submerged spotlight rings
     for (let idx = 0; idx < this.nozzles.length; idx++) {
       const n = this.nozzles[idx];
       if (n.burstTimer > 0) n.burstTimer = Math.max(0, n.burstTimer - safeDt);
@@ -2333,7 +2357,7 @@ export class FountainEngine {
       }
     }
 
-    // --- 3, 6 & 10. Update 36 Straight Matrix Columns + 3 Super Geysers + 22 Circle Crown Jets ---
+    // --- 3, 6 & 10. Update 36 Straight Matrix Columns + 3 Super Geysers + 32 Twin Side Circle Crown Jets ---
     const matrixP = this.currentPressure[2] * this.masterPressure;
     const geyserP = this.currentPressure[5] * this.masterPressure;
     const circleP = this.currentPressure[9] * this.masterPressure;
@@ -2344,7 +2368,7 @@ export class FountainEngine {
       const mat = this.columnMats[i];
       const isGeyser = n.bank === 'geyser';
       const isCircle = n.bank === 'circle';
-      const isInnerCircle = isCircle && n.localIndex >= CIRCLE_OUTER_COUNT;
+      const isInnerCircle = isCircle && (n.localIndex % CIRCLE_PER_SIDE) >= CIRCLE_OUTER_PER_SIDE;
 
       let p: number;
       let maxH: number;
@@ -2427,36 +2451,33 @@ export class FountainEngine {
         }
 
         if (isCircle) {
-          // Keep Circle Crown particle emission throttled (1–2 lacy clusters/nozzle/frame)
-          const crestCount = p > 0.72 && Math.random() < 0.45 ? 2 : 1;
-          for (let k = 0; k < crestCount; k++) {
-            const ang = Math.random() * Math.PI * 2;
-            const spread = Math.random() * 0.16;
-            const outSpeed = 0.45 + Math.random() * 0.78;
+          // Keep twin side Circle Crown particle emission throttled (1 crest cluster/nozzle/frame)
+          const ang = Math.random() * Math.PI * 2;
+          const spread = Math.random() * 0.16;
+          const outSpeed = 0.45 + Math.random() * 0.78;
+          this.spawnParticle(
+            n.pos.x + Math.cos(ang) * spread,
+            h * (0.86 + Math.random() * 0.15),
+            n.pos.z + Math.sin(ang) * spread,
+            Math.cos(ang) * outSpeed,
+            0.7 + Math.random() * 1.4,
+            Math.sin(ang) * outSpeed,
+            this.tempColor,
+            0.46 + Math.random() * 0.34,
+            0.85 + Math.min(1.0, h * 0.06),
+            0.18,
+            Math.random() < 0.25,
+            0.8
+          );
+          if (Math.random() < 0.28 * p) {
+            const bAng = Math.random() * Math.PI * 2;
             this.spawnParticle(
-              n.pos.x + Math.cos(ang) * spread,
-              h * (0.86 + Math.random() * 0.15),
-              n.pos.z + Math.sin(ang) * spread,
-              Math.cos(ang) * outSpeed,
-              0.7 + Math.random() * 1.4,
-              Math.sin(ang) * outSpeed,
-              this.tempColor,
-              0.46 + Math.random() * 0.34,
-              0.85 + Math.min(1.0, h * 0.06),
-              0.18,
-              k === 0 && Math.random() < 0.25,
-              0.8
-            );
-          }
-          if (Math.random() < 0.36 * p) {
-            const ang = Math.random() * Math.PI * 2;
-            this.spawnParticle(
-              n.pos.x + Math.cos(ang) * 0.24,
+              n.pos.x + Math.cos(bAng) * 0.24,
               0.14 + Math.random() * 0.3,
-              n.pos.z + Math.sin(ang) * 0.24,
-              Math.cos(ang) * 0.65,
+              n.pos.z + Math.sin(bAng) * 0.24,
+              Math.cos(bAng) * 0.65,
               1.1 + Math.random() * 1.3,
-              Math.sin(ang) * 0.65,
+              Math.sin(bAng) * 0.65,
               this.tempColor,
               0.48 + Math.random() * 0.32,
               0.45 + Math.random() * 0.25,
@@ -3039,15 +3060,15 @@ export class FountainEngine {
     }
     this.wiggleHeadMesh.instanceMatrix.needsUpdate = true;
 
-    // --- 10. Update Circle Crown misty circular pool halo ---
+    // --- 10. Update twin side Circle Crown misty circular pool halos ---
     let circleHaloP = this.currentPressure[9] * this.masterPressure;
     for (let i = 0; i < this.circleNozzleLevels.length; i++) {
       if (this.circleNozzleLevels[i] > circleHaloP) circleHaloP = this.circleNozzleLevels[i];
     }
     if (circleHaloP < 0.03) {
-      this.circleHaloMesh.visible = false;
+      for (const hMesh of this.circleHaloMeshes) hMesh.visible = false;
     } else {
-      this.circleHaloMesh.visible = true;
+      for (const hMesh of this.circleHaloMeshes) hMesh.visible = true;
       this.circleHaloMat.uniforms.uTime.value = time;
       this.circleHaloMat.uniforms.uIntensity.value = Math.min(1.15, circleHaloP * strobeGain);
       this.circleHaloMat.uniforms.uDayFactor.value = this.dayFactor;
@@ -3130,7 +3151,9 @@ export class FountainEngine {
     for (const m of this.archMats) m.dispose();
     for (const m of this.wiggleMeshes) m.geometry.dispose();
     for (const m of this.wiggleMats) m.dispose();
-    this.circleHaloMesh.geometry.dispose();
+    if (this.circleHaloMeshes[0]) {
+      this.circleHaloMeshes[0].geometry.dispose();
+    }
     this.circleHaloMat.dispose();
     this.mistCurtainMesh.geometry.dispose();
     this.mistCurtainMat.dispose();

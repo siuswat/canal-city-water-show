@@ -184,16 +184,16 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
     name: 'Circle Crown',
     jpName: '円形サークル噴水',
     shortName: 'Circle Crown',
-    count: 22,
+    count: 32,
     key: '0',
     defaultColor: '#9ff5ff',
     maxHeightMeters: 16,
     description:
-      '22 vertical aerated jets arranged in a grand 360° outer circle (16) and concentric inner ring (6) over glowing circular submerged spotlights.',
+      '32 vertical aerated jets arranged in twin flanking 360° circular rings on the left and right sides of the canal (12 outer + 4 inner per side) over glowing circular submerged spotlights.',
   },
 ] as const;
 
-export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 129
+export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 139
 
 export interface PaletteSpec {
   id: PaletteId;
