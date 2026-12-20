@@ -16,8 +16,14 @@ import { WaterSurface } from '../scene/WaterSurface';
 import { createWaterDropletTexture } from '../scene/textures';
 
 const BANK_COUNT = BANK_ORDER.length; // 10 (uses 8 slots: punch, fan, matrix, ring, geyser, screen, wiggle, circle)
-const MAX_PARTICLES = 10000;
+const MAX_PARTICLES = 12000;
 const GRAVITY = -14.8;
+
+const MATRIX_ROWS_Z = [-2.5, -1.1, 0.3, 1.7] as const;
+const MATRIX_COLS = 40;
+const CURTAIN_COLS = 48;
+const WING_COLS_PER_SIDE = 12;
+const WING_ROWS_Z = [2.55, 3.45] as const;
 
 interface GridEmitter {
   x: number;
@@ -26,9 +32,10 @@ interface GridEmitter {
   row: number;
   col: number;
   totalCols: number;
-  side: -1 | 0 | 1; // wing side for fan (-1 left, +1 right)
+  side: -1 | 0 | 1;
   level: number;
   burstTimer: number;
+  seed: number;
   color: THREE.Color;
 }
 
@@ -49,23 +56,34 @@ interface AirSpireState {
 interface CalyxConeState {
   x: number;
   z: number;
-  baseColor: THREE.Color;
+  colorA: THREE.Color;
+  colorB: THREE.Color;
   mesh: THREE.Mesh;
   mat: THREE.ShaderMaterial;
   phase: number;
 }
 
+interface TroughSegment {
+  x: number;
+  z: number;
+  len: number;
+  rotY: number;
+  rowRef: 'curtain' | 'matrix' | 'wing' | 'perimeter';
+  rowIdx: number;
+  colFrac: number;
+}
+
 /**
  * Dedicated dry-deck fountain engine for Sha Tin New Town Plaza (7/F NTP Sky Garden),
- * modeled directly on reference show RzxyaZ2vcBA:
- *   [1] punch  (0): 5  Air Spires — frothy vertical burst columns
- *   [2] geyser (5): 7  High Shooters — tall slender crystalline laminar spears
- *   [3] matrix (2): 84 2D Floor Matrix — 4×21 dry-deck grid + bright RGB floor LED grilles
- *   [4] circle (9): 28 Rear Curtain — full-width dense straight rear water wall
- *   [5] fan    (1): 24 Twin Wing Blocks — flanking 2×6 rainbow dry-deck wings
- *   [6] ring   (4): 3  Calyx Cones — rotating coral/blue/gold tulip vortex cones
- *   [7] screen (6): 1  180° Water Fan — central silver slotted half-dome + 22.8m fan
- *   [8] wiggle (8): 15 Fog & Center Plume — low glowing fog blanket + central foaming plume
+ * modeled directly on reference shows 4dCy1saJkaY (Waterlight Symphony) & RzxyaZ2vcBA (Dusk):
+ *   [1] punch  (0): 5   Air Spires — frothy aerated burst columns
+ *   [2] geyser (5): 7   High Shooters — feathery crystalline vertical spears
+ *   [3] matrix (2): 160 2D Floor Matrix — 4×40 dense dry-deck jets + linear RGB floor LED troughs
+ *   [4] circle (9): 48  Rear Curtain — full-width dense silky rear water wall
+ *   [5] fan    (1): 48  Twin Wing Blocks — flanking 2×12 dense rainbow dry-deck wings
+ *   [6] ring   (4): 3   Calyx Cones — saturated two-tone rotating tulip vortex cones
+ *   [7] screen (6): 1   180° Water Fan — central silver slotted half-dome + silky mist-veil fan
+ *   [8] wiggle (8): 15  Fog & Center Plume — glowing plaza fog blanket + sapphire foaming plume
  */
 export class ShaTinFountainEngine {
   readonly group = new THREE.Group();
@@ -92,12 +110,14 @@ export class ShaTinFountainEngine {
   private punchHoldCooldown = 0;
   private climaxTimer = 0;
 
-  // Flush floor hardware
+  // Flush floor hardware + linear LED troughs
   private gridEmitters: GridEmitter[] = [];
   private ledTileMesh!: THREE.InstancedMesh;
+  private troughSegments: TroughSegment[] = [];
+  private troughMesh!: THREE.InstancedMesh;
   private jetInstMesh!: THREE.InstancedMesh;
+  private jetMat!: THREE.ShaderMaterial;
   private collarMesh!: THREE.InstancedMesh;
-  private jetBaseColors: THREE.Color[] = [];
 
   // Bank [1] 5 Air Spires (punch)
   private airSpires: AirSpireState[] = [];
@@ -112,7 +132,7 @@ export class ShaTinFountainEngine {
   // Bank [6] 3 Calyx Vortex Cones (ring)
   private calyxCones: CalyxConeState[] = [];
 
-  // Bank [7] Central Silver Slotted Dome & Giant 180° Semicircular Water Fan (screen)
+  // Bank [7] Central Silver Slotted Dome & Silky 180° Water Fan (screen)
   private waterFanMesh!: THREE.Mesh;
   private waterFanMat!: THREE.ShaderMaterial;
 
@@ -152,6 +172,7 @@ export class ShaTinFountainEngine {
     this.group.visible = false;
 
     this.buildGridAndFloorHardware();
+    this.buildLinearLedTroughs();
     this.buildSilverDomeAndWaterFan();
     this.buildCalyxCones();
     this.buildAirSpires();
@@ -161,114 +182,173 @@ export class ShaTinFountainEngine {
   }
 
   private buildGridAndFloorHardware(): void {
-    // 1. 84-jet 2D Floor Matrix (4 straight rows × 21 cols, skipping 0.9m footprint of central silver dome at (0, -3.7))
-    const matrixRowsZ = [-2.5, -1.1, 0.3, 1.7];
-    for (let r = 0; r < matrixRowsZ.length; r++) {
-      for (let c = 0; c < 21; c++) {
-        const frac = c / 20;
-        const x = THREE.MathUtils.lerp(-13.0, 13.0, frac);
-        const z = matrixRowsZ[r];
+    // 1. 160-jet 2D Floor Matrix (4 straight rows × 40 cols, tight 0.66m spacing)
+    for (let r = 0; r < MATRIX_ROWS_Z.length; r++) {
+      for (let c = 0; c < MATRIX_COLS; c++) {
+        const frac = c / (MATRIX_COLS - 1);
         this.gridEmitters.push({
-          x,
-          z,
+          x: THREE.MathUtils.lerp(-13.2, 13.2, frac),
+          z: MATRIX_ROWS_Z[r],
           bankIdx: 2, // matrix
           row: r,
           col: c,
-          totalCols: 21,
+          totalCols: MATRIX_COLS,
           side: 0,
           level: 0,
           burstTimer: 0,
-          color: new THREE.Color('#38d4e8'),
+          seed: (r * 13.7 + c * 2.91) % 6.283,
+          color: new THREE.Color('#00d4ff'),
         });
       }
     }
 
-    // 2. 28-jet Full-Width Rear Curtain (dense straight line behind the dome)
-    for (let c = 0; c < 28; c++) {
-      const frac = c / 27;
-      const x = THREE.MathUtils.lerp(-13.4, 13.4, frac);
+    // 2. 48-jet Full-Width Rear Curtain (dense 0.56m wall behind silver dome)
+    for (let c = 0; c < CURTAIN_COLS; c++) {
+      const frac = c / (CURTAIN_COLS - 1);
       this.gridEmitters.push({
-        x,
+        x: THREE.MathUtils.lerp(-13.5, 13.5, frac),
         z: -4.65,
         bankIdx: 9, // circle
         row: 0,
         col: c,
-        totalCols: 28,
+        totalCols: CURTAIN_COLS,
         side: 0,
         level: 0,
         burstTimer: 0,
+        seed: (c * 1.73) % 6.283,
         color: new THREE.Color('#6d9bff'),
       });
     }
 
-    // 3. 24-jet Twin Wing Blocks (Left 2×6 & Right 2×6 leaving center mirror aisle open for 180° Fan)
-    const wingRowsZ = [2.55, 3.45];
+    // 3. 48-jet Twin Wing Blocks (Left 2×12 & Right 2×12 flanking the center 180° fan aisle)
     for (const side of [-1, 1] as const) {
-      for (let r = 0; r < 2; r++) {
-        for (let c = 0; c < 6; c++) {
-          const frac = c / 5;
+      for (let r = 0; r < WING_ROWS_Z.length; r++) {
+        for (let c = 0; c < WING_COLS_PER_SIDE; c++) {
+          const frac = c / (WING_COLS_PER_SIDE - 1);
           const x =
             side === -1
-              ? THREE.MathUtils.lerp(-13.0, -5.6, frac)
-              : THREE.MathUtils.lerp(5.6, 13.0, frac);
+              ? THREE.MathUtils.lerp(-13.2, -5.2, frac)
+              : THREE.MathUtils.lerp(5.2, 13.2, frac);
           this.gridEmitters.push({
             x,
-            z: wingRowsZ[r],
+            z: WING_ROWS_Z[r],
             bankIdx: 1, // fan
             row: r,
-            col: side === -1 ? c : 6 + c,
-            totalCols: 12,
+            col: side === -1 ? c : WING_COLS_PER_SIDE + c,
+            totalCols: WING_COLS_PER_SIDE * 2,
             side,
             level: 0,
             burstTimer: 0,
+            seed: (r * 9.1 + c * 3.17 + (side > 0 ? 1.5 : 0)) % 6.283,
             color: new THREE.Color('#35e0a1'),
           });
         }
       }
     }
 
-    // Single InstancedMesh for all 136 sparkling dry-deck vertical jets
-    const jetGeo = new THREE.CylinderGeometry(0.055, 0.095, 1.0, 8, 1, true);
-    jetGeo.translate(0, 0.5, 0);
-    const jetMat = new THREE.MeshBasicMaterial({
-      color: '#ffffff',
+    // Custom aerated tapered plume geometry (slightly flared misty crown, zero flat cutoff)
+    const plumePts: THREE.Vector2[] = [
+      new THREE.Vector2(0.036, 0.0),
+      new THREE.Vector2(0.044, 0.25),
+      new THREE.Vector2(0.056, 0.58),
+      new THREE.Vector2(0.072, 0.84),
+      new THREE.Vector2(0.088, 0.96),
+      new THREE.Vector2(0.025, 1.0),
+    ];
+    const jetGeo = new THREE.LatheGeometry(plumePts, 8);
+    const seeds = new Float32Array(this.gridEmitters.length);
+    for (let i = 0; i < this.gridEmitters.length; i++) {
+      seeds[i] = this.gridEmitters[i].seed;
+    }
+    jetGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
+
+    // Custom instanced aerated water shader supporting per-instance instanceMatrix + instanceColor
+    this.jetMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.72,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uDayFactor: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aSeed;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying float vSeed;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING_COLOR
+            vColor = instanceColor;
+          #else
+            vColor = vec3(1.0);
+          #endif
+          vSeed = aSeed;
+          vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uDayFactor;
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying float vSeed;
+        void main() {
+          // Upward-flowing beaded crystal droplets & lacy aerated foam shimmer
+          float flow1 = sin(vUv.y * 32.0 - uTime * 21.0 + vSeed * 4.0);
+          float flow2 = cos(vUv.x * 16.0 + vUv.y * 18.0 - uTime * 14.0 + vSeed);
+          float droplets = 0.68 + 0.32 * (flow1 * 0.62 + flow2 * 0.38);
+
+          // Soft feathered crown apex & clean ground entry
+          float topFade = smoothstep(1.0, 0.72, vUv.y);
+          float baseFade = smoothstep(0.0, 0.05, vUv.y);
+
+          // Saturated neon LED uplighting lower 70%, sparkling frosted white crest
+          float ledZone = smoothstep(0.88, 0.08, vUv.y) * (1.0 - uDayFactor * 0.58);
+          vec3 crestWhite = vec3(0.92, 0.96, 1.0);
+          vec3 col = mix(crestWhite, vColor, ledZone) * (0.86 + 0.24 * droplets);
+
+          // Gentle luminance cap prevents bloom from washing neon colors to white
+          col = min(col, vec3(0.94));
+          float alpha = droplets * topFade * baseFade * mix(0.82, 0.62, uDayFactor);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
     });
-    this.jetInstMesh = new THREE.InstancedMesh(jetGeo, jetMat, this.gridEmitters.length);
+
+    this.jetInstMesh = new THREE.InstancedMesh(jetGeo, this.jetMat, this.gridEmitters.length);
     this.jetInstMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < this.gridEmitters.length; i++) {
-      this.jetBaseColors.push(new THREE.Color('#38d4e8'));
       this.dummy.position.set(this.gridEmitters[i].x, -5, this.gridEmitters[i].z);
       this.dummy.scale.set(0.001, 0.001, 0.001);
       this.dummy.updateMatrix();
       this.jetInstMesh.setMatrixAt(i, this.dummy.matrix);
-      this.jetInstMesh.setColorAt(i, this.jetBaseColors[i]);
+      this.jetInstMesh.setColorAt(i, this.gridEmitters[i].color);
     }
     this.jetInstMesh.instanceMatrix.needsUpdate = true;
+    if (this.jetInstMesh.instanceColor) this.jetInstMesh.instanceColor.needsUpdate = true;
     this.jetInstMesh.frustumCulled = false;
     this.group.add(this.jetInstMesh);
 
-    // Flush stainless recessed nozzle collars + bright square RGB floor LED pixel grilles
-    const totalHardware = this.gridEmitters.length + 7 + 5 + 3; // 136 + shooters + spires + calyx
-
-    const collarGeo = new THREE.RingGeometry(0.075, 0.145, 14);
+    // Flush stainless recessed nozzle collars + bright square RGB floor LED pixel dots
+    const totalHardware = this.gridEmitters.length + 7 + 5 + 3; // 256 + shooters + spires + calyx
+    const collarGeo = new THREE.RingGeometry(0.06, 0.115, 12);
     collarGeo.rotateX(-Math.PI / 2);
     const collarMat = new THREE.MeshBasicMaterial({
       color: '#9aa8b8',
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.44,
     });
     this.collarMesh = new THREE.InstancedMesh(collarGeo, collarMat, totalHardware);
 
-    const tileGeo = new THREE.PlaneGeometry(0.24, 0.24);
+    const tileGeo = new THREE.PlaneGeometry(0.18, 0.18);
     tileGeo.rotateX(-Math.PI / 2);
     const tileMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       depthWrite: false,
     });
     this.ledTileMesh = new THREE.InstancedMesh(tileGeo, tileMat, totalHardware);
@@ -281,23 +361,102 @@ export class ShaTinFountainEngine {
       this.dummy.updateMatrix();
       this.collarMesh.setMatrixAt(hi, this.dummy.matrix);
 
-      this.dummy.position.set(x, 0.024, z);
+      this.dummy.position.set(x, 0.025, z);
       this.dummy.scale.setScalar(scale);
       this.dummy.updateMatrix();
       this.ledTileMesh.setMatrixAt(hi, this.dummy.matrix);
-      this.ledTileMesh.setColorAt(hi, this.tempColor.set('#224258'));
+      this.ledTileMesh.setColorAt(hi, this.tempColor.set('#182a3c'));
       hi++;
     };
 
-    for (const e of this.gridEmitters) placeHW(e.x, e.z, 0.95);
+    for (const e of this.gridEmitters) placeHW(e.x, e.z, 0.85);
     for (const sx of this.shooterXs) placeHW(sx, this.shooterZ, 1.35);
-    for (const ax of [-10.8, -5.4, 0, 5.4, 10.8]) placeHW(ax, -2.3, 1.65);
+    for (const ax of [-10.8, -5.4, 0, 5.4, 10.8]) placeHW(ax, -2.3, 1.55);
     for (const cx of [-6.8, 0, 6.8]) placeHW(cx, -0.35, 1.5);
 
     this.collarMesh.instanceMatrix.needsUpdate = true;
     this.ledTileMesh.instanceMatrix.needsUpdate = true;
     this.group.add(this.collarMesh);
     this.group.add(this.ledTileMesh);
+  }
+
+  private buildLinearLedTroughs(): void {
+    // Continuous segmented glowing RGB floor LED troughs matching 4dCy1saJkaY (t=560, t=660, t=745)
+    const segsPerRow = 40;
+    const rowWidth = 27.0;
+    const segLen = rowWidth / segsPerRow;
+
+    const addHorizontalRow = (
+      z: number,
+      rowRef: TroughSegment['rowRef'],
+      rowIdx: number,
+      xMin = -13.5,
+      xMax = 13.5,
+      count = segsPerRow
+    ) => {
+      const len = (xMax - xMin) / count;
+      for (let i = 0; i < count; i++) {
+        const f = (i + 0.5) / count;
+        this.troughSegments.push({
+          x: THREE.MathUtils.lerp(xMin, xMax, f),
+          z,
+          len: len * 0.96,
+          rotY: 0,
+          rowRef,
+          rowIdx,
+          colFrac: f,
+        });
+      }
+    };
+
+    // 5 longitudinal jet row LED troughs
+    addHorizontalRow(-4.65, 'curtain', 0);
+    MATRIX_ROWS_Z.forEach((z, idx) => addHorizontalRow(z, 'matrix', idx));
+    // Twin wing front trough segments
+    addHorizontalRow(2.55, 'wing', 0, -13.3, -5.1, 14);
+    addHorizontalRow(2.55, 'wing', 0, 5.1, 13.3, 14);
+    // Outer rectangular glowing perimeter frame (front z = +3.55, left/right x = ±13.5)
+    addHorizontalRow(3.55, 'perimeter', 0);
+    for (const sx of [-13.5, 13.5]) {
+      const sideSegs = 12;
+      const sideLen = 8.2 / sideSegs;
+      for (let i = 0; i < sideSegs; i++) {
+        const f = (i + 0.5) / sideSegs;
+        this.troughSegments.push({
+          x: sx,
+          z: THREE.MathUtils.lerp(-4.65, 3.55, f),
+          len: sideLen * 0.96,
+          rotY: Math.PI / 2,
+          rowRef: 'perimeter',
+          rowIdx: 1,
+          colFrac: sx < 0 ? 0.05 : 0.95,
+        });
+      }
+    }
+
+    const barGeo = new THREE.PlaneGeometry(1.0, 0.075);
+    barGeo.rotateX(-Math.PI / 2);
+    const barMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.troughMesh = new THREE.InstancedMesh(barGeo, barMat, this.troughSegments.length);
+    for (let i = 0; i < this.troughSegments.length; i++) {
+      const s = this.troughSegments[i];
+      this.dummy.position.set(s.x, 0.021, s.z);
+      this.dummy.rotation.set(0, s.rotY, 0);
+      this.dummy.scale.set(s.len, 1, 1);
+      this.dummy.updateMatrix();
+      this.troughMesh.setMatrixAt(i, this.dummy.matrix);
+      this.troughMesh.setColorAt(i, this.tempColor.set('#0e2236'));
+    }
+    this.troughMesh.instanceMatrix.needsUpdate = true;
+    if (this.troughMesh.instanceColor) this.troughMesh.instanceColor.needsUpdate = true;
+    void segLen;
+    this.group.add(this.troughMesh);
   }
 
   private buildSilverDomeAndWaterFan(): void {
@@ -327,7 +486,6 @@ export class ShaTinFountainEngine {
     baseCollar.position.y = 0.07;
     domeGroup.add(baseCollar);
 
-    // Signature dark horizontal slotted louvers across the front face of the dome
     for (let s = 0; s < 5; s++) {
       const y = 0.14 + s * 0.095;
       const w = Math.sqrt(Math.max(0.05, 0.56 * 0.56 - (y - 0.05) * (y - 0.05))) * 1.48;
@@ -337,13 +495,13 @@ export class ShaTinFountainEngine {
     }
     this.group.add(domeGroup);
 
-    // Giant 180° Semicircular Radial Water-Screen Fan (radius 11.4m -> 22.8m wide × 11.4m tall)
+    // Silky translucent mist-veil 180° semicircular water fan (no harsh zebra spokes!)
     const fanGeo = new THREE.CircleGeometry(11.4, 72, 0, Math.PI);
     this.waterFanMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       uniforms: {
         uTime: { value: 0 },
         uIntensity: { value: 0 },
@@ -372,23 +530,23 @@ export class ShaTinFountainEngine {
           if (r > 1.0 || vLocal.y < 0.0) discard;
           float ang = atan(vLocal.y, vLocal.x); // 0..PI
 
-          // Dense radiating high-velocity translucent water rays
-          float ray1 = 0.6 + 0.4 * sin(ang * 135.0 + sin(r * 16.0 - uTime * 9.0) * 0.8);
-          float ray2 = 0.65 + 0.35 * cos(ang * 64.0 - uTime * 1.4);
-          float ripple = 0.78 + 0.22 * sin(r * 28.0 - uTime * 13.0);
+          // Silky high-frequency radial mist filaments (subtle sheen, never zebra-striped)
+          float silk1 = 0.84 + 0.16 * sin(ang * 92.0 + sin(r * 12.0 - uTime * 7.5) * 0.65);
+          float silk2 = 0.86 + 0.14 * cos(ang * 44.0 - uTime * 1.2 + r * 6.0);
+          float veil = 0.88 + 0.12 * sin(r * 24.0 - uTime * 11.0);
 
-          float rimSoft = smoothstep(1.0, 0.76, r);
-          float baseGlow = smoothstep(0.32, 0.0, r);
-          float radialCut = smoothstep(min(1.0, uIntensity * 1.06), max(0.0, uIntensity * 0.65), r);
-          float horizEdge = smoothstep(0.0, 0.04, ang) * smoothstep(3.14159, 3.10159, ang);
+          float rimSoft = smoothstep(1.0, 0.56, r);
+          float baseCore = smoothstep(0.28, 0.0, r);
+          float radialCut = smoothstep(min(1.0, uIntensity * 1.06), max(0.0, uIntensity * 0.62), r);
+          float horizEdge = smoothstep(0.0, 0.045, ang) * smoothstep(3.14159, 3.09659, ang);
 
-          vec3 mistWhite = vec3(0.92, 0.96, 1.0);
-          vec3 tint = mix(uColorA, uColorB, 0.5 + 0.5 * sin(ang * 2.0 + uTime * 0.5));
-          vec3 col = mix(mistWhite, tint, mix(0.45, 0.14, uDayFactor));
-          col += mistWhite * baseGlow * 0.35;
+          vec3 mistWhite = vec3(0.86, 0.93, 0.98);
+          vec3 tint = mix(uColorA, uColorB, 0.5 + 0.5 * sin(ang * 1.8 + uTime * 0.35));
+          vec3 col = mix(mistWhite, tint, mix(0.42, 0.12, uDayFactor));
+          col = mix(col, vec3(0.95, 0.98, 1.0), baseCore * 0.6);
 
-          float alpha = ray1 * ray2 * ripple * rimSoft * radialCut * horizEdge * uIntensity * mix(0.42, 0.52, uDayFactor);
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.68));
+          float alpha = silk1 * silk2 * veil * rimSoft * radialCut * horizEdge * uIntensity * mix(0.32, 0.42, uDayFactor);
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.54));
         }
       `,
     });
@@ -400,20 +558,27 @@ export class ShaTinFountainEngine {
   }
 
   private buildCalyxCones(): void {
-    // 3 Rotating Flared Morning-Glory / Tulip Vortex Cones (RzxyaZ2vcBA t=440)
-    const configs: ReadonlyArray<{ x: number; z: number; color: string; phase: number }> = [
-      { x: -6.8, z: -0.35, color: '#ff7a3d', phase: 0.0 },
-      { x: 0.0, z: -0.35, color: '#22c4ff', phase: 2.1 },
-      { x: 6.8, z: -0.35, color: '#ffba42', phase: 4.2 },
+    // 3 Saturated Two-Tone Rotating Calyx Vortex Cones (4dCy1saJkaY t=350):
+    // Left: electric-blue / emerald-green split; Center: fiery coral-orange; Right: electric violet-magenta
+    const configs: ReadonlyArray<{
+      x: number;
+      z: number;
+      colorA: string;
+      colorB: string;
+      phase: number;
+    }> = [
+      { x: -6.8, z: -0.35, colorA: '#1e78ff', colorB: '#00f078', phase: 0.0 },
+      { x: 0.0, z: -0.35, colorA: '#ff5a1f', colorB: '#ffb428', phase: 2.1 },
+      { x: 6.8, z: -0.35, colorA: '#d828ff', colorB: '#ff2e98', phase: 4.2 },
     ];
 
     const pts: THREE.Vector2[] = [
       new THREE.Vector2(0.14, 0.0),
-      new THREE.Vector2(0.32, 0.45),
-      new THREE.Vector2(0.75, 1.15),
-      new THREE.Vector2(1.42, 2.05),
-      new THREE.Vector2(2.22, 2.95),
-      new THREE.Vector2(2.85, 3.65),
+      new THREE.Vector2(0.34, 0.48),
+      new THREE.Vector2(0.78, 1.15),
+      new THREE.Vector2(1.45, 2.02),
+      new THREE.Vector2(2.22, 2.85),
+      new THREE.Vector2(2.85, 3.45),
     ];
     const coneGeo = new THREE.LatheGeometry(pts, 36);
 
@@ -422,11 +587,12 @@ export class ShaTinFountainEngine {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.NormalBlending,
         uniforms: {
           uTime: { value: 0 },
           uIntensity: { value: 0 },
-          uColor: { value: new THREE.Color(cfg.color) },
+          uColorA: { value: new THREE.Color(cfg.colorA) },
+          uColorB: { value: new THREE.Color(cfg.colorB) },
           uPhase: { value: cfg.phase },
           uDayFactor: { value: 0 },
         },
@@ -440,25 +606,32 @@ export class ShaTinFountainEngine {
         fragmentShader: /* glsl */ `
           uniform float uTime;
           uniform float uIntensity;
-          uniform vec3 uColor;
+          uniform vec3 uColorA;
+          uniform vec3 uColorB;
           uniform float uPhase;
           uniform float uDayFactor;
           varying vec2 vUv;
 
           void main() {
             if (uIntensity <= 0.01) discard;
-            // Spiraling twisted vortex water fingers
-            float twist = vUv.x * 24.0 - vUv.y * 5.2 - uTime * 3.8 + uPhase;
-            float strand = pow(0.5 + 0.5 * sin(twist), 1.6);
-            float fine = 0.72 + 0.28 * sin(vUv.x * 60.0 + vUv.y * 10.0 - uTime * 9.0);
-            float rimFade = smoothstep(1.0, 0.74, vUv.y) * smoothstep(0.0, 0.06, vUv.y);
-            float growMask = smoothstep(min(1.0, uIntensity * 1.1), max(0.0, uIntensity * 0.6), vUv.y);
+            // Spiraling twisted vortex water fingers with misty feathered outer edge
+            float twist = vUv.x * 26.0 - vUv.y * 5.6 - uTime * 3.6 + uPhase;
+            float strand = pow(0.5 + 0.5 * sin(twist), 1.4);
+            float fine = 0.72 + 0.28 * sin(vUv.x * 64.0 + vUv.y * 12.0 - uTime * 8.5);
+            float rimFade = smoothstep(1.0, 0.58, vUv.y) * smoothstep(0.0, 0.06, vUv.y);
+            float growMask = smoothstep(min(1.0, uIntensity * 1.12), max(0.0, uIntensity * 0.55), vUv.y);
 
-            vec3 white = vec3(0.95, 0.98, 1.0);
-            float ledZone = smoothstep(0.82, 0.05, vUv.y) * (1.0 - uDayFactor * 0.55);
-            vec3 col = mix(white, uColor, ledZone) * (0.85 + 0.35 * strand);
-            float alpha = (0.28 + 0.72 * strand) * fine * rimFade * growMask * uIntensity * 0.85;
-            gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.9));
+            // Two-tone neon split around the cone circumference (e.g. blue <-> emerald left calyx)
+            float splitMix = smoothstep(0.32, 0.68, 0.5 + 0.5 * sin(vUv.x * 6.28318));
+            vec3 neonCol = mix(uColorA, uColorB, splitMix);
+
+            vec3 white = vec3(0.92, 0.96, 1.0);
+            float ledZone = smoothstep(0.96, 0.12, vUv.y) * (1.0 - uDayFactor * 0.52);
+            vec3 col = mix(white, neonCol, ledZone) * (0.76 + 0.24 * strand);
+            col = min(col, vec3(0.88)); // prevent bloom blowout to white
+
+            float alpha = (0.34 + 0.66 * strand) * fine * rimFade * growMask * uIntensity * 0.78;
+            gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.84));
           }
         `,
       });
@@ -472,7 +645,8 @@ export class ShaTinFountainEngine {
       this.calyxCones.push({
         x: cfg.x,
         z: cfg.z,
-        baseColor: new THREE.Color(cfg.color),
+        colorA: new THREE.Color(cfg.colorA),
+        colorB: new THREE.Color(cfg.colorB),
         mesh,
         mat,
         phase: cfg.phase,
@@ -481,14 +655,14 @@ export class ShaTinFountainEngine {
   }
 
   private buildAirSpires(): void {
-    // 5 Thick Frothy Aerated Air-Burst Spires (RzxyaZ2vcBA t=320, t=495)
+    // 5 Thick Frothy Aerated Air-Burst Spires (4dCy1saJkaY t=745, RzxyaZ2vcBA t=320)
     const spireXs = [-10.8, -5.4, 0, 5.4, 10.8];
     const pts: THREE.Vector2[] = [
-      new THREE.Vector2(0.36, 0.0),
-      new THREE.Vector2(0.28, 0.25),
-      new THREE.Vector2(0.22, 0.68),
-      new THREE.Vector2(0.18, 0.88),
-      new THREE.Vector2(0.12, 0.96),
+      new THREE.Vector2(0.34, 0.0),
+      new THREE.Vector2(0.27, 0.28),
+      new THREE.Vector2(0.24, 0.68),
+      new THREE.Vector2(0.28, 0.86),
+      new THREE.Vector2(0.16, 0.96),
       new THREE.Vector2(0.0, 1.0),
     ];
     const geo = new THREE.LatheGeometry(pts, 18);
@@ -502,7 +676,7 @@ export class ShaTinFountainEngine {
         uniforms: {
           uAlpha: { value: 0 },
           uTime: { value: 0 },
-          uColor: { value: new THREE.Color('#d855ff') },
+          uColor: { value: new THREE.Color('#8a3dff') },
           uDayFactor: { value: 0 },
           uPhase: { value: i * 1.43 },
         },
@@ -530,13 +704,15 @@ export class ShaTinFountainEngine {
 
           void main() {
             if (uAlpha <= 0.01) discard;
-            float core = pow(max(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0001), 0.7);
-            float streak = 0.78 + 0.22 * sin(vUv.x * 34.0 + uPhase + sin(vUv.y * 16.0 - uTime * 20.0));
-            float led = smoothstep(0.66, 0.04, vUv.y) * (1.0 - uDayFactor * 0.65);
-            vec3 froth = vec3(0.95, 0.98, 1.0);
-            vec3 col = mix(froth, mix(uColor, froth, 0.28), led) * streak;
+            float core = pow(max(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0001), 0.78);
+            float streak = 0.72 + 0.28 * sin(vUv.x * 34.0 + uPhase + sin(vUv.y * 16.0 - uTime * 20.0));
+            float led = smoothstep(0.84, 0.08, vUv.y) * (1.0 - uDayFactor * 0.62);
+            vec3 froth = vec3(0.9, 0.94, 1.0);
+            vec3 col = mix(froth, mix(uColor, froth, 0.16), led) * streak;
+            col = min(col, vec3(0.88));
             float bottomFade = smoothstep(0.0, 0.04, vUv.y);
-            gl_FragColor = vec4(col, clamp(core * streak * bottomFade * uAlpha, 0.0, 0.95));
+            float topFade = smoothstep(1.0, 0.8, vUv.y);
+            gl_FragColor = vec4(col, clamp(core * streak * bottomFade * topFade * uAlpha, 0.0, 0.9));
           }
         `,
       });
@@ -553,8 +729,8 @@ export class ShaTinFountainEngine {
         age: 0,
         height: 0,
         velY: 0,
-        maxHeight: 14,
-        color: new THREE.Color('#d855ff'),
+        maxHeight: 11.8,
+        color: new THREE.Color('#8a3dff'),
         mesh,
         mat,
       });
@@ -562,20 +738,27 @@ export class ShaTinFountainEngine {
   }
 
   private buildHighShooters(): void {
-    // 7 Slender Crystalline Tall Laminar High Shooters (RzxyaZ2vcBA t=560)
-    const geo = new THREE.CylinderGeometry(0.11, 0.17, 1.0, 12, 1, true);
-    geo.translate(0, 0.5, 0);
+    // 7 Feathery Aerated Tall High Shooters (9.8–11.2m so crests stay gracefully inside camera frame, 4dCy1saJkaY t=460)
+    const pts: THREE.Vector2[] = [
+      new THREE.Vector2(0.16, 0.0),
+      new THREE.Vector2(0.14, 0.25),
+      new THREE.Vector2(0.16, 0.65),
+      new THREE.Vector2(0.26, 0.88),
+      new THREE.Vector2(0.12, 0.98),
+      new THREE.Vector2(0.0, 1.0),
+    ];
+    const geo = new THREE.LatheGeometry(pts, 14);
 
     for (let i = 0; i < this.shooterXs.length; i++) {
       const mat = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.NormalBlending,
         uniforms: {
           uTime: { value: 0 },
           uIntensity: { value: 0 },
-          uColor: { value: new THREE.Color('#ff5ea8') },
+          uColor: { value: new THREE.Color('#8a3dff') },
           uDayFactor: { value: 0 },
           uPhase: { value: i * 0.92 },
         },
@@ -603,14 +786,16 @@ export class ShaTinFountainEngine {
 
           void main() {
             if (uIntensity <= 0.01) discard;
-            float rim = pow(max(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0001), 0.6);
-            float pulse = 0.8 + 0.2 * sin(vUv.y * 28.0 - uTime * 22.0 + uPhase);
-            float topFade = smoothstep(1.0, 0.86, vUv.y);
-            float baseFade = smoothstep(0.0, 0.03, vUv.y);
-            float led = smoothstep(0.76, 0.04, vUv.y) * (1.0 - uDayFactor * 0.62);
-            vec3 col = mix(vec3(0.95, 0.99, 1.0), uColor, led) * pulse;
-            float alpha = rim * topFade * baseFade * uIntensity * 0.92;
-            gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+            float rim = pow(max(abs(dot(normalize(vNormalView), normalize(vViewDir))), 0.0001), 0.72);
+            // Lacy turbulent mist breakup so shooters read as aerated water, not white laser rods
+            float lacy = 0.62 + 0.38 * sin(vUv.y * 34.0 - uTime * 22.0 + uPhase + sin(vUv.x * 18.0));
+            float topFade = smoothstep(1.0, 0.74, vUv.y);
+            float baseFade = smoothstep(0.0, 0.04, vUv.y);
+            float led = smoothstep(0.92, 0.1, vUv.y) * (1.0 - uDayFactor * 0.58);
+            vec3 col = mix(vec3(0.9, 0.95, 1.0), uColor, led) * (0.78 + 0.24 * lacy);
+            col = min(col, vec3(0.88)); // saturated neon, zero blowout
+            float alpha = rim * lacy * topFade * baseFade * uIntensity * 0.86;
+            gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.9));
           }
         `,
       });
@@ -624,7 +809,7 @@ export class ShaTinFountainEngine {
   }
 
   private buildFogAndCenterPlume(): void {
-    // Low-lying glowing plaza fog blanket (RzxyaZ2vcBA t=210, Y2dOh1hac-A t=75/165)
+    // Low-lying glowing plaza fog blanket (4dCy1saJkaY t=350, Y2dOh1hac-A t=75/165)
     const fogGeo = new THREE.PlaneGeometry(31.0, 12.0, 1, 1);
     fogGeo.rotateX(-Math.PI / 2);
     this.fogMat = new THREE.ShaderMaterial({
@@ -634,8 +819,8 @@ export class ShaTinFountainEngine {
       uniforms: {
         uTime: { value: 0 },
         uIntensity: { value: 0 },
-        uColorA: { value: new THREE.Color('#ff3b5c') },
-        uColorB: { value: new THREE.Color('#ffd166') },
+        uColorA: { value: new THREE.Color('#ff2ec4') },
+        uColorB: { value: new THREE.Color('#00d4ff') },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -654,12 +839,12 @@ export class ShaTinFountainEngine {
         void main() {
           if (uIntensity <= 0.01) discard;
           vec2 p = vUv * 2.0 - 1.0;
-          float edge = smoothstep(1.0, 0.35, max(abs(p.x), abs(p.y)));
+          float edge = smoothstep(1.0, 0.32, max(abs(p.x), abs(p.y)));
           float swirl = 0.5 + 0.5 * sin(vUv.x * 11.0 + uTime * 0.7) * cos(vUv.y * 8.0 - uTime * 0.55);
           float billow = 0.55 + 0.45 * sin(vUv.x * 23.0 - uTime * 0.9 + sin(vUv.y * 12.0));
           vec3 col = mix(uColorA, uColorB, swirl);
-          float alpha = edge * billow * uIntensity * 0.34;
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.46));
+          float alpha = edge * billow * uIntensity * 0.28;
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.38));
         }
       `,
     });
@@ -669,7 +854,7 @@ export class ShaTinFountainEngine {
     this.fogMesh.renderOrder = 4;
     this.group.add(this.fogMesh);
 
-    // Central sapphire bubbling foaming cascade plume beside the silver dome (t=210)
+    // Central sapphire bubbling foaming cascade plume beside the silver dome (t=240)
     const plumePts: THREE.Vector2[] = [
       new THREE.Vector2(0.45, 0.0),
       new THREE.Vector2(0.38, 0.25),
@@ -683,7 +868,7 @@ export class ShaTinFountainEngine {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       uniforms: {
         uTime: { value: 0 },
         uIntensity: { value: 0 },
@@ -705,8 +890,8 @@ export class ShaTinFountainEngine {
         void main() {
           if (uIntensity <= 0.01) discard;
           float froth = 0.68 + 0.32 * sin(vUv.x * 26.0 + vUv.y * 22.0 - uTime * 18.0);
-          vec3 col = mix(uColor, vec3(0.9, 0.97, 1.0), smoothstep(0.35, 0.95, vUv.y));
-          float alpha = froth * smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.85, vUv.y) * uIntensity * 0.82;
+          vec3 col = mix(uColor, vec3(0.9, 0.97, 1.0), smoothstep(0.42, 0.95, vUv.y));
+          float alpha = froth * smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.82, vUv.y) * uIntensity * 0.82;
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -817,10 +1002,6 @@ export class ShaTinFountainEngine {
   setDayFactor(df: number): void {
     this.dayFactor = df;
     const blend = df > 0.55 ? THREE.NormalBlending : THREE.AdditiveBlending;
-    if (this.waterFanMat.blending !== blend) {
-      this.waterFanMat.blending = blend;
-      this.waterFanMat.needsUpdate = true;
-    }
     if (this.particleMat.blending !== blend) {
       this.particleMat.blending = blend;
       this.particleMat.needsUpdate = true;
@@ -911,23 +1092,23 @@ export class ShaTinFountainEngine {
       sp.delay = delays[k];
       sp.age = 0;
       sp.height = 0.2;
-      sp.velY = (20 + strength * 5.8) * Math.min(1.2, this.masterPressure);
-      sp.maxHeight = (10.5 + strength * 3.8) * Math.min(1.2, this.masterPressure);
+      sp.velY = (18.5 + strength * 4.8) * Math.min(1.18, this.masterPressure);
+      sp.maxHeight = (9.4 + strength * 2.8) * Math.min(1.16, this.masterPressure);
       sp.color.set(pal.colors[idx % 3]);
     }
-    this.onPunchShock?.(strength * 0.75);
+    this.onPunchShock?.(strength * 0.72);
   }
 
   triggerClimaxSurge(): void {
     this.climaxTimer = 2.6;
-    this.firePunch('volley', 1.25);
+    this.firePunch('volley', 1.2);
     this.bankPulseBoost[2] = 1.0; // matrix
     this.bankPulseBoost[5] = 1.0; // high shooters
     this.bankPulseBoost[6] = 1.0; // 180 fan
     this.bankPulseBoost[4] = 1.0; // calyx cones
     this.bankPulseBoost[9] = 1.0; // rear curtain
     this.bankPulseBoost[1] = 1.0; // twin wings
-    this.bankPulseBoost[8] = 0.9; // fog
+    this.bankPulseBoost[8] = 0.88; // fog
   }
 
   triggerWaterPoint(wx: number, wz: number): BankId {
@@ -952,31 +1133,26 @@ export class ShaTinFountainEngine {
       return;
     }
     if (formation === 'finale') {
-      // Grand Climax: all 8 Sha Tin systems firing together
-      this.targetPressure = [0.95, 0.95, 1.0, 0.0, 0.9, 1.0, 0.95, 0.0, 0.85, 0.95];
+      this.targetPressure = [0.95, 0.95, 1.0, 0.0, 0.9, 1.0, 0.92, 0.0, 0.82, 0.95];
       this.fanStyle = 'peacock';
       this.chaseMode = 'alternate';
       this.circleMode = 'crown';
       this.wiggleMode = 'wave';
       this.triggerClimaxSurge();
     } else if (formation === 'side-arch') {
-      // Iconic RzxyaZ2vcBA t=115: Giant 180° Water Fan + Twin Rainbow Wing Blocks + Fog
-      this.targetPressure = [0.0, 0.95, 0.25, 0.0, 0.0, 0.0, 1.0, 0.0, 0.72, 0.3];
+      this.targetPressure = [0.0, 0.95, 0.25, 0.0, 0.0, 0.0, 1.0, 0.0, 0.68, 0.35];
       this.fanStyle = 'peacock';
       this.wiggleMode = 'mirror';
     } else if (formation === 'fan-punch') {
-      // Iconic RzxyaZ2vcBA t=440: 3 Rotating Calyx Vortex Cones + Rear Curtain + Fog
       this.targetPressure = [0.0, 0.55, 0.35, 0.0, 1.0, 0.0, 0.0, 0.0, 0.65, 0.85];
       this.circleMode = 'spin';
       this.wiggleMode = 'wave';
     } else if (formation === 'whip-cross') {
-      // Iconic RzxyaZ2vcBA t=560: 7 Slender Tall High Shooters + 2D Matrix + Rear Curtain
-      this.targetPressure = [0.0, 0.0, 0.85, 0.0, 0.0, 1.0, 0.0, 0.0, 0.35, 0.92];
+      this.targetPressure = [0.0, 0.0, 0.88, 0.0, 0.0, 1.0, 0.0, 0.0, 0.35, 0.92];
       this.chaseMode = 'all';
       this.circleMode = 'crown';
     } else if (formation === 'aquatree') {
-      // Calm Sky Mirror ambient dry-deck ripples (eL1Zm_wVnSs)
-      this.targetPressure = [0.0, 0.35, 0.44, 0.0, 0.0, 0.0, 0.0, 0.0, 0.38, 0.35];
+      this.targetPressure = [0.0, 0.38, 0.48, 0.0, 0.0, 0.0, 0.0, 0.0, 0.38, 0.4];
       this.chaseMode = 'wave';
       this.circleMode = 'spin';
       this.fanStyle = 'dual';
@@ -1012,8 +1188,11 @@ export class ShaTinFountainEngine {
     }
   }
 
-  private getRainbowColor(frac: number, time: number, out: THREE.Color): THREE.Color {
-    out.setHSL((frac * 0.92 + time * 0.08) % 1, 0.88, 0.58);
+  private getColorBlock(frac: number, time: number, out: THREE.Color): THREE.Color {
+    // Vivid color-blocked rainbow bands matching 4dCy1saJkaY t=125 & t=240
+    const zone = Math.floor(((frac * 4.99 + time * 0.08) % 1 + 1) % 1 * 5);
+    const blocks = ['#00d4ff', '#ff2ec4', '#ff2e4c', '#8a3dff', '#00e890'];
+    out.set(blocks[zone % blocks.length]);
     return out;
   }
 
@@ -1036,12 +1215,10 @@ export class ShaTinFountainEngine {
       return 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * 3.8 * s - c * 4.5), 1.4);
     }
     if (this.chaseMode === 'alternate') {
-      // 2D checkerboard pattern matching RzxyaZ2vcBA t=660
       const step = Math.floor(time * 1.4 * s);
-      const checker = (e.col + e.row + step) % 2 === 0;
+      const checker = (Math.floor(e.col / 2) + e.row + step) % 2 === 0;
       return checker ? 0.98 : 0.44;
     }
-    // wave
     return 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(f * Math.PI * 3.0 - time * 3.4 * s + e.row * 0.75));
   }
 
@@ -1051,7 +1228,6 @@ export class ShaTinFountainEngine {
     if (this.circleMode === 'crown') return 0.72 + 0.28 * Math.sin(f * Math.PI);
     if (this.circleMode === 'spin') return 0.38 + 0.62 * (0.5 + 0.5 * Math.sin(f * 10 - time * 4.2 * s));
     if (this.circleMode === 'spiral') return 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(f * 16 + time * 6.5 * s));
-    // bloom (center-out swell)
     const c = Math.abs(f - 0.5) * 2;
     return 0.35 + 0.65 * (0.5 + 0.5 * Math.cos(c * 4.2 - time * 3.6 * s));
   }
@@ -1061,19 +1237,18 @@ export class ShaTinFountainEngine {
     const alt = Math.floor(time * 1.1 * s) % 2 === 0 ? -1 : 1;
     if (this.fanStyle === 'sheet') return e.side === alt ? 1.0 : 0.22;
     if (this.fanStyle === 'peacock') {
-      const f = e.col / 11;
-      return 0.5 + 0.5 * (0.5 + 0.5 * Math.sin(f * Math.PI * 4 - time * 4.2 * s));
+      const f = e.col / Math.max(1, e.totalCols - 1);
+      return 0.52 + 0.48 * (0.5 + 0.5 * Math.sin(f * Math.PI * 4 - time * 4.2 * s));
     }
-    return 0.88 + 0.12 * Math.sin(time * 2.8 * s + e.col * 0.5);
+    return 0.88 + 0.12 * Math.sin(time * 2.8 * s + e.col * 0.4);
   }
 
   update(dt: number, time: number, _beatPhase: number): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     const pal = COLOR_PALETTES[this.paletteId];
-    const strobeGain = this.strobeEnabled ? (Math.sin(time * 28) > 0 ? 1.18 : 0.42) : 1.0;
+    const strobeGain = this.strobeEnabled ? (Math.sin(time * 28) > 0 ? 1.12 : 0.42) : 1.0;
     if (this.climaxTimer > 0) this.climaxTimer = Math.max(0, this.climaxTimer - safeDt);
 
-    // Smooth hydraulic valve pressures
     for (let i = 0; i < BANK_COUNT; i++) {
       const desired = Math.max(
         this.targetPressure[i],
@@ -1089,7 +1264,6 @@ export class ShaTinFountainEngine {
       this.bankPulseBoost[i] = Math.max(0, this.bankPulseBoost[i] - safeDt * 1.85);
     }
 
-    // Continuous hold re-firing for Air Spires
     if (this.targetPressure[0] > 0.35) {
       this.punchHoldCooldown -= safeDt;
       if (this.punchHoldCooldown <= 0) {
@@ -1100,9 +1274,17 @@ export class ShaTinFountainEngine {
       this.punchHoldCooldown = 0;
     }
 
-    const useRainbow = this.fanStyle === 'peacock' || this.chaseMode === 'alternate' || this.paletteId === 'prism';
+    this.jetMat.uniforms.uTime.value = time;
+    this.jetMat.uniforms.uDayFactor.value = this.dayFactor;
 
-    // --- 1. Update 136 Instanced Dry-Deck Jets + Bright Floor RGB LED Pixel Grilles ---
+    const useColorBlocks =
+      this.fanStyle === 'peacock' ||
+      this.chaseMode === 'alternate' ||
+      this.paletteId === 'prism' ||
+      this.paletteId === 'waterlight';
+    const useCrimsonDiamond = this.paletteId === 'christmas' && this.chaseMode === 'center-out';
+
+    // --- 1. Update 256 Dense Liquid-Curtain Jets + Flush RGB Pixel Dots ---
     for (let i = 0; i < this.gridEmitters.length; i++) {
       const e = this.gridEmitters[i];
       if (e.burstTimer > 0) e.burstTimer = Math.max(0, e.burstTimer - safeDt);
@@ -1113,76 +1295,106 @@ export class ShaTinFountainEngine {
       let radius = 1.0;
 
       if (e.bankIdx === 2) {
-        // 84-jet 2D Floor Matrix
         mult = this.getMatrixChaseMult(e, time);
-        maxH = 2.6 + e.row * 0.45;
-        radius = 0.85;
+        maxH = 2.8 + e.row * 0.45;
+        radius = 1.15;
       } else if (e.bankIdx === 9) {
-        // 28-jet Rear Curtain
         mult = this.getCurtainMult(e, time);
-        maxH = 4.9;
-        radius = 0.92;
+        maxH = 4.8;
+        radius = 1.2;
       } else {
-        // 24-jet Twin Rainbow Wing Blocks
         mult = this.getWingMult(e, time);
-        maxH = 3.2 + (e.row === 0 ? 0.5 : 0);
-        radius = 0.95;
+        maxH = 3.2 + (e.row === 0 ? 0.55 : 0);
+        radius = 1.18;
       }
 
       const target = Math.max(bankP * mult, e.burstTimer > 0 ? 0.9 : 0);
       e.level = THREE.MathUtils.lerp(e.level, target, 1 - Math.exp(-safeDt * 5.2));
 
-      if (useRainbow || e.bankIdx === 1) {
-        this.getRainbowColor(e.col / Math.max(1, e.totalCols - 1), time, e.color);
+      const f = e.col / Math.max(1, e.totalCols - 1);
+      if (useCrimsonDiamond) {
+        // Signature 4dCy1saJkaY t=660: crimson perimeter + diamond-white center
+        const distCenter = Math.abs(f - 0.5) * 2;
+        if (distCenter < 0.28) e.color.set('#d8efff');
+        else e.color.set('#ff1f40');
+      } else if (useColorBlocks || e.bankIdx === 1) {
+        this.getColorBlock(f, time, e.color);
       } else {
-        e.color.set(pal.colors[(e.col + e.row) % 3]);
+        e.color.set(pal.colors[(Math.floor(e.col / 4) + e.row) % 3]);
       }
 
       const active = e.level > 0.03;
       if (active) {
-        const h = Math.max(0.18, e.level * maxH);
+        const h = Math.max(0.22, e.level * maxH);
         this.dummy.position.set(e.x, 0.02, e.z);
         this.dummy.rotation.set(0, 0, 0);
-        this.dummy.scale.set(radius * (0.75 + e.level * 0.35), h, radius * (0.75 + e.level * 0.35));
+        this.dummy.scale.set(radius * (0.85 + e.level * 0.35), h, radius * (0.85 + e.level * 0.35));
         this.dummy.updateMatrix();
         this.jetInstMesh.setMatrixAt(i, this.dummy.matrix);
 
-        // Bright tint with slight white sheen at top
-        this.tempColor.copy(e.color).lerp(this.tempColor2.set('#ffffff'), this.dayFactor > 0.5 ? 0.52 : 0.24);
-        this.tempColor.multiplyScalar(Math.min(1.25, (0.65 + e.level * 0.65) * strobeGain));
+        this.tempColor.copy(e.color).multiplyScalar(Math.min(1.05, (0.72 + e.level * 0.32) * strobeGain));
         this.jetInstMesh.setColorAt(i, this.tempColor);
 
-        // Spawn crisp crest sparkle droplets
-        if (Math.random() < e.level * 0.12) {
+        if (Math.random() < e.level * 0.07) {
           this.spawnParticle(
             e.x,
-            h,
+            h * 0.92,
             e.z,
-            (Math.random() - 0.5) * 0.65,
-            0.4 + Math.random() * 0.9,
-            (Math.random() - 0.5) * 0.65,
-            0.18,
-            0.55 + Math.random() * 0.3,
+            (Math.random() - 0.5) * 0.55,
+            0.4 + Math.random() * 0.7,
+            (Math.random() - 0.5) * 0.55,
+            0.2,
+            0.55 + Math.random() * 0.28,
             this.tempColor,
-            0.65
+            0.58
           );
         }
 
-        // Bright flush RGB pixel grille lighting
-        this.tempColor.copy(e.color).multiplyScalar(Math.min(1.5, 0.8 + e.level * 0.85));
-        this.ledTileMesh.setColorAt(i, this.tempColor);
+        this.tempColor2.copy(e.color).multiplyScalar(Math.min(1.35, 0.85 + e.level * 0.55));
+        this.ledTileMesh.setColorAt(i, this.tempColor2);
       } else {
         this.dummy.position.set(e.x, -5, e.z);
         this.dummy.scale.set(0.001, 0.001, 0.001);
         this.dummy.updateMatrix();
         this.jetInstMesh.setMatrixAt(i, this.dummy.matrix);
-        this.ledTileMesh.setColorAt(i, this.tempColor.set(this.dayFactor > 0.5 ? '#556878' : '#1b2c3d'));
+        this.ledTileMesh.setColorAt(i, this.tempColor.set(this.dayFactor > 0.5 ? '#556878' : '#142434'));
       }
     }
     this.jetInstMesh.instanceMatrix.needsUpdate = true;
     if (this.jetInstMesh.instanceColor) this.jetInstMesh.instanceColor.needsUpdate = true;
 
-    // --- 2. Update 7 Slender Tall High Shooters (bank 5 = geyser) ---
+    // --- 2. Update Continuous Linear Floor LED Trough Strips ---
+    const matrixP = this.currentPressure[2] * this.masterPressure;
+    const curtainP = this.currentPressure[9] * this.masterPressure;
+    const wingP = this.currentPressure[1] * this.masterPressure;
+    const perimGlow = Math.max(matrixP, curtainP, wingP, this.currentPressure[5] * 0.85);
+
+    for (let i = 0; i < this.troughSegments.length; i++) {
+      const s = this.troughSegments[i];
+      let g = 0;
+      if (s.rowRef === 'curtain') g = curtainP;
+      else if (s.rowRef === 'matrix') g = matrixP;
+      else if (s.rowRef === 'wing') g = wingP;
+      else g = perimGlow;
+
+      if (g > 0.04) {
+        if (useCrimsonDiamond) {
+          const distCenter = Math.abs(s.colFrac - 0.5) * 2;
+          this.tempColor.set(distCenter < 0.28 ? '#d8efff' : '#ff1f40');
+        } else if (useColorBlocks || s.rowRef === 'wing') {
+          this.getColorBlock(s.colFrac, time, this.tempColor);
+        } else {
+          this.tempColor.set(pal.colors[Math.floor(s.colFrac * 3) % 3]);
+        }
+        this.tempColor.multiplyScalar(Math.min(1.15, (0.52 + g * 0.65) * (1 - this.dayFactor * 0.72)));
+      } else {
+        this.tempColor.set(this.dayFactor > 0.5 ? '#3e4e5c' : '#0b1826');
+      }
+      this.troughMesh.setColorAt(i, this.tempColor);
+    }
+    if (this.troughMesh.instanceColor) this.troughMesh.instanceColor.needsUpdate = true;
+
+    // --- 3. Update 7 Feathery Aerated High Shooters (bank 5 = geyser) ---
     const shooterP = this.currentPressure[5] * this.masterPressure;
     let hwCursor = this.gridEmitters.length;
     for (let i = 0; i < this.shooterXs.length; i++) {
@@ -1192,46 +1404,47 @@ export class ShaTinFountainEngine {
           ? Math.max(0.2, Math.exp(-Math.pow((f - ((time * 0.7 * this.chaseSpeed) % 1)) * 4.5, 2)))
           : this.chaseMode === 'rtl'
           ? Math.max(0.2, Math.exp(-Math.pow((f - (1 - ((time * 0.7 * this.chaseSpeed) % 1))) * 4.5, 2)))
-          : 0.92 + 0.08 * Math.sin(time * 3.0 + i);
+          : 0.88 + 0.12 * Math.sin(time * 2.6 + i * 0.9);
       const target = shooterP * mult;
       this.shooterLevels[i] = THREE.MathUtils.lerp(this.shooterLevels[i], target, 1 - Math.exp(-safeDt * 5.0));
       const p = this.shooterLevels[i];
       const mesh = this.shooterMeshes[i];
       const mat = this.shooterMats[i];
       const col = this.tempColor.set(pal.colors[i % 3]);
-      if (this.paletteId === 'christmas' && i % 2 === 0) col.set('#ff5ea8');
+      if (this.paletteId === 'christmas' && i % 2 === 0) col.set('#ff4588');
 
       if (p > 0.03) {
-        const h = Math.max(0.4, p * 12.8);
+        const h = Math.max(0.4, p * (9.8 + (i % 2 === 1 ? 1.3 : 0.4)));
         mesh.visible = true;
-        mesh.scale.set(0.9 + p * 0.3, h, 0.9 + p * 0.3);
+        mesh.scale.set(0.95 + p * 0.25, h, 0.95 + p * 0.25);
         mat.uniforms.uTime.value = time;
         mat.uniforms.uIntensity.value = Math.min(1, p * strobeGain);
         mat.uniforms.uDayFactor.value = this.dayFactor;
         (mat.uniforms.uColor.value as THREE.Color).copy(col);
-        this.ledTileMesh.setColorAt(hwCursor++, col.clone().multiplyScalar(1.3));
+        this.ledTileMesh.setColorAt(hwCursor++, col.clone().multiplyScalar(1.2));
 
-        if (Math.random() < 0.6) {
+        // Heavy lacy mist fallout plume matching 4dCy1saJkaY t=460 & t=745
+        if (Math.random() < 0.75) {
           this.spawnParticle(
-            this.shooterXs[i],
-            h * (0.9 + Math.random() * 0.1),
-            this.shooterZ,
-            (Math.random() - 0.5) * 0.85,
-            1.1 + Math.random() * 1.4,
-            (Math.random() - 0.5) * 0.85,
-            0.24,
-            0.75,
-            this.tempColor2.set('#ffffff').lerp(col, 0.35),
-            0.75
+            this.shooterXs[i] + (Math.random() - 0.5) * 0.25,
+            h * (0.72 + Math.random() * 0.28),
+            this.shooterZ + (Math.random() - 0.5) * 0.25,
+            (Math.random() - 0.5) * 1.1,
+            0.8 + Math.random() * 1.2,
+            (Math.random() - 0.5) * 1.1,
+            0.34,
+            0.9,
+            this.tempColor2.set('#edf4ff').lerp(col, 0.5),
+            0.62
           );
         }
       } else {
         mesh.visible = false;
-        this.ledTileMesh.setColorAt(hwCursor++, this.tempColor.set(this.dayFactor > 0.5 ? '#556878' : '#1b2c3d'));
+        this.ledTileMesh.setColorAt(hwCursor++, this.tempColor.set(this.dayFactor > 0.5 ? '#556878' : '#142434'));
       }
     }
 
-    // --- 3. Update 5 Frothy Air Spires (bank 0 = punch) ---
+    // --- 4. Update 5 Frothy Air Spires (bank 0 = punch) ---
     for (let i = 0; i < this.airSpires.length; i++) {
       const sp = this.airSpires[i];
       if (sp.active) {
@@ -1253,72 +1466,74 @@ export class ShaTinFountainEngine {
             sp.mat.uniforms.uTime.value = time;
             sp.mat.uniforms.uDayFactor.value = this.dayFactor;
             (sp.mat.uniforms.uColor.value as THREE.Color).copy(sp.color);
-            sp.mat.uniforms.uAlpha.value = sp.velY > 0 ? 0.92 : Math.max(0, 0.92 - (-sp.velY / 16) * 0.7);
-            if (Math.random() < 0.75) {
+            sp.mat.uniforms.uAlpha.value = sp.velY > 0 ? 0.9 : Math.max(0, 0.9 - (-sp.velY / 16) * 0.68);
+            if (Math.random() < 0.78) {
               this.spawnParticle(
                 sp.x + (Math.random() - 0.5) * 0.35,
-                hClamped * (0.72 + Math.random() * 0.26),
+                hClamped * (0.68 + Math.random() * 0.3),
                 sp.z + (Math.random() - 0.5) * 0.35,
-                (Math.random() - 0.5) * 1.2,
-                sp.velY * 0.28 + 0.6,
-                (Math.random() - 0.5) * 1.2,
-                0.38,
-                0.85,
-                this.tempColor2.set('#f4f8ff').lerp(sp.color, 0.3),
-                0.7
+                (Math.random() - 0.5) * 1.25,
+                sp.velY * 0.25 + 0.6,
+                (Math.random() - 0.5) * 1.25,
+                0.4,
+                0.9,
+                this.tempColor2.set('#eff4ff').lerp(sp.color, 0.48),
+                0.65
               );
             }
           }
         }
-        this.ledTileMesh.setColorAt(hwCursor++, sp.color.clone().multiplyScalar(1.4));
+        this.ledTileMesh.setColorAt(hwCursor++, sp.color.clone().multiplyScalar(1.25));
       } else {
-        this.ledTileMesh.setColorAt(hwCursor++, this.tempColor.set(this.dayFactor > 0.5 ? '#556878' : '#1b2c3d'));
+        this.ledTileMesh.setColorAt(hwCursor++, this.tempColor.set(this.dayFactor > 0.5 ? '#556878' : '#142434'));
       }
     }
 
-    // --- 4. Update 3 Rotating Calyx Vortex Cones (bank 4 = ring) ---
+    // --- 5. Update 3 Saturated Two-Tone Calyx Vortex Cones (bank 4 = ring) ---
     const calyxP = this.currentPressure[4] * this.masterPressure;
     for (let i = 0; i < this.calyxCones.length; i++) {
       const c = this.calyxCones[i];
       if (calyxP > 0.03) {
         c.mesh.visible = true;
-        c.mesh.rotation.y += safeDt * (1.8 + calyxP * 1.4) * (i === 1 ? -1 : 1);
-        const sScale = 0.65 + calyxP * 0.38;
-        c.mesh.scale.set(sScale, 0.45 + calyxP * 0.62, sScale);
+        c.mesh.rotation.y += safeDt * (1.7 + calyxP * 1.3) * (i === 1 ? -1 : 1);
+        const sScale = 0.68 + calyxP * 0.36;
+        c.mesh.scale.set(sScale, 0.48 + calyxP * 0.58, sScale);
         c.mat.uniforms.uTime.value = time;
         c.mat.uniforms.uIntensity.value = Math.min(1, calyxP * strobeGain);
         c.mat.uniforms.uDayFactor.value = this.dayFactor;
-        (c.mat.uniforms.uColor.value as THREE.Color).copy(c.baseColor);
-        this.ledTileMesh.setColorAt(hwCursor++, c.baseColor.clone().multiplyScalar(1.35));
+        (c.mat.uniforms.uColorA.value as THREE.Color).copy(c.colorA);
+        (c.mat.uniforms.uColorB.value as THREE.Color).copy(c.colorB);
+        this.ledTileMesh.setColorAt(hwCursor++, c.colorA.clone().multiplyScalar(1.2));
 
-        if (Math.random() < 0.45) {
+        if (Math.random() < 0.48) {
           const ang = Math.random() * Math.PI * 2;
           const r = 2.4 * sScale;
+          const dropCol = Math.sin(ang) > 0 ? c.colorA : c.colorB;
           this.spawnParticle(
             c.x + Math.cos(ang) * r,
-            3.3 * (0.45 + calyxP * 0.62),
+            3.1 * (0.48 + calyxP * 0.58),
             c.z + Math.sin(ang) * r,
-            Math.cos(ang) * 1.2,
-            0.8 + Math.random() * 0.7,
-            Math.sin(ang) * 1.2,
+            Math.cos(ang) * 1.15,
+            0.7 + Math.random() * 0.65,
+            Math.sin(ang) * 1.15,
             0.22,
             0.65,
-            c.baseColor,
-            0.68
+            dropCol,
+            0.62
           );
         }
       } else {
         c.mesh.visible = false;
-        this.ledTileMesh.setColorAt(hwCursor++, this.tempColor.set(this.dayFactor > 0.5 ? '#556878' : '#1b2c3d'));
+        this.ledTileMesh.setColorAt(hwCursor++, this.tempColor.set(this.dayFactor > 0.5 ? '#556878' : '#142434'));
       }
     }
     if (this.ledTileMesh.instanceColor) this.ledTileMesh.instanceColor.needsUpdate = true;
 
-    // --- 5. Update 180° Silver Dome Water-Screen Fan (bank 6 = screen) ---
+    // --- 6. Update Silky 180° Silver Dome Water Fan (bank 6 = screen) ---
     const fanP = this.currentPressure[6] * this.masterPressure;
     if (fanP > 0.03) {
       this.waterFanMesh.visible = true;
-      const sc = 0.55 + fanP * 0.45;
+      const sc = 0.58 + fanP * 0.42;
       this.waterFanMesh.scale.set(sc, sc, 1);
       this.waterFanMat.uniforms.uTime.value = time;
       this.waterFanMat.uniforms.uIntensity.value = Math.min(1, fanP * strobeGain);
@@ -1328,25 +1543,25 @@ export class ShaTinFountainEngine {
 
       if (Math.random() < 0.55) {
         const ang = Math.random() * Math.PI;
-        const r = (9.5 + Math.random() * 1.8) * sc;
+        const r = (9.4 + Math.random() * 1.6) * sc;
         this.spawnParticle(
           Math.cos(ang) * r,
           0.1 + Math.sin(ang) * r,
           -3.7 + (Math.random() - 0.5) * 0.4,
-          Math.cos(ang) * 0.9,
-          Math.sin(ang) * 0.6,
+          Math.cos(ang) * 0.8,
+          Math.sin(ang) * 0.55,
           (Math.random() - 0.5) * 0.5,
-          0.32,
-          0.9,
-          this.tempColor.set('#e8f6ff'),
-          0.42
+          0.3,
+          0.85,
+          this.tempColor.set('#e8f4ff'),
+          0.38
         );
       }
     } else {
       this.waterFanMesh.visible = false;
     }
 
-    // --- 6. Update Plaza Fog Blanket & Central Sapphire Foaming Plume (bank 8 = wiggle) ---
+    // --- 7. Update Plaza Fog Blanket & Central Sapphire Foaming Plume (bank 8 = wiggle) ---
     const fogBankP = this.currentPressure[8] * this.masterPressure;
     const showFog = fogBankP > 0.03 && this.wiggleMode !== 'twist';
     const showPlume = fogBankP > 0.03 && this.wiggleMode !== 'mirror';
@@ -1370,14 +1585,14 @@ export class ShaTinFountainEngine {
       this.centerPlumeMesh.visible = false;
     }
 
-    // --- 7. Update Water Surface Pool LED Glows ---
+    // --- 8. Update Water Surface Pool LED Glows ---
     for (let i = 0; i < BANK_COUNT; i++) {
       this.bankSurfaceColors[i].set(pal.colors[i % 3]);
-      this.bankSurfaceIntensity[i] = Math.min(1, this.currentPressure[i] * 0.95);
+      this.bankSurfaceIntensity[i] = Math.min(1, this.currentPressure[i] * 0.9);
     }
     this.waterSurface.setBankLights(this.bankSurfaceColors, this.bankSurfaceIntensity);
 
-    // --- 8. Integrate Pooled Particles ---
+    // --- 9. Integrate Pooled Particles ---
     const posAttr = this.particlePoints.geometry.attributes.position as THREE.BufferAttribute;
     const alphaAttr = this.particlePoints.geometry.attributes.aAlpha as THREE.BufferAttribute;
     const colAttr = this.particlePoints.geometry.attributes.aColor as THREE.BufferAttribute;
@@ -1412,6 +1627,8 @@ export class ShaTinFountainEngine {
 
   dispose(): void {
     this.jetInstMesh.geometry.dispose();
+    this.jetMat.dispose();
+    this.troughMesh.geometry.dispose();
     this.ledTileMesh.geometry.dispose();
     this.collarMesh.geometry.dispose();
     this.waterFanMesh.geometry.dispose();

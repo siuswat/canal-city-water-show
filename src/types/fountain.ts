@@ -19,7 +19,8 @@ export type PaletteId =
   | 'sakura'
   | 'emerald'
   | 'prism'
-  | 'christmas';
+  | 'christmas'
+  | 'waterlight';
 
 export interface VenueSpec {
   id: VenueId;
@@ -241,9 +242,9 @@ export const SHATIN_BANKS: readonly FountainBankSpec[] = [
     count: 7,
     key: '2',
     defaultColor: '#ff5ea8',
-    maxHeightMeters: 13,
+    maxHeightMeters: 11,
     description:
-      '7 evenly spaced tall pencil-thin crystalline laminar spears spanning the full width of the granite plaza.',
+      '7 evenly spaced feathery crystalline vertical spears spanning the full width of the granite plaza.',
   },
   {
     id: 'matrix',
@@ -251,12 +252,12 @@ export const SHATIN_BANKS: readonly FountainBankSpec[] = [
     name: '2D Floor Matrix',
     jpName: '廣場矩陣噴泉',
     shortName: '2D Matrix',
-    count: 84,
+    count: 160,
     key: '3',
     defaultColor: '#38d4e8',
     maxHeightMeters: 5,
     description:
-      '84 flush rectilinear dry-deck jets (4 rows × 21 cols) paired with bright square RGB floor LED pixel grilles.',
+      '160 tightly spaced rectilinear dry-deck jets (4 rows × 40 cols) over glowing linear RGB floor LED troughs.',
   },
   {
     id: 'circle',
@@ -264,12 +265,12 @@ export const SHATIN_BANKS: readonly FountainBankSpec[] = [
     name: 'Rear Curtain',
     jpName: '後排密集水牆',
     shortName: 'Curtain',
-    count: 28,
+    count: 48,
     key: '4',
     defaultColor: '#6d9bff',
     maxHeightMeters: 5,
     description:
-      '28 dense straight rear vertical jets spanning full width behind the silver dome creating a shimmering wall of water.',
+      '48 dense straight rear vertical jets spanning full width behind the silver dome creating a silky neon wall of water.',
   },
   {
     id: 'fan',
@@ -277,12 +278,12 @@ export const SHATIN_BANKS: readonly FountainBankSpec[] = [
     name: 'Twin Wing Blocks',
     jpName: '左右彩虹噴陣',
     shortName: 'Wing Grid',
-    count: 24,
+    count: 48,
     key: '5',
     defaultColor: '#35e0a1',
     maxHeightMeters: 4,
     description:
-      'Twin flanking 2×6 rainbow dry-deck wings framing the central open mirror aisle for the 180° water fan.',
+      'Twin flanking 2×12 dense rainbow dry-deck wings framing the central open mirror aisle for the 180° water fan.',
   },
   {
     id: 'ring',
@@ -401,6 +402,14 @@ export const COLOR_PALETTES: Record<PaletteId, PaletteSpec> = {
     accent: '#ffd166',
     beamTint: '#ff6b8a',
   },
+  waterlight: {
+    id: 'waterlight',
+    name: 'Waterlight Neon',
+    jpName: '水光交響',
+    colors: ['#00d4ff', '#ff2ec4', '#8a3dff'],
+    accent: '#00d4ff',
+    beamTint: '#ff2ec4',
+  },
 };
 
 export const VENUES: readonly VenueSpec[] = [
@@ -426,9 +435,9 @@ export const VENUES: readonly VenueSpec[] = [
     location: 'Sha Tin, Hong Kong',
     subtitle: 'NTP Sky Garden · 8-Bank Dry-Deck Fountain',
     eyebrow: 'HONG KONG · 7/F NTP SKY GARDEN',
-    badge: '3 Shows · 167 Emitters',
+    badge: '4 Shows · 287 Emitters',
     description:
-      'Command Sha Tin Sky Garden’s dedicated 8-bank dry-deck array — central 180° Silver Dome Water Fan, 3 rotating Calyx Vortex Cones, 5 Air Spires, 7 Tall High Shooters, 84-jet 2D RGB Floor Matrix, 28-jet Rear Curtain, Twin Rainbow Wing Blocks, and Plaza Fog & Center Plume.',
+      'Command Sha Tin Sky Garden’s dense 287-emitter dry-deck array — central 180° Silver Dome Water Fan, 3 saturated two-tone Calyx Vortex Cones, 5 Air Spires, 7 feathery High Shooters, 256-jet liquid curtains (160-jet 2D Matrix, 48-jet Rear Curtain, 48-jet Twin Wings) over linear RGB floor LED troughs, and Plaza Fog & Center Plume.',
     defaultShowId: 'shatin-christmas',
     defaultPalette: 'christmas',
     defaultTimeOfDay: 'night',
@@ -504,6 +513,13 @@ export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
     label: 'Sha Tin Dusk Full Show',
     venue: 'shatin-ntp',
     startSec: 15,
+  },
+  {
+    id: '4dCy1saJkaY',
+    title: 'Waterlight Symphony @ Sha Tin New Town Plaza',
+    label: 'Waterlight Symphony',
+    venue: 'shatin-ntp',
+    startSec: 120,
   },
 ];
 

@@ -1813,6 +1813,177 @@ function buildShaTinDuskShow(): ShowDefinition {
   };
 }
 
+/**
+ * SHA TIN NEW TOWN PLAZA (7/F NTP Sky Garden): WATERLIGHT SYMPHONY
+ * Real YouTube Track: https://www.youtube.com/watch?v=4dCy1saJkaY (~13:17 total, show starts at 2:00)
+ * Choreographed to the exact neon color-block & linear trough acts seen in the reference video.
+ */
+function buildShaTinWaterlightShow(): ShowDefinition {
+  const bpm = 120; // 2 beats / sec
+  const totalBeats = 1350; // 11m15s (2:00 -> 13:15)
+  const bt = (sec: number) => Math.max(0, (sec - 120) * 2);
+
+  const notes: SynthNote[] = [];
+  const drums: DrumHit[] = [];
+  const cues: CueEvent[] = [];
+  const choreography: ChoreographyEvent[] = [];
+
+  const chords = [
+    { root: 36, triad: [60, 63, 67] },
+    { root: 44, triad: [60, 63, 68] },
+    { root: 39, triad: [58, 63, 67] },
+    { root: 46, triad: [58, 62, 65] },
+  ];
+  for (let bar = 0; bar < totalBeats / 8; bar++) {
+    const b0 = bar * 8;
+    const ch = chords[bar % 4];
+    notes.push({ beat: b0, durationBeats: 7.4, midi: ch.root, voice: 'pad', velocity: 0.32 });
+    notes.push({ beat: b0, durationBeats: 1.5, midi: ch.root + 12, voice: 'bass', velocity: 0.48 });
+    ch.triad.forEach((m, i) => {
+      notes.push({ beat: b0 + i * 2, durationBeats: 1.4, midi: m + 12, voice: 'arp', velocity: 0.36 });
+    });
+    drums.push({ beat: b0, type: 'kick', velocity: 0.55 });
+    drums.push({ beat: b0 + 4, type: 'snare', velocity: 0.42 });
+    drums.push({ beat: b0 + 2, type: 'hat', velocity: 0.22 });
+    drums.push({ beat: b0 + 6, type: 'hat', velocity: 0.22 });
+  }
+
+  const section = (
+    startSec: number,
+    endSec: number,
+    cfg: Omit<ChoreographyEvent, 'beat' | 'durationBeats'>
+  ) => {
+    choreography.push({
+      beat: bt(startSec),
+      durationBeats: Math.max(2, (endSec - startSec) * 2),
+      ...cfg,
+    });
+  };
+
+  // Act 1 (120–210s): Color-Blocked Neon Symphony
+  section(120, 210, {
+    banks: { matrix: 0.92, circle: 0.88, fan: 0.82 },
+    palette: 'waterlight',
+    projection: 'off',
+    fanStyle: 'peacock',
+    chaseMode: 'alternate',
+    circleMode: 'crown',
+    bannerTitle: 'WATERLIGHT SYMPHONY',
+    bannerSubtitle: 'Neon Color-Block Liquid Curtains',
+  });
+  // Act 2 (210–320s): Rainbow Silk Wave + Center Foaming Geyser
+  section(210, 320, {
+    banks: { fan: 0.9, wiggle: 0.86, matrix: 0.78, circle: 0.72 },
+    palette: 'prism',
+    fanStyle: 'peacock',
+    wiggleMode: 'wave',
+    chaseMode: 'wave',
+    bannerTitle: 'SILK WAVE & PLUME',
+    bannerSubtitle: 'Rainbow Wings × Sapphire Center Geyser',
+  });
+  // Act 3 (320–430s): Saturated Two-Tone Calyx Vortex Cones + Mist
+  section(320, 430, {
+    banks: { ring: 1.0, wiggle: 0.76, circle: 0.78, matrix: 0.45 },
+    palette: 'waterlight',
+    wiggleMode: 'mirror',
+    circleMode: 'spin',
+    bannerTitle: 'TWO-TONE CALYX CONES',
+    bannerSubtitle: 'Blue/Emerald × Coral × Violet-Magenta',
+  });
+  // Act 4 (430–540s): Electric-Blue Curtain & 7 Tall Feathery High Shooters
+  section(430, 540, {
+    banks: { geyser: 1.0, matrix: 0.92, circle: 0.95 },
+    palette: 'waterlight',
+    chaseMode: 'all',
+    circleMode: 'crown',
+    bannerTitle: 'ELECTRIC SHOOTERS',
+    bannerSubtitle: '7 Feathery Spears × Glowing LED Troughs',
+  });
+  // Act 5 (540–635s): Cobalt Perimeter Grid & 180° Silver Dome Water Fan
+  section(540, 635, {
+    banks: { screen: 0.98, matrix: 0.85, fan: 0.88, wiggle: 0.55 },
+    palette: 'neogenesis',
+    fanStyle: 'dual',
+    wiggleMode: 'mirror',
+    chaseMode: 'wave',
+    bannerTitle: 'SILVER DOME FAN',
+    bannerSubtitle: 'Silky 180° Water Fan × Twin Wings',
+  });
+  // Act 6 (635–710s): Crimson Outer Frame & Diamond-White Core (t=660)
+  section(635, 710, {
+    banks: { matrix: 1.0, circle: 0.95, fan: 0.85, geyser: 0.72 },
+    palette: 'christmas',
+    chaseMode: 'center-out',
+    circleMode: 'crown',
+    bannerTitle: 'CRIMSON & DIAMOND',
+    bannerSubtitle: 'Perimeter Frame × White Center Core',
+  });
+  // Act 7 (710–795s): Violet Air Spires & Rainbow Perimeter Grand Finale (t=745)
+  section(710, 795, {
+    banks: {
+      punch: 0.96,
+      geyser: 0.95,
+      matrix: 1.0,
+      circle: 0.96,
+      fan: 0.94,
+      ring: 0.9,
+      screen: 0.92,
+      wiggle: 0.82,
+    },
+    palette: 'waterlight',
+    fanStyle: 'peacock',
+    chaseMode: 'alternate',
+    circleMode: 'crown',
+    punchPattern: 'sweep-lr',
+    punchOnBeats: [0, 2],
+    climax: true,
+    bannerTitle: 'SYMPHONY FINALE',
+    bannerSubtitle: 'All 8 Dry-Deck Systems × 287 Emitters',
+  });
+
+  let cid = 1;
+  const push = (
+    sec: number,
+    bank: CueEvent['bank'],
+    durSec: number,
+    type: CueEvent['type'],
+    extra: Partial<Omit<CueEvent, 'id' | 'beat' | 'bank' | 'durationBeats' | 'type'>> = {}
+  ) => {
+    cues.push({ id: cid++, beat: bt(sec), bank, durationBeats: durSec * 2, type, ...extra });
+  };
+  push(140, 'matrix', 5, 'hold', { chaseMode: 'alternate', label: '3 · MATRIX' });
+  push(240, 'wiggle', 5, 'hold', { wiggleMode: 'wave', label: '8 · FOG+PLUME' });
+  push(350, 'ring', 6, 'hold', { label: '6 · CALYX' });
+  push(460, 'geyser', 6, 'hold', { label: '2 · SHOOTERS' });
+  push(560, 'screen', 6, 'hold', { label: '7 · 180° FAN' });
+  push(660, 'matrix', 5, 'hold', { chaseMode: 'center-out', label: '3 · DIAMOND' });
+  push(740, 'punch', 2, 'tap', { punchPattern: 'volley', label: '1 · SPIRES' });
+  push(755, 'climax', 2, 'climax', { label: 'SPACE · SURGE' });
+
+  return {
+    id: 'shatin-waterlight',
+    venue: 'shatin-ntp',
+    title: 'WATERLIGHT SYMPHONY',
+    subtitle: 'NTP Sky Garden Night Show · Neon Color-Block Symphony',
+    jpTitle: '沙田新城市廣場 · 水光交響曲',
+    youtubeId: '4dCy1saJkaY',
+    youtubeStartSec: 120,
+    timeOfDay: 'night',
+    bpm,
+    totalBeats,
+    timeSignature: 4,
+    difficulty: 'Energetic',
+    palette: 'waterlight',
+    projection: 'off',
+    description:
+      'Modeled directly on Waterlight Symphony in Sha Tin (4dCy1saJkaY): dense color-blocked liquid curtains over linear RGB floor LED troughs, two-tone blue/emerald Calyx vortex cones, crimson & diamond-white center core, and feathery high shooters.',
+    cues,
+    choreography,
+    notes,
+    drums,
+  };
+}
+
 export const SHOWS: readonly ShowDefinition[] = [
   buildNewGenesisShow(),
   buildValkyrieShow(),
@@ -1820,6 +1991,7 @@ export const SHOWS: readonly ShowDefinition[] = [
   buildBlueDanubeShow(),
   buildObLaDiShow(),
   buildShaTinChristmasShow(),
+  buildShaTinWaterlightShow(),
   buildShaTinDuskShow(),
   buildShaTinDaytimeShow(),
 ];

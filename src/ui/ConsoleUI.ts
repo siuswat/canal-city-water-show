@@ -1138,8 +1138,8 @@ export class ConsoleUI {
     this.welcomeLeadEl.textContent = spec.description;
     this.guideTitleEl.textContent =
       venueId === 'shatin-ntp'
-        ? `${spec.name} 167-Emitter Specification`
-        : `${spec.name} 144-Nozzle Specification`;
+        ? `${spec.name} ${getVenueTotalNozzles(venueId)}-Emitter Specification`
+        : `${spec.name} ${getVenueTotalNozzles(venueId)}-Nozzle Specification`;
     this.screenBtn.toggleAttribute('hidden', !spec.hasPanorama);
 
     this.rebuildVenueShowsAndPresets();
