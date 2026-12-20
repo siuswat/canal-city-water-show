@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AudioEnergy, PaletteSpec, TimeOfDay, VenueId } from '../types/fountain';
 import { buildRealisticAudience } from './AudienceBuilder';
 import { ShaTinScene } from './ShaTinScene';
+import { TatTungScene } from './TatTungScene';
 import { TungChungScene } from './TungChungScene';
 import {
   AquaPanoramaRenderer,
@@ -49,6 +50,7 @@ export class CanalCityEnvironment {
   private readonly canalGroup = new THREE.Group();
   private readonly shatinScene = new ShaTinScene();
   private readonly tungChungScene = new TungChungScene();
+  private readonly tatTungScene = new TatTungScene();
   private venue: VenueId = 'canal-city';
   readonly waterSurface = new WaterSurface();
   readonly panorama = new AquaPanoramaRenderer();
@@ -126,6 +128,7 @@ export class CanalCityEnvironment {
     this.group.add(this.canalGroup);
     this.group.add(this.shatinScene.group);
     this.group.add(this.tungChungScene.group);
+    this.group.add(this.tatTungScene.group);
     this.group.add(this.waterSurface.mesh);
     this.setTimeOfDay('night', true);
   }
@@ -927,9 +930,12 @@ export class CanalCityEnvironment {
     const isCanal = venue === 'canal-city';
     const isShatin = venue === 'shatin-ntp';
     const isTungChung = venue === 'tung-chung';
+    const isTatTung = venue === 'tat-tung';
     this.canalGroup.visible = isCanal;
     this.shatinScene.group.visible = isShatin;
     this.tungChungScene.group.visible = isTungChung;
+    this.tatTungScene.group.visible = isTatTung;
+    this.waterSurface.mesh.visible = !isTatTung;
 
     if (isCanal) {
       this.waterSurface.mesh.position.set(0, 0, 0);
@@ -940,7 +946,7 @@ export class CanalCityEnvironment {
       this.waterSurface.mesh.position.set(0, 0.015, -0.5);
       this.waterSurface.mesh.scale.set(0.335, 1, 0.5);
       this.waterSurface.setOpacityScale(1.0);
-    } else {
+    } else if (isTungChung) {
       // Thin glossy wet sheen fitted strictly inside the 19.2m × 14.4m (16×12 tile) Kinetica grid
       this.waterSurface.mesh.position.set(0, 0.012, 0);
       this.waterSurface.mesh.scale.set(0.2, 1, 0.554);
@@ -1034,6 +1040,7 @@ export class CanalCityEnvironment {
 
     this.shatinScene.applyDayFactor(df);
     this.tungChungScene.applyDayFactor(df);
+    this.tatTungScene.applyDayFactor(df);
     this.waterSurface.setEnvironment(df, horizon, zenith, sunCol);
   }
 
@@ -1078,6 +1085,14 @@ export class CanalCityEnvironment {
       return;
     }
 
+    if (this.venue === 'tat-tung') {
+      this.panoramaMesh.visible = false;
+      this.basinGlowLight.color.set(palette.accent);
+      this.basinGlowLight.intensity = (0.45 + totalFlow * 0.9) * (1 - this.dayFactor * 0.85);
+      this.tatTungScene.update(dt, time, energy, palette, totalFlow);
+      return;
+    }
+
     const panoOn = this.panorama.getTheme() !== 'off';
     this.panoramaMesh.visible = panoOn;
     if (panoOn) {
@@ -1111,6 +1126,7 @@ export class CanalCityEnvironment {
     this.panorama.texture.dispose();
     this.shatinScene.dispose();
     this.tungChungScene.dispose();
+    this.tatTungScene.dispose();
     this.audienceDispose?.();
   }
 }

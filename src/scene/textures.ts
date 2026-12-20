@@ -1431,3 +1431,185 @@ export function createCitygateSignTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * Warm terracotta / reddish-brown square park walkway tiles for Tat Tung Road Garden.
+ */
+export function createTerracottaTileTexture(repeatX = 18, repeatY = 16): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#a36552';
+  ctx.fillRect(0, 0, size, size);
+
+  const tiles = 4;
+  const step = size / tiles;
+  const shades = ['#b4735e', '#a86954', '#bc7a64', '#9e624e', '#b0705b'];
+
+  for (let gy = 0; gy < tiles; gy++) {
+    for (let gx = 0; gx < tiles; gx++) {
+      ctx.fillStyle = shades[(gx * 3 + gy * 7) % shades.length];
+      ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+
+      const g = ctx.createLinearGradient(gx * step, gy * step, (gx + 1) * step, (gy + 1) * step);
+      g.addColorStop(0, 'rgba(255, 224, 204, 0.08)');
+      g.addColorStop(1, 'rgba(55, 26, 18, 0.12)');
+      ctx.fillStyle = g;
+      ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+    }
+  }
+
+  for (let i = 0; i < 3600; i++) {
+    const px = (i * 193 + 29) % size;
+    const py = (i * 317 + 71) % size;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(245, 210, 190, 0.11)' : 'rgba(65, 32, 22, 0.12)';
+    ctx.fillRect(px, py, (i % 2) + 1, 1);
+  }
+
+  // Mortar joints
+  ctx.strokeStyle = 'rgba(72, 46, 38, 0.72)';
+  ctx.lineWidth = 4;
+  for (let i = 0; i <= tiles; i++) {
+    const p = i * step;
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Warm beige-buff cut sandstone / travertine ashlar wall & coping panels for Tat Tung Road Garden.
+ */
+export function createSandstoneAshlarTexture(repeatX = 4, repeatY = 2): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#c8b69d';
+  ctx.fillRect(0, 0, size, size);
+
+  const cols = 4;
+  const rows = 4;
+  const cw = size / cols;
+  const rh = size / rows;
+  const shades = ['#d0bfa6', '#c6b399', '#d5c5ad', '#c0ad92', '#ccb9a0'];
+
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 0 ? 0 : cw * 0.5;
+    for (let c = -1; c <= cols; c++) {
+      ctx.fillStyle = shades[((c + 2) * 5 + r * 3) % shades.length];
+      ctx.fillRect(c * cw + offset + 2, r * rh + 2, cw - 4, rh - 4);
+    }
+  }
+
+  // Travertine mineral grain
+  for (let i = 0; i < 4200; i++) {
+    const px = (i * 223 + 19) % size;
+    const py = (i * 353 + 47) % size;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 246, 230, 0.14)' : 'rgba(92, 74, 54, 0.13)';
+    ctx.fillRect(px, py, (i % 4) + 1, 1);
+  }
+
+  // Crisp ashlar joint lines
+  ctx.strokeStyle = 'rgba(96, 78, 58, 0.52)';
+  ctx.lineWidth = 3;
+  for (let r = 0; r <= rows; r++) {
+    const y = r * rh;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+    if (r < rows) {
+      const offset = r % 2 === 0 ? 0 : cw * 0.5;
+      for (let c = 0; c <= cols; c++) {
+        const x = (c * cw + offset) % size;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + rh);
+        ctx.stroke();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Dark reflective pavilion curtain-wall glass with subtle garden foliage & sky reflections.
+ */
+export function createReflectiveParkGlassTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#5a6a68');
+  grad.addColorStop(0.28, '#2d3b38');
+  grad.addColorStop(0.65, '#1d2a24');
+  grad.addColorStop(1, '#18211d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft reflected canopy/sky patch near top
+  ctx.fillStyle = 'rgba(182, 200, 198, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.3, h * 0.14, 140, 48, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(w * 0.78, h * 0.18, 120, 42, 0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Reflected park tree & palm silhouettes
+  ctx.fillStyle = 'rgba(54, 82, 54, 0.38)';
+  for (let i = 0; i < 9; i++) {
+    const bx = 40 + i * 56;
+    const bh = 160 + (i % 3) * 55;
+    ctx.beginPath();
+    ctx.arc(bx, h - bh * 0.55, 42 + (i % 2) * 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle reflected interior pale horizontal strip near bottom
+  ctx.fillStyle = 'rgba(205, 214, 208, 0.18)';
+  ctx.fillRect(w * 0.18, h * 0.76, w * 0.64, h * 0.14);
+
+  // Dark anodized curtain-wall mullions & transoms
+  ctx.fillStyle = '#181c1a';
+  const cols = 6;
+  const rows = 4;
+  for (let c = 0; c <= cols; c++) {
+    ctx.fillRect((c * w) / cols - 4, 0, 8, h);
+  }
+  for (let r = 0; r <= rows; r++) {
+    ctx.fillRect(0, (r * h) / rows - 3, w, 6);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

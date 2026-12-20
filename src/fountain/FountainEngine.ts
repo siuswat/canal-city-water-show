@@ -18,6 +18,7 @@ import {
 import { WaterSurface } from '../scene/WaterSurface';
 import { createWaterDropletTexture } from '../scene/textures';
 import { ShaTinFountainEngine } from './ShaTinFountainEngine';
+import { TatTungFountainEngine } from './TatTungFountainEngine';
 import { TungChungFountainEngine } from './TungChungFountainEngine';
 
 interface NozzleNode {
@@ -92,6 +93,7 @@ export class FountainEngine {
   private manifoldPipesGroup = new THREE.Group();
   private shatinEngine!: ShaTinFountainEngine;
   private tungChungEngine!: TungChungFountainEngine;
+  private tatTungEngine!: TatTungFountainEngine;
 
   // Per-bank control & smooth valve physics (10 banks)
   private targetPressure: number[] = new Array(BANK_COUNT).fill(0);
@@ -241,6 +243,8 @@ export class FountainEngine {
     scene.add(this.shatinEngine.group);
     this.tungChungEngine = new TungChungFountainEngine(this.waterSurface, this.onPunchShock);
     scene.add(this.tungChungEngine.group);
+    this.tatTungEngine = new TatTungFountainEngine();
+    scene.add(this.tatTungEngine.group);
   }
 
   private layoutNozzles(): void {
@@ -1847,6 +1851,10 @@ export class FountainEngine {
       this.tungChungEngine.firePunch(pattern, strength);
       return;
     }
+    if (this.venue === 'tat-tung') {
+      this.tatTungEngine.firePunch(pattern, strength);
+      return;
+    }
     const pal = this.getPalette();
     this.bankPulseBoost[0] = 1.0;
 
@@ -1907,6 +1915,10 @@ export class FountainEngine {
       this.tungChungEngine.setBankTarget(bank, pressure);
       return;
     }
+    if (this.venue === 'tat-tung') {
+      this.tatTungEngine.setBankTarget(bank, pressure);
+      return;
+    }
     const idx = BANK_ORDER.indexOf(bank);
     if (idx < 0) return;
     const prev = this.targetPressure[idx];
@@ -1937,12 +1949,16 @@ export class FountainEngine {
     if (this.venue === 'tung-chung') {
       return this.tungChungEngine.getAllCurrentPressures();
     }
+    if (this.venue === 'tat-tung') {
+      return this.tatTungEngine.getAllCurrentPressures();
+    }
     return [...this.currentPressure];
   }
 
   getActiveNozzleCount(): number {
     if (this.venue === 'shatin-ntp') return this.shatinEngine.nozzleCount;
     if (this.venue === 'tung-chung') return this.tungChungEngine.nozzleCount;
+    if (this.venue === 'tat-tung') return this.tatTungEngine.nozzleCount;
     return this.nozzles.length;
   }
 
@@ -1950,6 +1966,7 @@ export class FountainEngine {
     this.masterPressure = THREE.MathUtils.clamp(val, 0.2, 1.4);
     this.shatinEngine.setMasterPressure(this.masterPressure);
     this.tungChungEngine.setMasterPressure(this.masterPressure);
+    this.tatTungEngine.setMasterPressure(this.masterPressure);
   }
 
   getMasterPressure(): number {
@@ -1966,9 +1983,11 @@ export class FountainEngine {
     const isCanal = venue === 'canal-city';
     const isShatin = venue === 'shatin-ntp';
     const isTungChung = venue === 'tung-chung';
+    const isTatTung = venue === 'tat-tung';
     this.group.visible = isCanal;
     this.shatinEngine.group.visible = isShatin;
     this.tungChungEngine.group.visible = isTungChung;
+    this.tatTungEngine.group.visible = isTatTung;
 
     // Reset active pressures on all engines when swapping locations
     this.targetPressure.fill(0);
@@ -1976,6 +1995,7 @@ export class FountainEngine {
     this.bankPulseBoost.fill(0);
     this.shatinEngine.resetAll();
     this.tungChungEngine.resetAll();
+    this.tatTungEngine.resetAll();
 
     // Sync shared console settings to secondary engines
     this.shatinEngine.setMasterPressure(this.masterPressure);
@@ -1989,6 +2009,12 @@ export class FountainEngine {
     this.tungChungEngine.setChaseSpeed(this.chaseSpeed);
     this.tungChungEngine.setStrobe(this.strobeEnabled);
     this.tungChungEngine.setDayFactor(this.dayFactor);
+
+    this.tatTungEngine.setMasterPressure(this.masterPressure);
+    this.tatTungEngine.setPalette(this.paletteId);
+    this.tatTungEngine.setChaseSpeed(this.chaseSpeed);
+    this.tatTungEngine.setStrobe(this.strobeEnabled);
+    this.tatTungEngine.setDayFactor(this.dayFactor);
     void this.canalNozzleRest;
     void this.manifoldPipesGroup;
   }
@@ -1997,6 +2023,7 @@ export class FountainEngine {
     this.paletteId = paletteId;
     this.shatinEngine.setPalette(paletteId);
     this.tungChungEngine.setPalette(paletteId);
+    this.tatTungEngine.setPalette(paletteId);
   }
 
   getPalette(): PaletteSpec {
@@ -2007,6 +2034,7 @@ export class FountainEngine {
     this.fanStyle = style;
     this.shatinEngine.setFanStyle(style);
     this.tungChungEngine.setFanStyle(style);
+    this.tatTungEngine.setFanStyle(style);
   }
 
   getFanStyle(): FanStyle {
@@ -2017,6 +2045,7 @@ export class FountainEngine {
     this.punchPattern = pattern;
     this.shatinEngine.setPunchPattern(pattern);
     this.tungChungEngine.setPunchPattern(pattern);
+    this.tatTungEngine.setPunchPattern(pattern);
   }
 
   getPunchPattern(): PunchPattern {
@@ -2043,6 +2072,7 @@ export class FountainEngine {
     this.wiggleMode = mode;
     this.shatinEngine.setWiggleMode(mode);
     this.tungChungEngine.setWiggleMode(mode);
+    this.tatTungEngine.setWiggleMode(mode);
   }
 
   getWiggleMode(): WiggleMode {
@@ -2053,6 +2083,7 @@ export class FountainEngine {
     this.circleMode = mode;
     this.shatinEngine.setCircleMode(mode);
     this.tungChungEngine.setCircleMode(mode);
+    this.tatTungEngine.setCircleMode(mode);
   }
 
   getCircleMode(): CircleMode {
@@ -2071,6 +2102,7 @@ export class FountainEngine {
     this.chaseMode = mode;
     this.shatinEngine.setChaseMode(mode);
     this.tungChungEngine.setChaseMode(mode);
+    this.tatTungEngine.setChaseMode(mode);
   }
 
   getChaseMode(): ChaseMode {
@@ -2081,12 +2113,14 @@ export class FountainEngine {
     this.chaseSpeed = THREE.MathUtils.clamp(speed, 0.3, 2.8);
     this.shatinEngine.setChaseSpeed(this.chaseSpeed);
     this.tungChungEngine.setChaseSpeed(this.chaseSpeed);
+    this.tatTungEngine.setChaseSpeed(this.chaseSpeed);
   }
 
   setStrobe(enabled: boolean): void {
     this.strobeEnabled = enabled;
     this.shatinEngine.setStrobe(enabled);
     this.tungChungEngine.setStrobe(enabled);
+    this.tatTungEngine.setStrobe(enabled);
   }
 
   getStrobe(): boolean {
@@ -2097,6 +2131,7 @@ export class FountainEngine {
     this.dayFactor = dayFactor;
     this.shatinEngine.setDayFactor(dayFactor);
     this.tungChungEngine.setDayFactor(dayFactor);
+    this.tatTungEngine.setDayFactor(dayFactor);
     const isDay = dayFactor >= 0.55;
     const targetBlend = isDay ? THREE.NormalBlending : THREE.AdditiveBlending;
     if (this.mistCurtainMat.blending !== targetBlend) {
@@ -2112,6 +2147,10 @@ export class FountainEngine {
     }
     if (this.venue === 'tung-chung') {
       this.tungChungEngine.triggerClimaxSurge();
+      return;
+    }
+    if (this.venue === 'tat-tung') {
+      this.tatTungEngine.triggerClimaxSurge();
       return;
     }
     this.climaxTimer = 1.65;
@@ -2138,6 +2177,9 @@ export class FountainEngine {
     }
     if (this.venue === 'tung-chung') {
       return this.tungChungEngine.triggerWaterPoint(worldX, worldZ);
+    }
+    if (this.venue === 'tat-tung') {
+      return this.tatTungEngine.triggerWaterPoint(worldX, worldZ);
     }
     let punchHit = false;
     let closestBank: BankId | null = null;
@@ -2215,6 +2257,13 @@ export class FountainEngine {
       }
       return;
     }
+    if (this.venue === 'tat-tung') {
+      this.tatTungEngine.applyFormation(formation);
+      if (formation === 'fan-punch') this.chaseMode = 'wave';
+      else if (formation === 'whip-cross') this.chaseMode = 'ltr';
+      else if (formation === 'aquatree') this.chaseMode = 'all';
+      return;
+    }
     if (formation === 'stop') {
       for (let i = 0; i < BANK_COUNT; i++) this.targetPressure[i] = 0;
       return;
@@ -2261,6 +2310,9 @@ export class FountainEngine {
     }
     if (this.venue === 'tung-chung') {
       return this.tungChungEngine.getTotalFlow();
+    }
+    if (this.venue === 'tat-tung') {
+      return this.tatTungEngine.getTotalFlow();
     }
     let sum = 0;
     for (let i = 0; i < BANK_COUNT; i++) sum += this.currentPressure[i];
@@ -2449,6 +2501,10 @@ export class FountainEngine {
     }
     if (this.venue === 'tung-chung') {
       this.tungChungEngine.update(dt, time, _beatPhase);
+      return;
+    }
+    if (this.venue === 'tat-tung') {
+      this.tatTungEngine.update(dt, time, _beatPhase);
       return;
     }
     const safeDt = Math.min(0.05, dt);
@@ -3490,5 +3546,6 @@ export class FountainEngine {
     this.mistCurtainMat.dispose();
     this.shatinEngine.dispose();
     this.tungChungEngine.dispose();
+    this.tatTungEngine.dispose();
   }
 }

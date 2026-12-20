@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>Dancing Water Show — Canal City Hakata, Sha Tin NTP &amp; Tung Chung Citygate</title>
+    <title>Dancing Water Show — Canal City, Sha Tin, Tung Chung &amp; Tat Tung Garden</title>
     <meta
       name="description"
       content="Interactive 3D water fountain control and rhythm-director game inspired by Canal City Hakata's Sun Plaza Stage, 144 Dancing Water nozzles including 11 S-wave Wiggle Fans, twin side Circle Crowns, and 35m Side Long Arches, synced to real YouTube music."
@@ -62,6 +62,15 @@
                 title="Switch to Tung Chung Citygate Outlets (Lantau, Hong Kong)"
               >
                 Tung Chung
+              </button>
+              <button
+                type="button"
+                class="venue-switch-btn"
+                data-venue-switch="tat-tung"
+                aria-pressed="false"
+                title="Switch to Tat Tung Road Garden (Tung Chung, Hong Kong)"
+              >
+                Tat Tung
               </button>
             </div>
 
@@ -504,6 +513,25 @@
                     <button type="button" class="pill-btn" data-circle="bloom" aria-pressed="false">Center</button>
                   </div>
                 </div>
+
+                <!-- Tat Tung Road Garden Dedicated Controls (No Music) -->
+                <div class="control-block" data-venue-only="tat-tung" hidden>
+                  <span class="block-label">Pad Mode</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold</button>
+                    <button type="button" class="pill-btn" data-trigger="latch" aria-pressed="false">Latch</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="tat-tung" hidden>
+                  <span class="block-label">Front Pool Pattern</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-chase="all" aria-pressed="true">Steady</button>
+                    <button type="button" class="pill-btn" data-chase="wave" aria-pressed="false">Ripple Wave</button>
+                    <button type="button" class="pill-btn" data-chase="ltr" aria-pressed="false">L → R</button>
+                    <button type="button" class="pill-btn" data-chase="center-out" aria-pressed="false">Center</button>
+                  </div>
+                </div>
               </div>
 
               <!-- Column 3: Lighting Palettes, Projection Wall, Formations & Recorder -->
@@ -559,6 +587,18 @@
                     <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Cross + Burst</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">Random Scatter</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Calm Idle</button>
+                    <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="tat-tung" hidden>
+                  <span class="block-label">Tat Tung Garden Presets</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn formation-btn" data-formation="finale">Full Garden</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="side-arch">Goblet Focus</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Front Jets</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">Quiet Cascade</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Calm Pool</button>
                     <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
                   </div>
                 </div>

@@ -2376,6 +2376,78 @@ function buildTungChungVictoryShow(): ShowDefinition {
   };
 }
 
+function buildTatTungAmbientShow(): ShowDefinition {
+  return {
+    id: 'tattung-ambient',
+    venue: 'tat-tung',
+    title: 'GARDEN REFLECTION',
+    subtitle: 'Daytime Reflecting Pool · Ambient Water Only',
+    jpTitle: '達東路花園 · 日間水景',
+    youtubeId: '',
+    youtubeStartSec: 0,
+    timeOfDay: 'day',
+    bpm: 72,
+    totalBeats: 120,
+    timeSignature: 4,
+    difficulty: 'Standard',
+    palette: 'garden',
+    projection: 'off',
+    description:
+      'Calm daytime garden flow matching the Street View photos: the rear alcove goblet water veil plus slender universal single-stream jets along the curved sandstone front and side channels (no music).',
+    cues: [],
+    choreography: [
+      {
+        beat: 0,
+        durationBeats: 120,
+        banks: { matrix: 0.64, ring: 0.8, fan: 0.48 },
+        palette: 'garden',
+        projection: 'off',
+        chaseMode: 'all',
+        bannerTitle: 'TAT TUNG ROAD GARDEN',
+        bannerSubtitle: 'Calm Ambient Reflecting Pool',
+      },
+    ],
+    notes: [],
+    drums: [],
+  };
+}
+
+function buildTatTungEveningShow(): ShowDefinition {
+  return {
+    id: 'tattung-evening',
+    venue: 'tat-tung',
+    title: 'EVENING LANTERN POOL',
+    subtitle: 'Night Reflecting Pool · Warm Garden Glow',
+    jpTitle: '達東路花園 · 夜間庭園水池',
+    youtubeId: '',
+    youtubeStartSec: 0,
+    timeOfDay: 'night',
+    bpm: 72,
+    totalBeats: 120,
+    timeSignature: 4,
+    difficulty: 'Standard',
+    palette: 'garden',
+    projection: 'off',
+    description:
+      'Peaceful evening water scene under the lit tensile membrane pavilion canopy with soft warm garden lantern glow across both pools (no music).',
+    cues: [],
+    choreography: [
+      {
+        beat: 0,
+        durationBeats: 120,
+        banks: { matrix: 0.72, ring: 0.9, fan: 0.56, geyser: 0.42 },
+        palette: 'garden',
+        projection: 'off',
+        chaseMode: 'wave',
+        bannerTitle: 'EVENING LANTERN POOL',
+        bannerSubtitle: 'Warm Garden Glow · Ambient Water',
+      },
+    ],
+    notes: [],
+    drums: [],
+  };
+}
+
 export const SHOWS: readonly ShowDefinition[] = [
   buildNewGenesisShow(),
   buildValkyrieShow(),
@@ -2390,6 +2462,8 @@ export const SHOWS: readonly ShowDefinition[] = [
   buildTungChungInteractiveShow(),
   buildTungChungNightShow(),
   buildTungChungVictoryShow(),
+  buildTatTungAmbientShow(),
+  buildTatTungEveningShow(),
 ];
 
 export function getShowsByVenue(venue: VenueId): ShowDefinition[] {

@@ -10,7 +10,7 @@ export type BankId =
   | 'wiggle'
   | 'circle';
 
-export type VenueId = 'canal-city' | 'shatin-ntp' | 'tung-chung';
+export type VenueId = 'canal-city' | 'shatin-ntp' | 'tung-chung' | 'tat-tung';
 
 export type PaletteId =
   | 'hakata'
@@ -21,7 +21,8 @@ export type PaletteId =
   | 'prism'
   | 'christmas'
   | 'waterlight'
-  | 'kinetica';
+  | 'kinetica'
+  | 'garden';
 
 export interface VenueSpec {
   id: VenueId;
@@ -36,6 +37,7 @@ export interface VenueSpec {
   defaultPalette: PaletteId;
   defaultTimeOfDay: TimeOfDay;
   hasPanorama: boolean;
+  hasMusic?: boolean;
 }
 
 export type GameMode = 'director' | 'sandbox' | 'showcase';
@@ -417,15 +419,78 @@ export const TUNG_CHUNG_BANKS: readonly FountainBankSpec[] = [
 
 export const TUNG_CHUNG_TOTAL_NOZZLES = 165;
 
+/**
+ * Dedicated 4-bank ambient garden fountain array for Tat Tung Road Garden (Tung Chung),
+ * built from reference Street View photos beside Ngong Ping Cable Car Station (11 nozzles, no music).
+ */
+export const TAT_TUNG_BANKS: readonly FountainBankSpec[] = [
+  {
+    id: 'matrix',
+    index: 2,
+    name: 'Front Universal Jets',
+    jpName: '前池直流噴泉',
+    shortName: 'Front Jets',
+    count: 6,
+    key: '1',
+    defaultColor: '#8be0cf',
+    maxHeightMeters: 1.6,
+    description:
+      '6 slender universal single-stream vertical jets curving evenly along the raised sandstone front reflecting basin.',
+  },
+  {
+    id: 'ring',
+    index: 4,
+    name: 'Alcove Goblet',
+    jpName: '花杯水幕',
+    shortName: 'Goblet',
+    count: 1,
+    key: '2',
+    defaultColor: '#fff2d6',
+    maxHeightMeters: 2.4,
+    description:
+      'Graceful flared morning-glory / goblet water veil in the recessed upper sandstone alcove pond behind the glass balustrade.',
+  },
+  {
+    id: 'fan',
+    index: 1,
+    name: 'Side Channel Jets',
+    jpName: '側池直流噴泉',
+    shortName: 'Side Pool',
+    count: 3,
+    key: '3',
+    defaultColor: '#6dd5ed',
+    maxHeightMeters: 1.4,
+    description:
+      '3 slender universal single-stream vertical jets along the left L-return garden water channel.',
+  },
+  {
+    id: 'geyser',
+    index: 5,
+    name: 'Center Boost Jets',
+    jpName: '庭園加壓直流',
+    shortName: 'Center Boost',
+    count: 1,
+    key: '4',
+    defaultColor: '#f4c77b',
+    maxHeightMeters: 3.0,
+    description:
+      '1 taller slender universal single-stream jet boosting height at the center of the front reflecting pool.',
+  },
+] as const;
+
+export const TAT_TUNG_TOTAL_NOZZLES = TAT_TUNG_BANKS.reduce((sum, b) => sum + b.count, 0); // 11
+
 export function getVenueBanks(venue: VenueId): readonly FountainBankSpec[] {
   if (venue === 'shatin-ntp') return SHATIN_BANKS;
   if (venue === 'tung-chung') return TUNG_CHUNG_BANKS;
+  if (venue === 'tat-tung') return TAT_TUNG_BANKS;
   return FOUNTAIN_BANKS;
 }
 
 export function getVenueTotalNozzles(venue: VenueId): number {
   if (venue === 'shatin-ntp') return SHATIN_TOTAL_NOZZLES;
   if (venue === 'tung-chung') return TUNG_CHUNG_TOTAL_NOZZLES;
+  if (venue === 'tat-tung') return TAT_TUNG_TOTAL_NOZZLES;
   return TOTAL_NOZZLES;
 }
 
@@ -511,6 +576,14 @@ export const COLOR_PALETTES: Record<PaletteId, PaletteSpec> = {
     accent: '#00c8ff',
     beamTint: '#38e890',
   },
+  garden: {
+    id: 'garden',
+    name: 'Garden Lantern',
+    jpName: '庭園暖光',
+    colors: ['#fff2d6', '#8be0cf', '#f4c77b'],
+    accent: '#f4c77b',
+    beamTint: '#8be0cf',
+  },
 };
 
 export const VENUES: readonly VenueSpec[] = [
@@ -558,6 +631,22 @@ export const VENUES: readonly VenueSpec[] = [
     defaultPalette: 'kinetica',
     defaultTimeOfDay: 'day',
     hasPanorama: false,
+  },
+  {
+    id: 'tat-tung',
+    name: 'Tat Tung Road Garden',
+    shortName: 'Tat Tung',
+    location: 'Tung Chung, Lantau, HK',
+    subtitle: 'Tensile Pavilion Reflecting Pool · 11 Nozzles',
+    eyebrow: 'HONG KONG · TAT TUNG ROAD GARDEN',
+    badge: 'Ambient · No Music',
+    description:
+      'Relax beside Tat Tung Road Garden’s raised sandstone reflecting pool beneath the iconic white tensile membrane pavilion roof near Ngong Ping Cable Car Station — rear alcove goblet water veil plus slender universal single-stream jets in the curved front & side channels (ambient water sound, no music).',
+    defaultShowId: 'tattung-ambient',
+    defaultPalette: 'garden',
+    defaultTimeOfDay: 'day',
+    hasPanorama: false,
+    hasMusic: false,
   },
 ] as const;
 

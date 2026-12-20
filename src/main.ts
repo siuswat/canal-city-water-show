@@ -35,6 +35,12 @@ const CAMERA_PRESETS_BY_VENUE: Record<
     balcony: { pos: [12.5, 3.4, 9.5], target: [-11.5, 4.6, -4.5] },
     atrium: { pos: [-2.0, 13.5, 24.0], target: [0, 4.2, -5.0] },
   },
+  'tat-tung': {
+    stage: { pos: [2.2, 2.5, 11.4], target: [-1.6, 3.0, -4.5] },
+    nozzle: { pos: [-11.2, 1.45, 7.0], target: [-1.2, 1.35, -1.5] },
+    balcony: { pos: [-8.4, 2.1, 6.4], target: [-3.4, 2.0, -6.5] },
+    atrium: { pos: [5.5, 9.8, 15.8], target: [-1.8, 2.0, -3.5] },
+  },
 };
 
 const PRESET_ORDER: CameraPreset[] = ['stage', 'nozzle', 'balcony', 'atrium', 'auto'];

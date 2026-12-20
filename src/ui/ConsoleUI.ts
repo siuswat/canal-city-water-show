@@ -287,6 +287,7 @@ export class ConsoleUI {
     const totalCount = getVenueTotalNozzles(this.selectedVenue);
     const isShatin = this.selectedVenue === 'shatin-ntp';
     const isTungChung = this.selectedVenue === 'tung-chung';
+    const isTatTung = this.selectedVenue === 'tat-tung';
 
     // Toggle venue-specific Mixer controls
     document.querySelectorAll<HTMLElement>('[data-venue-only]').forEach((el) => {
@@ -298,6 +299,7 @@ export class ConsoleUI {
     padsRow.innerHTML = '';
     padsRow.classList.toggle('pads-8', venueBanks.length === 8);
     padsRow.classList.toggle('pads-6', venueBanks.length === 6);
+    padsRow.classList.toggle('pads-4', venueBanks.length === 4);
     this.padElements = [];
     this.padMeterFills = [];
     this.padBankIndices = [];
@@ -348,6 +350,8 @@ export class ConsoleUI {
       ? `Grand Climax Surge (All ${totalCount} emitters: 5 Air Spires + 7 Shooters + 180° Fan, Spacebar)`
       : isTungChung
       ? `Random Full-Power Surge across all ${totalCount} identical square-corner nozzles (Spacebar)`
+      : isTatTung
+      ? `Full Garden Flow (All ${totalCount} nozzles: 6 Front Jets + Alcove Goblet + 3 Side Pool + 1 Center Boost, Spacebar)`
       : `Climax Surge (All ${totalCount} nozzles: 25m Punch + 35m Arches, Spacebar)`;
     this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
     this.climaxPad.innerHTML = `
@@ -397,6 +401,13 @@ export class ConsoleUI {
           <li><kbd>Space</kbd> Trigger High-Power Random Surge across all 165 square-corner nozzles</li>
           <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
           <li><strong>Click Kinetica Square</strong> Randomly pulse nearby corner nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Sweep across the wet stone grid</li>
+        `
+        : isTatTung
+        ? `
+          <li><kbd>1</kbd>–<kbd>4</kbd> Control all 4 Tat Tung Road Garden fountain banks (${keysSummary}) — ambient water sound, no music required</li>
+          <li><kbd>Space</kbd> Trigger Full Garden Flow (all 11 nozzles across front basin, rear alcove goblet &amp; side channel)</li>
+          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice</li>
+          <li><strong>Click Reflecting Pool</strong> Pulse nearest garden bubblers &amp; spawn water ripples</li>
         `
         : `
           <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> Fire all 10 nozzle banks (${keysSummary})</li>
@@ -946,6 +957,13 @@ export class ConsoleUI {
       this.callbacks.onSetTimeOfDay(show.timeOfDay);
       this.syncTimeButtons(show.timeOfDay);
     }
+    if (!show.youtubeId) {
+      this.yt.pause();
+      this.audio.setExternalClockTime(null, false);
+      this.audio.setSynthSilenced(true);
+      this.setMusicDockOpen(false);
+      return;
+    }
     if (this.currentMusicSource === 'youtube') {
       this.audio.setSynthSilenced(true);
       this.setMusicDockOpen(true, true);
@@ -1097,7 +1115,7 @@ export class ConsoleUI {
       card.innerHTML = `
         <div class="show-card-top">
           <span class="show-card-title">${s.title}</span>
-          <span class="show-card-meta">${s.bpm} BPM · ${s.difficulty}</span>
+          <span class="show-card-meta">${s.youtubeId ? `${s.bpm} BPM · ${s.difficulty}` : 'Ambient · No Music'}</span>
         </div>
         <span class="show-card-sub">${s.subtitle}</span>
         <span class="show-card-desc">${s.description}</span>
@@ -1153,13 +1171,23 @@ export class ConsoleUI {
       venueId === 'shatin-ntp'
         ? `${spec.name} ${getVenueTotalNozzles(venueId)}-Emitter Specification`
         : `${spec.name} ${getVenueTotalNozzles(venueId)}-Nozzle Specification`;
+    const hasMusic = spec.hasMusic !== false;
     this.screenBtn.toggleAttribute('hidden', !spec.hasPanorama);
+    this.musicBtn.toggleAttribute('hidden', !hasMusic);
+    if (!hasMusic) {
+      this.setMusicDockOpen(false);
+      this.yt.pause();
+      this.audio.setExternalClockTime(null, false);
+      this.audio.setSynthSilenced(true);
+    }
     this.paAnnounceBtn.title = `Play ${spec.name} Pre-Show Voice Announcement (A)`;
     this.paToastBadgeEl.textContent =
       venueId === 'shatin-ntp'
         ? 'SHA TIN NTP PA'
         : venueId === 'tung-chung'
         ? 'TUNG CHUNG PA'
+        : venueId === 'tat-tung'
+        ? 'TAT TUNG PA'
         : 'CANAL CITY PA';
     const sceneCanvas = document.getElementById('scene-canvas');
     if (sceneCanvas) {
@@ -1180,7 +1208,7 @@ export class ConsoleUI {
       this.syncControllerPills();
       this.refreshModeLayout();
       const defaultShow = getShowsByVenue(venueId)[0];
-      if (defaultShow) {
+      if (defaultShow && defaultShow.youtubeId) {
         this.currentYtId = defaultShow.youtubeId;
         this.yt.cueVideo(defaultShow.youtubeId, defaultShow.youtubeStartSec);
         this.ytUrlInput.value = `https://www.youtube.com/watch?v=${defaultShow.youtubeId}`;
