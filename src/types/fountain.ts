@@ -10,13 +10,31 @@ export type BankId =
   | 'wiggle'
   | 'circle';
 
+export type VenueId = 'canal-city' | 'shatin-ntp';
+
 export type PaletteId =
   | 'hakata'
   | 'neogenesis'
   | 'valkyrie'
   | 'sakura'
   | 'emerald'
-  | 'prism';
+  | 'prism'
+  | 'christmas';
+
+export interface VenueSpec {
+  id: VenueId;
+  name: string;
+  shortName: string;
+  location: string;
+  subtitle: string;
+  eyebrow: string;
+  badge: string;
+  description: string;
+  defaultShowId: string;
+  defaultPalette: PaletteId;
+  defaultTimeOfDay: TimeOfDay;
+  hasPanorama: boolean;
+}
 
 export type GameMode = 'director' | 'sandbox' | 'showcase';
 export type TimeOfDay = 'night' | 'dusk' | 'day';
@@ -195,6 +213,128 @@ export const FOUNTAIN_BANKS: readonly FountainBankSpec[] = [
 
 export const TOTAL_NOZZLES = FOUNTAIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 144
 
+/**
+ * Dedicated 8-bank dry-deck nozzle array for Sha Tin New Town Plaza (7/F NTP Sky Garden),
+ * modeled directly from reference show RzxyaZ2vcBA (167 emitters across 8 real systems).
+ * Mapped onto existing BankId slots so ShowDirector, cues, choreography, and recorder stay shared.
+ */
+export const SHATIN_BANKS: readonly FountainBankSpec[] = [
+  {
+    id: 'punch',
+    index: 0,
+    name: 'Air Spires',
+    jpName: '氣爆大噴柱',
+    shortName: 'Air Spires',
+    count: 5,
+    key: '1',
+    defaultColor: '#d855ff',
+    maxHeightMeters: 14,
+    description:
+      '5 thick aerated vertical burst spires blasting frothy magenta/gold columns up past the conservatory cupola.',
+  },
+  {
+    id: 'geyser',
+    index: 5,
+    name: 'High Shooters',
+    jpName: '直流高射柱',
+    shortName: 'Shooters',
+    count: 7,
+    key: '2',
+    defaultColor: '#ff5ea8',
+    maxHeightMeters: 13,
+    description:
+      '7 evenly spaced tall pencil-thin crystalline laminar spears spanning the full width of the granite plaza.',
+  },
+  {
+    id: 'matrix',
+    index: 2,
+    name: '2D Floor Matrix',
+    jpName: '廣場矩陣噴泉',
+    shortName: '2D Matrix',
+    count: 84,
+    key: '3',
+    defaultColor: '#38d4e8',
+    maxHeightMeters: 5,
+    description:
+      '84 flush rectilinear dry-deck jets (4 rows × 21 cols) paired with bright square RGB floor LED pixel grilles.',
+  },
+  {
+    id: 'circle',
+    index: 9,
+    name: 'Rear Curtain',
+    jpName: '後排密集水牆',
+    shortName: 'Curtain',
+    count: 28,
+    key: '4',
+    defaultColor: '#6d9bff',
+    maxHeightMeters: 5,
+    description:
+      '28 dense straight rear vertical jets spanning full width behind the silver dome creating a shimmering wall of water.',
+  },
+  {
+    id: 'fan',
+    index: 1,
+    name: 'Twin Wing Blocks',
+    jpName: '左右彩虹噴陣',
+    shortName: 'Wing Grid',
+    count: 24,
+    key: '5',
+    defaultColor: '#35e0a1',
+    maxHeightMeters: 4,
+    description:
+      'Twin flanking 2×6 rainbow dry-deck wings framing the central open mirror aisle for the 180° water fan.',
+  },
+  {
+    id: 'ring',
+    index: 4,
+    name: 'Calyx Cones',
+    jpName: '旋轉花萼噴泉',
+    shortName: 'Calyx',
+    count: 3,
+    key: '6',
+    defaultColor: '#ff8a4c',
+    maxHeightMeters: 4,
+    description:
+      '3 rotating flared morning-glory / tulip vortex cones spiraling outward in vivid coral, electric blue, and gold.',
+  },
+  {
+    id: 'screen',
+    index: 6,
+    name: '180° Water Fan',
+    jpName: '180° 水幕扇面',
+    shortName: '180° Fan',
+    count: 1,
+    key: '7',
+    defaultColor: '#d4f6ff',
+    maxHeightMeters: 11,
+    description:
+      'Physical central brushed-steel slotted half-dome nozzle blasting a 22.8 m semicircular radial water-screen fan.',
+  },
+  {
+    id: 'wiggle',
+    index: 8,
+    name: 'Fog & Center Plume',
+    jpName: '霧森及中心湧泉',
+    shortName: 'Fog+Plume',
+    count: 15,
+    key: '8',
+    defaultColor: '#ffd166',
+    maxHeightMeters: 5,
+    description:
+      'Glowing low-lying plaza fog blanket hovering over the granite deck plus a bubbling sapphire central foaming plume beside the dome.',
+  },
+] as const;
+
+export const SHATIN_TOTAL_NOZZLES = SHATIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 167
+
+export function getVenueBanks(venue: VenueId): readonly FountainBankSpec[] {
+  return venue === 'shatin-ntp' ? SHATIN_BANKS : FOUNTAIN_BANKS;
+}
+
+export function getVenueTotalNozzles(venue: VenueId): number {
+  return venue === 'shatin-ntp' ? SHATIN_TOTAL_NOZZLES : TOTAL_NOZZLES;
+}
+
 export interface PaletteSpec {
   id: PaletteId;
   name: string;
@@ -253,12 +393,59 @@ export const COLOR_PALETTES: Record<PaletteId, PaletteSpec> = {
     accent: '#ffd166',
     beamTint: '#80ebff',
   },
+  christmas: {
+    id: 'christmas',
+    name: 'Christmas Gala',
+    jpName: '聖誕慶典',
+    colors: ['#ff3b5c', '#ffd166', '#d855ff'],
+    accent: '#ffd166',
+    beamTint: '#ff6b8a',
+  },
 };
+
+export const VENUES: readonly VenueSpec[] = [
+  {
+    id: 'canal-city',
+    name: 'Canal City Hakata',
+    shortName: 'Canal City',
+    location: 'Fukuoka, Japan',
+    subtitle: 'Sun Plaza Stage · 144 Nozzles',
+    eyebrow: 'FUKUOKA · SUN PLAZA STAGE',
+    badge: '5 Shows · Aqua Panorama',
+    description:
+      'Command all 144 Dancing Water nozzles — Punch Shooters, V-Fan & Peacock Nozzles, Wiggle Fans, twin side Circle Crowns, Straight Matrix, Swing Whips, Bouquet Rings, Super Geyser, Water Screen, and 35m Side Long Arches — synced to Real YouTube Song Audio.',
+    defaultShowId: 'new-genesis',
+    defaultPalette: 'hakata',
+    defaultTimeOfDay: 'night',
+    hasPanorama: true,
+  },
+  {
+    id: 'shatin-ntp',
+    name: 'Sha Tin New Town Plaza',
+    shortName: 'Sha Tin NTP',
+    location: 'Sha Tin, Hong Kong',
+    subtitle: 'NTP Sky Garden · 8-Bank Dry-Deck Fountain',
+    eyebrow: 'HONG KONG · 7/F NTP SKY GARDEN',
+    badge: '3 Shows · 167 Emitters',
+    description:
+      'Command Sha Tin Sky Garden’s dedicated 8-bank dry-deck array — central 180° Silver Dome Water Fan, 3 rotating Calyx Vortex Cones, 5 Air Spires, 7 Tall High Shooters, 84-jet 2D RGB Floor Matrix, 28-jet Rear Curtain, Twin Rainbow Wing Blocks, and Plaza Fog & Center Plume.',
+    defaultShowId: 'shatin-christmas',
+    defaultPalette: 'christmas',
+    defaultTimeOfDay: 'night',
+    hasPanorama: false,
+  },
+] as const;
+
+export function getVenueById(id: VenueId): VenueSpec {
+  return VENUES.find((v) => v.id === id) ?? VENUES[0];
+}
 
 export interface YouTubePreset {
   id: string;
   title: string;
   label: string;
+  venue: VenueId;
+  startSec?: number;
 }
 
 export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
@@ -266,26 +453,57 @@ export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
     id: '__xQgvgZaLs',
     title: 'Ado — 新時代 (New Genesis) @ Canal City Hakata',
     label: 'Ado 新時代',
+    venue: 'canal-city',
+    startSec: 7,
   },
   {
     id: 'MFI1M80tz7I',
     title: 'Ride of the Valkyries (Nozzle Up) @ Canal City',
     label: 'Valkyries Nozzle Up',
+    venue: 'canal-city',
+    startSec: 0,
   },
   {
     id: 'i2BGXwLyxHY',
     title: 'Time To Say Goodbye (Nozzle Up) @ Canal City',
     label: 'Time To Say Goodbye',
+    venue: 'canal-city',
+    startSec: 0,
   },
   {
     id: 'nfPnoF3CS0A',
     title: 'The Blue Danube 60fps @ Canal City Hakata',
     label: 'Blue Danube',
+    venue: 'canal-city',
+    startSec: 0,
   },
   {
     id: 'o9dKuvCRh0k',
     title: 'Happy New Year Fountain show: Ob-La-Di Ob-La-Da @ Canal City Hakata',
     label: 'Ob-La-Di Ob-La-Da',
+    venue: 'canal-city',
+    startSec: 0,
+  },
+  {
+    id: 'Y2dOh1hac-A',
+    title: 'Shatin New Town Plaza Sky Garden — Christmas Soundtrack Remix',
+    label: 'Sha Tin Christmas',
+    venue: 'shatin-ntp',
+    startSec: 15,
+  },
+  {
+    id: 'eL1Zm_wVnSs',
+    title: 'Shatin New Town Plaza — Non-Music Hours (Christmas Daytime)',
+    label: 'Sha Tin Daytime',
+    venue: 'shatin-ntp',
+    startSec: 0,
+  },
+  {
+    id: 'RzxyaZ2vcBA',
+    title: 'Shatin New Town Plaza Sky Garden — Full Show (Dusk)',
+    label: 'Sha Tin Dusk Full Show',
+    venue: 'shatin-ntp',
+    startSec: 15,
   },
 ];
 
@@ -341,6 +559,7 @@ export interface DrumHit {
 
 export interface ShowDefinition {
   id: string;
+  venue: VenueId;
   title: string;
   subtitle: string;
   jpTitle: string;

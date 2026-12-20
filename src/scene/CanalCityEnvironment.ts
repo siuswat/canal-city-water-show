@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { AudioEnergy, PaletteSpec, TimeOfDay } from '../types/fountain';
+import { AudioEnergy, PaletteSpec, TimeOfDay, VenueId } from '../types/fountain';
 import { buildRealisticAudience } from './AudienceBuilder';
+import { ShaTinScene } from './ShaTinScene';
 import {
   AquaPanoramaRenderer,
   createHotelTowerTextures,
@@ -44,6 +45,9 @@ interface MovingBeam {
 
 export class CanalCityEnvironment {
   readonly group = new THREE.Group();
+  private readonly canalGroup = new THREE.Group();
+  private readonly shatinScene = new ShaTinScene();
+  private venue: VenueId = 'canal-city';
   readonly waterSurface = new WaterSurface();
   readonly panorama = new AquaPanoramaRenderer();
 
@@ -117,6 +121,8 @@ export class CanalCityEnvironment {
     this.buildBalconyCrowd();
     this.buildMovingBeams();
 
+    this.group.add(this.canalGroup);
+    this.group.add(this.shatinScene.group);
     this.group.add(this.waterSurface.mesh);
     this.setTimeOfDay('night', true);
   }
@@ -205,7 +211,7 @@ export class CanalCityEnvironment {
     const basinFloor = new THREE.Mesh(new THREE.PlaneGeometry(98, 28), floorMat);
     basinFloor.rotation.x = -Math.PI / 2;
     basinFloor.position.set(0, -1.05, 0.5);
-    this.group.add(basinFloor);
+    this.canalGroup.add(basinFloor);
 
     // Basin perimeter walls (North wall at z = -11.5, South promenade wall at z = +11.2)
     const wallMat = new THREE.MeshStandardMaterial({
@@ -216,7 +222,7 @@ export class CanalCityEnvironment {
 
     const northWall = new THREE.Mesh(new THREE.BoxGeometry(96, 2.1, 1.2), wallMat);
     northWall.position.set(0, -0.05, -11.8);
-    this.group.add(northWall);
+    this.canalGroup.add(northWall);
 
     // South promenade deck (B1F viewing terrace along +Z)
     const promenadeMat = new THREE.MeshStandardMaterial({
@@ -226,16 +232,16 @@ export class CanalCityEnvironment {
     });
     const southDeck = new THREE.Mesh(new THREE.BoxGeometry(96, 1.5, 9.0), promenadeMat);
     southDeck.position.set(0, -0.1, 15.6);
-    this.group.add(southDeck);
+    this.canalGroup.add(southDeck);
 
     // East & West canal quays
     const eastQuay = new THREE.Mesh(new THREE.BoxGeometry(24, 1.4, 24), promenadeMat);
     eastQuay.position.set(36, -0.15, 0);
-    this.group.add(eastQuay);
+    this.canalGroup.add(eastQuay);
 
     const westQuay = new THREE.Mesh(new THREE.BoxGeometry(24, 1.4, 24), promenadeMat);
     westQuay.position.set(-36, -0.15, 0);
-    this.group.add(westQuay);
+    this.canalGroup.add(westQuay);
 
     // Protruding Sun Plaza Circular Stage on the +Z canal edge (iconic round stage!)
     const stageGroup = new THREE.Group();
@@ -267,7 +273,7 @@ export class CanalCityEnvironment {
     stageCoping.position.y = 0.66;
     stageGroup.add(stageCoping);
 
-    this.group.add(stageGroup);
+    this.canalGroup.add(stageGroup);
 
     // B1F glass & steel waterfront guardrails flanking the stage along z = 11.1
     const railMetalMat = new THREE.MeshStandardMaterial({
@@ -288,11 +294,11 @@ export class CanalCityEnvironment {
       const centerX = side * 15.2;
       const glassPanel = new THREE.Mesh(new THREE.BoxGeometry(len, 0.9, 0.06), glassRailMat);
       glassPanel.position.set(centerX, 1.1, 11.15);
-      this.group.add(glassPanel);
+      this.canalGroup.add(glassPanel);
 
       const topBar = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.12), railMetalMat);
       topBar.position.set(centerX, 1.56, 11.15);
-      this.group.add(topBar);
+      this.canalGroup.add(topBar);
     }
   }
 
@@ -320,7 +326,7 @@ export class CanalCityEnvironment {
     geo.scale(-1, 1, 1);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(0, centerY, HYATT_CZ);
-    this.group.add(mesh);
+    this.canalGroup.add(mesh);
     return mesh;
   }
 
@@ -361,7 +367,7 @@ export class CanalCityEnvironment {
       const end = new THREE.Mesh(new THREE.BoxGeometry(0.8, PARAPET_TOP + 1, 12), mauveMat);
       end.position.set(p.x, (PARAPET_TOP - 1) / 2, p.z);
       end.rotation.y = Math.PI - phi;
-      this.group.add(end);
+      this.canalGroup.add(end);
     }
 
     // --- 2. Convex central glass bay (warm canal-level restaurant + 2F/3F glass curtain walls)
@@ -382,7 +388,7 @@ export class CanalCityEnvironment {
       bayMat
     );
     bay.position.set(0, -1 + bayH / 2, this.bayCenterZ);
-    this.group.add(bay);
+    this.canalGroup.add(bay);
 
     // Curved beige cap slab over the glass bay
     const capR = this.bayRadius + 0.55;
@@ -392,20 +398,20 @@ export class CanalCityEnvironment {
       beigeMat
     );
     bayCap.position.set(0, BAY_TOP + 0.25, this.bayCenterZ);
-    this.group.add(bayCap);
+    this.canalGroup.add(bayCap);
 
     // Two great round beige columns + bay edge pilasters
     for (const cx of [-3.4, 3.4]) {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, bayH, 20), beigeMat);
       col.position.set(cx, -1 + bayH / 2, this.facadeFrontZ(cx) + 0.62);
-      this.group.add(col);
+      this.canalGroup.add(col);
     }
     for (const sign of [-1, 1]) {
       const px = sign * BAY_HALF;
       const pil = new THREE.Mesh(new THREE.BoxGeometry(1.3, bayH + 0.5, 1.4), beigeMat);
       pil.position.set(px, -1 + (bayH + 0.5) / 2, this.facadeFrontZ(px) + 0.45);
       pil.rotation.y = -Math.asin(px / HYATT_R);
-      this.group.add(pil);
+      this.canalGroup.add(pil);
     }
 
     // --- 3. Long curved glass canopy over the canal-level restaurants
@@ -441,14 +447,14 @@ export class CanalCityEnvironment {
         depthWrite: false,
       })
     );
-    this.group.add(canopy);
+    this.canalGroup.add(canopy);
     const canopyFrameMat = new THREE.MeshStandardMaterial({ color: '#8d969e', roughness: 0.35, metalness: 0.85 });
-    this.group.add(
+    this.canalGroup.add(
       new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outerPts), 96, 0.09, 6, false), canopyFrameMat)
     );
     const canopyCoveMat = new THREE.MeshBasicMaterial({ color: '#ffd59a' });
     this.coveStripMats.push(canopyCoveMat);
-    this.group.add(
+    this.canalGroup.add(
       new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(covePts), 96, 0.045, 5, false), canopyCoveMat)
     );
 
@@ -489,14 +495,14 @@ export class CanalCityEnvironment {
       fixtures.setMatrixAt(i, dummy.matrix);
     }
     fixtures.instanceMatrix.needsUpdate = true;
-    this.group.add(fixtures);
+    this.canalGroup.add(fixtures);
 
     // --- 5. Planted roof terrace (deck, hedge line & trees)
     const deckGeo = new THREE.RingGeometry(HYATT_R - 0.2, TOWER_R + 0.5, 64, 1, Math.PI / 2 - HYATT_ARC / 2, HYATT_ARC);
     deckGeo.rotateX(-Math.PI / 2);
     const deck = new THREE.Mesh(deckGeo, new THREE.MeshStandardMaterial({ color: '#5d5953', roughness: 0.9 }));
     deck.position.set(0, PARAPET_TOP - 0.05, HYATT_CZ);
-    this.group.add(deck);
+    this.canalGroup.add(deck);
 
     const hedgeTex = createStuccoTexture('#2f5a2c', '#5b9a46');
     hedgeTex.repeat.set(24, 1);
@@ -542,7 +548,7 @@ export class CanalCityEnvironment {
     trunks.instanceMatrix.needsUpdate = true;
     crowns.instanceMatrix.needsUpdate = true;
     if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
-    this.group.add(trunks, crowns);
+    this.canalGroup.add(trunks, crowns);
 
     // --- 6. Salmon-pink Grand Hyatt Fukuoka hotel tower rising behind the terrace
     const tower = createHotelTowerTextures();
@@ -569,14 +575,14 @@ export class CanalCityEnvironment {
     roofGeo.rotateX(-Math.PI / 2);
     const towerRoof = new THREE.Mesh(roofGeo, new THREE.MeshStandardMaterial({ color: '#8f7a74', roughness: 0.9 }));
     towerRoof.position.set(0, TOWER_TOP + 1.1, HYATT_CZ);
-    this.group.add(towerRoof);
+    this.canalGroup.add(towerRoof);
     for (const sign of [-1, 1]) {
       const phi = sign * TOWER_ARC * 0.5;
       const p = this.crescentPoint(TOWER_R + 7, phi);
       const end = new THREE.Mesh(new THREE.BoxGeometry(0.8, towerH + 1.1, 14), salmonMat);
       end.position.set(p.x, TOWER_BASE + (towerH + 1.1) / 2, p.z);
       end.rotation.y = Math.PI - phi;
-      this.group.add(end);
+      this.canalGroup.add(end);
     }
 
     // Central service core with stacked horizontal louvers, stepping above the roofline
@@ -589,11 +595,11 @@ export class CanalCityEnvironment {
     const core = new THREE.Mesh(new THREE.BoxGeometry(5.6, coreH, 3.2), louverMat);
     core.position.set(coreP.x, TOWER_BASE + coreH / 2, coreP.z);
     core.rotation.y = -corePhi;
-    this.group.add(core);
+    this.canalGroup.add(core);
     const coreTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.4, 2.4), salmonMat);
     coreTop.position.set(coreP.x, TOWER_BASE + coreH + 1.2, coreP.z);
     coreTop.rotation.y = -corePhi;
-    this.group.add(coreTop);
+    this.canalGroup.add(coreTop);
 
     // --- 7. Canal Aqua Panorama projection skin wrapping the podium facade (projection-mapped)
     const panoGeo = new THREE.PlaneGeometry(46, 18.2, 120, 1);
@@ -616,7 +622,7 @@ export class CanalCityEnvironment {
     this.panoramaMesh = new THREE.Mesh(panoGeo, this.panoramaMat);
     this.panoramaMesh.position.set(0, 10.6, 0);
     this.panoramaMesh.name = 'AquaPanoramaProjectionWall';
-    this.group.add(this.panoramaMesh);
+    this.canalGroup.add(this.panoramaMesh);
   }
 
   private buildJerdeCanyonWings(): void {
@@ -778,7 +784,7 @@ export class CanalCityEnvironment {
         wingGroup.add(col);
       }
 
-      this.group.add(wingGroup);
+      this.canalGroup.add(wingGroup);
     }
   }
 
@@ -832,7 +838,7 @@ export class CanalCityEnvironment {
       underStrip.position.y = -0.26;
       bridge.add(underStrip);
 
-      this.group.add(bridge);
+      this.canalGroup.add(bridge);
     }
 
     // Overhead Lighting Truss spanning the atrium
@@ -843,12 +849,12 @@ export class CanalCityEnvironment {
     });
     const truss = new THREE.Mesh(new THREE.BoxGeometry(36, 0.55, 0.65), trussMat);
     truss.position.set(0, 22.8, -2.5);
-    this.group.add(truss);
+    this.canalGroup.add(truss);
   }
 
   private buildBalconyCrowd(): void {
     const audience = buildRealisticAudience();
-    this.group.add(audience.group);
+    this.canalGroup.add(audience.group);
     this.audienceDispose = audience.dispose;
   }
 
@@ -901,7 +907,7 @@ export class CanalCityEnvironment {
 
       const cone = new THREE.Mesh(beamConeGeo, coneMat);
       pivot.add(cone);
-      this.group.add(pivot);
+      this.canalGroup.add(pivot);
 
       this.movingBeams.push({
         pivot,
@@ -911,6 +917,28 @@ export class CanalCityEnvironment {
         phase: i * 0.78,
       });
     }
+  }
+
+  setVenue(venue: VenueId): void {
+    this.venue = venue;
+    const isCanal = venue === 'canal-city';
+    this.canalGroup.visible = isCanal;
+    this.shatinScene.group.visible = !isCanal;
+
+    if (isCanal) {
+      this.waterSurface.mesh.position.set(0, 0, 0);
+      this.waterSurface.mesh.scale.set(1, 1, 1);
+    } else {
+      // Scale glossy Sky Mirror water sheet to fit strictly inside the 32m × 13m Sha Tin splash plaza
+      this.waterSurface.mesh.position.set(0, 0.015, -0.5);
+      this.waterSurface.mesh.scale.set(0.335, 1, 0.5);
+    }
+
+    this.applyTimeOfDay(this.dayFactor);
+  }
+
+  getVenue(): VenueId {
+    return this.venue;
   }
 
   setTimeOfDay(tod: TimeOfDay, immediate = false): void {
@@ -991,6 +1019,7 @@ export class CanalCityEnvironment {
     // Projection mapping wall stays soft at night/dusk and subtle on glass during day
     this.panoramaMat.opacity = THREE.MathUtils.lerp(0.36, 0.14, df);
 
+    this.shatinScene.applyDayFactor(df);
     this.waterSurface.setEnvironment(df, horizon, zenith, sunCol);
   }
 
@@ -1012,6 +1041,17 @@ export class CanalCityEnvironment {
 
     this.skyMat.uniforms.uTime.value = time;
     this.waterSurface.update(time);
+
+    if (this.venue === 'shatin-ntp') {
+      this.panoramaMesh.visible = false;
+      this.tempColor.set(palette.colors[0]).multiplyScalar(0.35);
+      this.waterSurface.setPanoramaTint(this.tempColor);
+      this.basinGlowLight.color.set(palette.accent);
+      this.basinGlowLight.intensity =
+        (0.85 + totalFlow * 1.8 + energy.bass * 1.0) * (1 - this.dayFactor * 0.78);
+      this.shatinScene.update(dt, time, energy, palette, totalFlow);
+      return;
+    }
 
     const panoOn = this.panorama.getTheme() !== 'off';
     this.panoramaMesh.visible = panoOn;
@@ -1044,6 +1084,7 @@ export class CanalCityEnvironment {
   dispose(): void {
     this.waterSurface.dispose();
     this.panorama.texture.dispose();
+    this.shatinScene.dispose();
     this.audienceDispose?.();
   }
 }

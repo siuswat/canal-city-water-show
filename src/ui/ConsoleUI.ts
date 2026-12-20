@@ -2,19 +2,20 @@ import { AudioEngine } from '../audio/AudioEngine';
 import { YouTubeSync } from '../audio/YouTubeSync';
 import { FountainEngine } from '../fountain/FountainEngine';
 import { ShowDirector } from '../game/ShowDirector';
-import { SHOWS } from '../game/shows';
+import { getShowsByVenue, SHOWS } from '../game/shows';
 import { CanalCityEnvironment } from '../scene/CanalCityEnvironment';
 import {
   ArchMode,
-  BANK_ORDER,
   CameraPreset,
   ChaseMode,
   CircleMode,
   COLOR_PALETTES,
   FanStyle,
   FormationId,
-  FOUNTAIN_BANKS,
   GameMode,
+  getVenueBanks,
+  getVenueById,
+  getVenueTotalNozzles,
   MusicSourceMode,
   PaletteId,
   ProjectionTheme,
@@ -23,15 +24,17 @@ import {
   ShowResults,
   SwingMode,
   TimeOfDay,
-  TOTAL_NOZZLES,
+  VenueId,
+  VENUES,
   WiggleMode,
   YOUTUBE_PRESETS,
 } from '../types/fountain';
 
 export interface ConsoleCallbacks {
-  onSelectCamera: (preset: CameraPreset) => void;
+  onSelectCamera: (preset: CameraPreset, immediate?: boolean) => void;
   onCycleCamera: () => void;
   onSetTimeOfDay: (tod: TimeOfDay) => void;
+  onSelectVenue: (venue: VenueId, immediateCamera?: boolean) => void;
 }
 
 export class ConsoleUI {
@@ -44,6 +47,7 @@ export class ConsoleUI {
 
   private padElements: HTMLButtonElement[] = [];
   private padMeterFills: HTMLDivElement[] = [];
+  private padBankIndices: number[] = [];
   private climaxPad!: HTMLButtonElement;
   private climaxMeterFill!: HTMLDivElement;
 
@@ -101,12 +105,22 @@ export class ConsoleUI {
   private welcomeDialog!: HTMLDialogElement;
   private resultsDialog!: HTMLDialogElement;
   private guideDialog!: HTMLDialogElement;
+  private venueBtn!: HTMLButtonElement;
+  private welcomeVenuesEl!: HTMLElement;
+  private welcomeShowsEl!: HTMLElement;
+  private brandTitleEl!: HTMLElement;
+  private brandSubEl!: HTMLElement;
+  private welcomeEyebrowEl!: HTMLElement;
+  private welcomeTitleEl!: HTMLElement;
+  private welcomeLeadEl!: HTMLElement;
+  private guideTitleEl!: HTMLElement;
 
   private sliderPressure!: HTMLInputElement;
   private sliderAim!: HTMLInputElement;
   private sliderChase!: HTMLInputElement;
   private sliderVolume!: HTMLInputElement;
 
+  private selectedVenue: VenueId = 'canal-city';
   private selectedWelcomeShowId = SHOWS[0].id;
   private currentMusicSource: MusicSourceMode = 'youtube';
   private currentYtId = SHOWS[0].youtubeId;
@@ -206,6 +220,15 @@ export class ConsoleUI {
     this.welcomeDialog = document.getElementById('welcome-dialog') as HTMLDialogElement;
     this.resultsDialog = document.getElementById('results-dialog') as HTMLDialogElement;
     this.guideDialog = document.getElementById('guide-dialog') as HTMLDialogElement;
+    this.venueBtn = document.getElementById('venue-btn') as HTMLButtonElement;
+    this.welcomeVenuesEl = document.getElementById('welcome-venues')!;
+    this.welcomeShowsEl = document.getElementById('welcome-shows')!;
+    this.brandTitleEl = document.getElementById('brand-title')!;
+    this.brandSubEl = document.getElementById('brand-sub')!;
+    this.welcomeEyebrowEl = document.getElementById('welcome-eyebrow')!;
+    this.welcomeTitleEl = document.getElementById('welcome-title')!;
+    this.welcomeLeadEl = document.getElementById('welcome-lead')!;
+    this.guideTitleEl = document.getElementById('guide-title')!;
 
     this.sliderPressure = document.getElementById('slider-pressure') as HTMLInputElement;
     this.sliderAim = document.getElementById('slider-aim') as HTMLInputElement;
@@ -214,112 +237,30 @@ export class ConsoleUI {
   }
 
   private buildDynamicContent(): void {
-    // Populate Show selector in top bar & Welcome show cards
-    const welcomeShowsEl = document.getElementById('welcome-shows')!;
-    for (const s of SHOWS) {
-      const opt = document.createElement('option');
-      opt.value = s.id;
-      opt.textContent = `${s.title} (${s.bpm} BPM)`;
-      this.showSelectEl.appendChild(opt);
-
+    // Populate Venue selector cards inside Welcome dialog
+    this.welcomeVenuesEl.innerHTML = '';
+    for (const v of VENUES) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'show-card';
-      card.dataset.showId = s.id;
-      card.setAttribute('aria-pressed', String(s.id === this.selectedWelcomeShowId));
+      card.className = 'venue-card';
+      card.dataset.venueId = v.id;
+      card.setAttribute('aria-pressed', String(v.id === this.selectedVenue));
       card.innerHTML = `
-        <div class="show-card-top">
-          <span class="show-card-title">${s.title}</span>
-          <span class="show-card-meta">${s.bpm} BPM · ${s.difficulty}</span>
+        <div class="venue-card-top">
+          <span class="venue-card-loc">${v.location}</span>
+          <span class="venue-card-badge">${v.badge}</span>
         </div>
-        <span class="show-card-sub">${s.subtitle}</span>
-        <span class="show-card-desc">${s.description}</span>
+        <span class="venue-card-name">${v.name}</span>
+        <span class="venue-card-desc">${v.description}</span>
       `;
       card.addEventListener('click', () => {
-        this.selectedWelcomeShowId = s.id;
-        this.showSelectEl.value = s.id;
-        welcomeShowsEl.querySelectorAll('.show-card').forEach((el) => {
-          el.setAttribute('aria-pressed', String((el as HTMLElement).dataset.showId === s.id));
-        });
+        this.selectVenue(v.id, true);
       });
-      welcomeShowsEl.appendChild(card);
+      this.welcomeVenuesEl.appendChild(card);
     }
 
-    // Build YouTube preset buttons inside Music Sync dock
-    YOUTUBE_PRESETS.forEach((preset, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'pill-btn';
-      btn.dataset.ytId = preset.id;
-      btn.title = preset.title;
-      btn.textContent = preset.label;
-      btn.setAttribute('aria-pressed', String(idx === 0));
-      btn.addEventListener('click', () => {
-        this.switchMusicSource('youtube');
-        this.loadYouTubeVideo(preset.id, preset.id === '__xQgvgZaLs' ? 7 : 0, true);
-      });
-      this.ytPresetsEl.appendChild(btn);
-    });
-
-    // Build 10 Compact Fountain Pads + Space Climax Pad (11 total)
-    const padsRow = document.getElementById('pads-row')!;
-    const compactNames = ['Punch', 'Fans', 'Matrix', 'Swing', 'Ring', 'Geyser', 'Screen', 'Arches', 'Wiggle', 'Circle'];
-    for (let i = 0; i < FOUNTAIN_BANKS.length; i++) {
-      const spec = FOUNTAIN_BANKS[i];
-      const pad = document.createElement('button');
-      pad.type = 'button';
-      pad.className = 'fountain-pad';
-      pad.dataset.bank = spec.id;
-      pad.style.setProperty('--pad-color', spec.defaultColor);
-      pad.title = `${spec.name} (${spec.count} nozzles, key ${spec.key})`;
-      pad.setAttribute('aria-label', `${spec.name} (${spec.count} nozzles, key ${spec.key})`);
-      pad.innerHTML = `
-        <div class="pad-top">
-          <span class="pad-key">${spec.key}</span>
-          <span class="pad-name">${compactNames[i] ?? spec.shortName}</span>
-        </div>
-        <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
-      `;
-
-      const fill = pad.querySelector('.pad-meter-fill') as HTMLDivElement;
-      this.padElements.push(pad);
-      this.padMeterFills.push(fill);
-
-      pad.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        pad.setPointerCapture(e.pointerId);
-        this.nudgeYouTubePlayIfWaiting();
-        this.director.triggerBankDown(spec.id);
-      });
-      const release = () => {
-        this.director.triggerBankUp(spec.id);
-      };
-      pad.addEventListener('pointerup', release);
-      pad.addEventListener('pointercancel', release);
-
-      padsRow.appendChild(pad);
-    }
-
-    // 11th pad: Space Climax Surge
-    this.climaxPad = document.createElement('button');
-    this.climaxPad.type = 'button';
-    this.climaxPad.className = 'climax-pad';
-    this.climaxPad.title = `Climax Surge (All ${TOTAL_NOZZLES} nozzles: 25m Punch + 35m Arches, Spacebar)`;
-    this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
-    this.climaxPad.innerHTML = `
-      <div class="pad-top">
-        <span class="pad-key">SPACE</span>
-        <span class="pad-name">Surge</span>
-      </div>
-      <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
-    `;
-    this.climaxMeterFill = this.climaxPad.querySelector('.pad-meter-fill') as HTMLDivElement;
-    this.climaxPad.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.nudgeYouTubePlayIfWaiting();
-      this.triggerClimaxUI();
-    });
-    padsRow.appendChild(this.climaxPad);
+    this.rebuildVenueShowsAndPresets();
+    this.rebuildControlDeckAndGuide();
 
     // Palette Pills in Mixer Drawer
     const palWrap = document.getElementById('palette-pills')!;
@@ -337,10 +278,91 @@ export class ConsoleUI {
       });
       palWrap.appendChild(btn);
     }
+  }
 
-    // Guide Modal Hardware Specifications
+  private rebuildControlDeckAndGuide(): void {
+    const venueBanks = getVenueBanks(this.selectedVenue);
+    const totalCount = getVenueTotalNozzles(this.selectedVenue);
+    const isShatin = this.selectedVenue === 'shatin-ntp';
+
+    // Toggle venue-specific Mixer controls
+    document.querySelectorAll<HTMLElement>('[data-venue-only]').forEach((el) => {
+      el.toggleAttribute('hidden', el.dataset.venueOnly !== this.selectedVenue);
+    });
+
+    // Rebuild Bottom Fountain Pads + Space Climax Surge
+    const padsRow = document.getElementById('pads-row')!;
+    padsRow.innerHTML = '';
+    padsRow.classList.toggle('pads-8', isShatin);
+    this.padElements = [];
+    this.padMeterFills = [];
+    this.padBankIndices = [];
+
+    const compactCanalNames = ['Punch', 'Fans', 'Matrix', 'Swing', 'Ring', 'Geyser', 'Screen', 'Arches', 'Wiggle', 'Circle'];
+    for (let i = 0; i < venueBanks.length; i++) {
+      const spec = venueBanks[i];
+      const pad = document.createElement('button');
+      pad.type = 'button';
+      pad.className = 'fountain-pad';
+      pad.dataset.bank = spec.id;
+      pad.style.setProperty('--pad-color', spec.defaultColor);
+      pad.title = `${spec.name} (${spec.count} emitters, key ${spec.key})`;
+      pad.setAttribute('aria-label', `${spec.name} (${spec.count} emitters, key ${spec.key})`);
+      const label = isShatin ? spec.shortName : compactCanalNames[i] ?? spec.shortName;
+      pad.innerHTML = `
+        <div class="pad-top">
+          <span class="pad-key">${spec.key}</span>
+          <span class="pad-name">${label}</span>
+        </div>
+        <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
+      `;
+
+      const fill = pad.querySelector('.pad-meter-fill') as HTMLDivElement;
+      this.padElements.push(pad);
+      this.padMeterFills.push(fill);
+      this.padBankIndices.push(spec.index);
+
+      pad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        pad.setPointerCapture(e.pointerId);
+        this.nudgeYouTubePlayIfWaiting();
+        this.director.triggerBankDown(spec.id);
+      });
+      const release = () => {
+        this.director.triggerBankUp(spec.id);
+      };
+      pad.addEventListener('pointerup', release);
+      pad.addEventListener('pointercancel', release);
+
+      padsRow.appendChild(pad);
+    }
+
+    this.climaxPad = document.createElement('button');
+    this.climaxPad.type = 'button';
+    this.climaxPad.className = 'climax-pad';
+    this.climaxPad.title = isShatin
+      ? `Grand Climax Surge (All ${totalCount} emitters: 5 Air Spires + 7 Shooters + 180° Fan, Spacebar)`
+      : `Climax Surge (All ${totalCount} nozzles: 25m Punch + 35m Arches, Spacebar)`;
+    this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
+    this.climaxPad.innerHTML = `
+      <div class="pad-top">
+        <span class="pad-key">SPACE</span>
+        <span class="pad-name">Surge</span>
+      </div>
+      <div class="pad-meter-track"><div class="pad-meter-fill"></div></div>
+    `;
+    this.climaxMeterFill = this.climaxPad.querySelector('.pad-meter-fill') as HTMLDivElement;
+    this.climaxPad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.nudgeYouTubePlayIfWaiting();
+      this.triggerClimaxUI();
+    });
+    padsRow.appendChild(this.climaxPad);
+
+    // Rebuild Guide Modal Hardware Specifications & Shortcuts
     const specsWrap = document.getElementById('guide-specs')!;
-    for (const spec of FOUNTAIN_BANKS) {
+    specsWrap.innerHTML = '';
+    for (const spec of venueBanks) {
       const row = document.createElement('div');
       row.className = 'spec-row';
       row.innerHTML = `
@@ -351,6 +373,25 @@ export class ConsoleUI {
         <p>${spec.description}</p>
       `;
       specsWrap.appendChild(row);
+    }
+
+    const shortcutsEl = document.getElementById('guide-shortcuts-list');
+    if (shortcutsEl) {
+      const keysSummary = venueBanks.map((b) => `${b.key}: ${b.shortName}`).join(', ');
+      shortcutsEl.innerHTML = isShatin
+        ? `
+          <li><kbd>1</kbd>–<kbd>8</kbd> Fire all 8 Sha Tin dry-deck systems (${keysSummary})</li>
+          <li><kbd>Space</kbd> Trigger Grand Climax Surge (5 Air Spires + 7 High Shooters + 180° Water Fan + 3 Calyx Cones)</li>
+          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
+          <li><strong>Click Splash Plaza</strong> Pulse nearby floor jets &amp; ripples · <strong>Shift + Drag Water</strong> Sweep across the 2D granite grid</li>
+        `
+        : `
+          <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> Fire all 10 nozzle banks (${keysSummary})</li>
+          <li><kbd>Space</kbd> Trigger Synchronized Climax Surge (25m Punch Volley + 35m Side Arches)</li>
+          <li><kbd>Q</kbd> / <kbd>E</kbd> Steer Swing Whips left &amp; right in Manual mode</li>
+          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
+          <li><strong>Click Basin Water</strong> Pulse nearest nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Conduct jets live</li>
+        `;
     }
   }
 
@@ -416,6 +457,19 @@ export class ConsoleUI {
   }
 
   private bindEvents(): void {
+    // Direct top-left Hakata | Sha Tin venue toggle
+    document.querySelectorAll<HTMLButtonElement>('[data-venue-switch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const venueId = btn.dataset.venueSwitch as VenueId;
+        if (venueId === this.selectedVenue) return;
+        if (this.currentMusicSource === 'youtube') {
+          this.yt.pause();
+          this.audio.setExternalClockTime(null, false);
+        }
+        this.selectVenue(venueId, true);
+      });
+    });
+
     // Mode switcher
     document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -480,11 +534,17 @@ export class ConsoleUI {
       });
     });
 
+    // Venue switcher button in top bar opens Welcome venue picker
+    this.venueBtn.addEventListener('click', () => {
+      if (!this.welcomeDialog.open) this.welcomeDialog.showModal();
+    });
+
     const handleYtInput = () => {
       const id = this.extractYouTubeId(this.ytUrlInput.value);
       if (id) {
         this.switchMusicSource('youtube');
-        this.loadYouTubeVideo(id, id === '__xQgvgZaLs' ? 7 : 0, true);
+        const presetStart = YOUTUBE_PRESETS.find((p) => p.id === id)?.startSec ?? 0;
+        this.loadYouTubeVideo(id, presetStart, true);
       } else {
         this.announce('Invalid YouTube URL or 11-character video ID');
       }
@@ -778,8 +838,9 @@ export class ConsoleUI {
     });
     document.getElementById('res-next-btn')!.addEventListener('click', () => {
       this.resultsDialog.close('next');
-      const idx = SHOWS.findIndex((s) => s.id === this.director.getShow().id);
-      const nextShow = SHOWS[(idx + 1) % SHOWS.length];
+      const venueShows = getShowsByVenue(this.selectedVenue);
+      const idx = venueShows.findIndex((s) => s.id === this.director.getShow().id);
+      const nextShow = venueShows[(idx + 1) % venueShows.length];
       this.showSelectEl.value = nextShow.id;
       this.director.startMode('director', nextShow.id);
       this.refreshModeLayout();
@@ -791,11 +852,10 @@ export class ConsoleUI {
       this.switchMode('sandbox');
     });
 
-    // Keyboard bindings (keys 1..9, 0 + Space)
-    const keyToBankIdx = (key: string): number => {
-      if (key >= '1' && key <= '9') return Number(key) - 1;
-      if (key === '0') return 9;
-      return -1;
+    // Venue-aware keyboard bindings (1..9, 0 in Canal City; 1..8 in Sha Tin)
+    const keyToBank = (key: string) => {
+      const banks = getVenueBanks(this.selectedVenue);
+      return banks.find((b) => b.key === key) ?? null;
     };
 
     window.addEventListener('keydown', (e) => {
@@ -803,19 +863,19 @@ export class ConsoleUI {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
-      const bankIdx = keyToBankIdx(e.key);
-      if (bankIdx >= 0) {
+      const bankSpec = keyToBank(e.key);
+      if (bankSpec) {
         if (e.repeat) return;
         this.nudgeYouTubePlayIfWaiting();
-        this.director.triggerBankDown(BANK_ORDER[bankIdx]);
+        this.director.triggerBankDown(bankSpec.id);
       } else if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;
         this.nudgeYouTubePlayIfWaiting();
         this.triggerClimaxUI();
-      } else if (e.key === 'q' || e.key === 'Q') {
+      } else if ((e.key === 'q' || e.key === 'Q') && this.selectedVenue === 'canal-city') {
         this.activeQKey = true;
-      } else if (e.key === 'e' || e.key === 'E') {
+      } else if ((e.key === 'e' || e.key === 'E') && this.selectedVenue === 'canal-city') {
         this.activeEKey = true;
       } else if ((e.key === 'v' || e.key === 'V') && !e.repeat) {
         this.callbacks.onCycleCamera();
@@ -829,9 +889,9 @@ export class ConsoleUI {
     });
 
     window.addEventListener('keyup', (e) => {
-      const bankIdx = keyToBankIdx(e.key);
-      if (bankIdx >= 0) {
-        this.director.triggerBankUp(BANK_ORDER[bankIdx]);
+      const bankSpec = keyToBank(e.key);
+      if (bankSpec) {
+        this.director.triggerBankUp(bankSpec.id);
       } else if (e.key === 'q' || e.key === 'Q') {
         this.activeQKey = false;
       } else if (e.key === 'e' || e.key === 'E') {
@@ -1005,6 +1065,100 @@ export class ConsoleUI {
     this.announce(visible ? 'Bottom fountain pads shown' : 'Bottom fountain pads hidden for unobstructed view');
   }
 
+  private rebuildVenueShowsAndPresets(): void {
+    const venueShows = getShowsByVenue(this.selectedVenue);
+    this.showSelectEl.innerHTML = '';
+    this.welcomeShowsEl.innerHTML = '';
+
+    for (const s of venueShows) {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = `${s.title} (${s.bpm} BPM)`;
+      this.showSelectEl.appendChild(opt);
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'show-card';
+      card.dataset.showId = s.id;
+      card.setAttribute('aria-pressed', String(s.id === this.selectedWelcomeShowId));
+      card.innerHTML = `
+        <div class="show-card-top">
+          <span class="show-card-title">${s.title}</span>
+          <span class="show-card-meta">${s.bpm} BPM · ${s.difficulty}</span>
+        </div>
+        <span class="show-card-sub">${s.subtitle}</span>
+        <span class="show-card-desc">${s.description}</span>
+      `;
+      card.addEventListener('click', () => {
+        this.selectedWelcomeShowId = s.id;
+        this.showSelectEl.value = s.id;
+        this.welcomeShowsEl.querySelectorAll('.show-card').forEach((el) => {
+          el.setAttribute('aria-pressed', String((el as HTMLElement).dataset.showId === s.id));
+        });
+      });
+      this.welcomeShowsEl.appendChild(card);
+    }
+    this.showSelectEl.value = this.selectedWelcomeShowId;
+
+    // Rebuild YouTube presets for the active venue
+    this.ytPresetsEl.innerHTML = '';
+    const venuePresets = YOUTUBE_PRESETS.filter((p) => p.venue === this.selectedVenue);
+    venuePresets.forEach((preset, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill-btn';
+      btn.dataset.ytId = preset.id;
+      btn.title = preset.title;
+      btn.textContent = preset.label;
+      btn.setAttribute('aria-pressed', String(idx === 0));
+      btn.addEventListener('click', () => {
+        this.switchMusicSource('youtube');
+        this.loadYouTubeVideo(preset.id, preset.startSec ?? 0, true);
+      });
+      this.ytPresetsEl.appendChild(btn);
+    });
+  }
+
+  private selectVenue(venueId: VenueId, livePreview: boolean): void {
+    this.selectedVenue = venueId;
+    const spec = getVenueById(venueId);
+    this.selectedWelcomeShowId = spec.defaultShowId;
+
+    this.welcomeVenuesEl.querySelectorAll('.venue-card').forEach((el) => {
+      el.setAttribute('aria-pressed', String((el as HTMLElement).dataset.venueId === venueId));
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-venue-switch]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.venueSwitch === venueId));
+    });
+
+    this.brandTitleEl.textContent = spec.name.toUpperCase();
+    this.brandSubEl.textContent = spec.subtitle;
+    this.welcomeEyebrowEl.textContent = spec.eyebrow;
+    this.welcomeTitleEl.textContent = `${spec.name} 3D Water Show`;
+    this.welcomeLeadEl.textContent = spec.description;
+    this.guideTitleEl.textContent =
+      venueId === 'shatin-ntp'
+        ? `${spec.name} 167-Emitter Specification`
+        : `${spec.name} 144-Nozzle Specification`;
+    this.screenBtn.toggleAttribute('hidden', !spec.hasPanorama);
+
+    this.rebuildVenueShowsAndPresets();
+    this.rebuildControlDeckAndGuide();
+
+    if (livePreview) {
+      this.callbacks.onSelectVenue(venueId, this.welcomeDialog.open);
+      this.syncControllerPills();
+      this.refreshModeLayout();
+      const defaultShow = getShowsByVenue(venueId)[0];
+      if (defaultShow) {
+        this.currentYtId = defaultShow.youtubeId;
+        this.yt.cueVideo(defaultShow.youtubeId, defaultShow.youtubeStartSec);
+        this.ytUrlInput.value = `https://www.youtube.com/watch?v=${defaultShow.youtubeId}`;
+      }
+      this.announce(`Switched location to ${spec.name}`);
+    }
+  }
+
   private startFromWelcome(mode: GameMode): void {
     this.showSelectEl.value = this.selectedWelcomeShowId;
     this.director.startMode(mode, this.selectedWelcomeShowId);
@@ -1115,7 +1269,8 @@ export class ConsoleUI {
     });
 
     this.setPaButtonState(true);
-    this.env.panorama.setBanner('SHOW STARTING SOON', 'Canal City Hakata · Sun Plaza Stage', 6.5);
+    const activeVenue = getVenueById(this.selectedVenue);
+    this.env.panorama.setBanner('SHOW STARTING SOON', `${activeVenue.name} · ${activeVenue.location}`, 6.5);
 
     const visibleText = res.muted
       ? `${res.text} (Audio muted — click Sound On to hear voice)`
@@ -1365,12 +1520,13 @@ export class ConsoleUI {
     const pressures = this.fountain.getAllCurrentPressures();
     const pal = this.fountain.getPalette();
 
-    // Update all 10 Pad meters & active glow
-    for (let i = 0; i < BANK_ORDER.length; i++) {
+    // Update active venue Pad meters & glow
+    for (let i = 0; i < this.padElements.length; i++) {
       const pad = this.padElements[i];
       const fill = this.padMeterFills[i];
-      const p = Math.min(1, pressures[i]);
-      const isPressed = hud.heldBanks[i] || (hud.triggerLatchMode && hud.latchedBanks[i]) || p > 0.15;
+      const bankIdx = this.padBankIndices[i] ?? i;
+      const p = Math.min(1, pressures[bankIdx] ?? 0);
+      const isPressed = hud.heldBanks[bankIdx] || (hud.triggerLatchMode && hud.latchedBanks[bankIdx]) || p > 0.15;
       pad.classList.toggle('active', isPressed);
       const c = pal.colors[i % 3];
       pad.style.setProperty('--pad-color', c);
@@ -1418,21 +1574,9 @@ export class ConsoleUI {
     const h = rect.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Measure actual DOM bounds of the 11 console pads so highway lanes align pixel-for-pixel
-    const unitW = w / 11.18;
-    const headers = [
-      '1 PUNCH',
-      '2 FAN',
-      '3 MATRIX',
-      '4 SWING',
-      '5 RING',
-      '6 GEYSER',
-      '7 SCREEN',
-      '8 ARCH',
-      '9 WIGGLE',
-      '0 CIRCLE',
-      'SPACE',
-    ];
+    // Measure actual DOM bounds of active venue console pads so highway lanes align pixel-for-pixel
+    const venueBanks = getVenueBanks(this.selectedVenue);
+    const unitW = w / (venueBanks.length + 1.18);
     const pressures = this.fountain.getAllCurrentPressures();
     const hud = this.director.getHUDState();
     const pal = this.fountain.getPalette();
@@ -1446,7 +1590,9 @@ export class ConsoleUI {
       active: boolean;
     }[] = [];
 
-    for (let i = 0; i < BANK_ORDER.length; i++) {
+    for (let i = 0; i < venueBanks.length; i++) {
+      const spec = venueBanks[i];
+      const bankIdx = spec.index;
       const pr = this.padElements[i]?.getBoundingClientRect();
       const lx = pr && pr.width >= 10 ? pr.left - rect.left : i * unitW;
       const lw = pr && pr.width >= 10 ? pr.width : unitW;
@@ -1454,21 +1600,21 @@ export class ConsoleUI {
         x: lx,
         w: lw,
         color: pal.colors[i % 3],
-        header: headers[i],
-        keyLabel: FOUNTAIN_BANKS[i].key,
+        header: `${spec.key} ${spec.shortName.toUpperCase()}`,
+        keyLabel: spec.key,
         active:
-          hud.heldBanks[i] ||
-          (hud.triggerLatchMode && hud.latchedBanks[i]) ||
-          pressures[i] > 0.15,
+          hud.heldBanks[bankIdx] ||
+          (hud.triggerLatchMode && hud.latchedBanks[bankIdx]) ||
+          pressures[bankIdx] > 0.15,
       });
     }
 
     const cr = this.climaxPad?.getBoundingClientRect();
     laneBounds.push({
-      x: cr && cr.width >= 10 ? cr.left - rect.left : BANK_ORDER.length * unitW,
+      x: cr && cr.width >= 10 ? cr.left - rect.left : venueBanks.length * unitW,
       w: cr && cr.width >= 10 ? cr.width : 1.18 * unitW,
       color: '#e8b85c',
-      header: headers[BANK_ORDER.length],
+      header: 'SPACE',
       keyLabel: 'SPACE',
       active: this.climaxFlashTimer > 0,
     });
@@ -1570,7 +1716,11 @@ export class ConsoleUI {
       const timeUntil = (cue.beat - currentBeat) * secPerBeat;
       if (timeUntil > lookAheadSec + 0.3 || timeUntil < -0.5) continue;
 
-      const laneIdx = cue.bank === 'climax' ? BANK_ORDER.length : BANK_ORDER.indexOf(cue.bank);
+      const laneIdx =
+        cue.bank === 'climax'
+          ? venueBanks.length
+          : venueBanks.findIndex((b) => b.id === cue.bank);
+      if (laneIdx < 0) continue;
       const lb = laneBounds[laneIdx];
       const y = hitY - timeUntil * pixelsPerSec;
 

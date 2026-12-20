@@ -21,7 +21,9 @@ import {
   ShowDefinition,
   ShowResults,
   SwingMode,
+  VenueId,
   WiggleMode,
+  getVenueById,
 } from '../types/fountain';
 import { getShowById, SHOWS } from './shows';
 
@@ -111,10 +113,35 @@ export class ShowDirector {
     this.applyIdleAquaTree();
   }
 
+  setVenue(venue: VenueId): void {
+    const spec = getVenueById(venue);
+    this.audio.stopShow();
+    this.stopRecording();
+    this.stopReplay();
+    this.isShowRunning = false;
+    this.heldBanks.fill(false);
+    this.latchedBanks.fill(false);
+    this.callouts = [];
+    this.mode = 'sandbox';
+
+    this.env.setVenue(venue);
+    this.fountain.setVenue(venue);
+    this.show = getShowById(spec.defaultShowId);
+    this.env.setTimeOfDay(spec.defaultTimeOfDay, true);
+    this.applyIdleAquaTree();
+  }
+
+  getVenue(): VenueId {
+    return this.env.getVenue();
+  }
+
   private applyIdleAquaTree(): void {
+    const isShatin = this.env.getVenue() === 'shatin-ntp';
     this.idleMode = true;
-    this.fountain.setPalette('hakata');
-    if (!this.projectionLockedOff) {
+    this.fountain.setPalette(isShatin ? 'christmas' : 'hakata');
+    if (isShatin) {
+      this.env.panorama.setTheme('off');
+    } else if (!this.projectionLockedOff) {
       this.env.panorama.setTheme('hakata');
     }
     this.fountain.applyFormation('aquatree');
@@ -173,6 +200,10 @@ export class ShowDirector {
     if (showId) {
       this.show = getShowById(showId);
     }
+    if (this.show.venue !== this.env.getVenue()) {
+      this.env.setVenue(this.show.venue);
+      this.fountain.setVenue(this.show.venue);
+    }
 
     this.stopRecording();
     this.stopReplay();
@@ -185,7 +216,8 @@ export class ShowDirector {
       this.isShowRunning = false;
       this.fountain.applyFormation('stop');
       this.fountain.setChaseMode('wave');
-      this.env.panorama.setBanner('LIVE CONSOLE', '144 Canal City Nozzles Ready', 2.4);
+      const spec = getVenueById(this.env.getVenue());
+      this.env.panorama.setBanner('LIVE CONSOLE', `${spec.name} Ready`, 2.4);
       return;
     }
 

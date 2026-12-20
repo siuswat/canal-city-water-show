@@ -1042,3 +1042,147 @@ export class AquaPanoramaRenderer {
     ctx.restore();
   }
 }
+
+/**
+ * Polished light/mid-grey granite slab tiling for Sha Tin NTP Sky Garden dry-deck splash plaza.
+ */
+export function createGranitePlazaTexture(repeatX = 6, repeatY = 3): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#9aa0a8';
+  ctx.fillRect(0, 0, size, size);
+
+  const tiles = 4;
+  const step = size / tiles;
+  const shades = ['#9298a1', '#9ea4ac', '#8b919a', '#a4aab3', '#969ca5'];
+
+  for (let gy = 0; gy < tiles; gy++) {
+    for (let gx = 0; gx < tiles; gx++) {
+      const shade = shades[(gx * 3 + gy * 7) % shades.length];
+      ctx.fillStyle = shade;
+      ctx.fillRect(gx * step + 2, gy * step + 2, step - 4, step - 4);
+
+      // Subtle diagonal polish sheen
+      const sheen = ctx.createLinearGradient(gx * step, gy * step, (gx + 1) * step, (gy + 1) * step);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.06)');
+      sheen.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+      sheen.addColorStop(1, 'rgba(20,26,34,0.07)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(gx * step + 2, gy * step + 2, step - 4, step - 4);
+    }
+  }
+
+  // Fine mineral granite speckle
+  for (let i = 0; i < 4200; i++) {
+    const px = (i * 197 + 31) % size;
+    const py = (i * 313 + 73) % size;
+    const light = i % 3 === 0;
+    ctx.fillStyle = light ? 'rgba(235,240,248,0.13)' : 'rgba(35,40,48,0.12)';
+    ctx.fillRect(px, py, (i % 2) + 1, 1);
+  }
+
+  // Crisp recessed slab joints
+  ctx.strokeStyle = 'rgba(28,33,40,0.68)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= tiles; i++) {
+    const p = i * step;
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+    ctx.stroke();
+  }
+
+  // Subtle stainless drain slot hint along horizontal center seam
+  ctx.fillStyle = 'rgba(210,218,226,0.22)';
+  ctx.fillRect(0, size * 0.5 - 1, size, 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Seamless Hong Kong residential high-rise facade texture (Sha Tin blocks seen behind NTP Sky Garden).
+ */
+export function createHkTowerFacadeTexture(
+  baseHex = '#b8a48c',
+  trimHex = '#8d7a64',
+  litRatio = 0.0
+): THREE.CanvasTexture {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, w, h);
+
+  // Vertical recessed structural piers / light-well shadow stripes
+  const cols = 8;
+  const rows = 16;
+  const cw = w / cols;
+  const rh = h / rows;
+
+  for (let c = 0; c < cols; c++) {
+    const isWell = c === 2 || c === 5;
+    if (isWell) {
+      ctx.fillStyle = 'rgba(25,20,16,0.22)';
+      ctx.fillRect(c * cw, 0, cw, h);
+    }
+    ctx.fillStyle = trimHex;
+    ctx.globalAlpha = 0.24;
+    ctx.fillRect(c * cw, 0, 4, h);
+    ctx.globalAlpha = 1;
+  }
+
+  // Floors, AC ledges, and regular HK residential window bays
+  for (let r = 0; r < rows; r++) {
+    const y = r * rh;
+    // Horizontal slab band
+    ctx.fillStyle = 'rgba(40,32,26,0.18)';
+    ctx.fillRect(0, y, w, 3);
+
+    for (let c = 0; c < cols; c++) {
+      const wx = c * cw + 9;
+      const wy = y + 7;
+      const ww = cw - 18;
+      const wh = rh - 14;
+
+      const hash = ((r * 73 + c * 151) % 100) / 100;
+      if (litRatio > 0 && hash < litRatio) {
+        ctx.fillStyle = hash < litRatio * 0.45 ? '#ffe1a6' : '#ffd080';
+      } else {
+        ctx.fillStyle = hash > 0.65 ? '#262d36' : '#1d242d';
+      }
+      ctx.fillRect(wx, wy, ww, wh);
+
+      // Center mullion
+      ctx.fillStyle = 'rgba(180,170,156,0.35)';
+      ctx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
+
+      // Window sill / AC unit housing box
+      ctx.fillStyle = 'rgba(65,56,48,0.45)';
+      ctx.fillRect(wx + 2, wy + wh, ww - 4, 4);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

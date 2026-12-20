@@ -10,17 +10,25 @@ import { AudioEngine } from './audio/AudioEngine';
 import { FountainEngine } from './fountain/FountainEngine';
 import { ShowDirector } from './game/ShowDirector';
 import { CanalCityEnvironment } from './scene/CanalCityEnvironment';
-import { CameraPreset, TimeOfDay } from './types/fountain';
+import { CameraPreset, TimeOfDay, VenueId } from './types/fountain';
 import { ConsoleUI } from './ui/ConsoleUI';
 
-const CAMERA_PRESETS: Record<
-  Exclude<CameraPreset, 'auto'>,
-  { pos: [number, number, number]; target: [number, number, number] }
+const CAMERA_PRESETS_BY_VENUE: Record<
+  VenueId,
+  Record<Exclude<CameraPreset, 'auto'>, { pos: [number, number, number]; target: [number, number, number] }>
 > = {
-  stage: { pos: [0, 6.2, 26.2], target: [0, 4.3, -2.0] },
-  nozzle: { pos: [-10.5, 2.0, 7.0], target: [1.5, 2.1, -1.0] },
-  balcony: { pos: [13.2, 11.4, 15.8], target: [0, 4.5, -1.5] },
-  atrium: { pos: [0, 15.5, 30.0], target: [0, 11.0, -10.0] },
+  'canal-city': {
+    stage: { pos: [0, 6.2, 26.2], target: [0, 4.3, -2.0] },
+    nozzle: { pos: [-10.5, 2.0, 7.0], target: [1.5, 2.1, -1.0] },
+    balcony: { pos: [13.2, 11.4, 15.8], target: [0, 4.5, -1.5] },
+    atrium: { pos: [0, 15.5, 30.0], target: [0, 11.0, -10.0] },
+  },
+  'shatin-ntp': {
+    stage: { pos: [6.8, 3.8, 16.4], target: [0, 3.8, -3.2] },
+    nozzle: { pos: [-9.2, 1.4, 5.8], target: [0.5, 1.8, -2.5] },
+    balcony: { pos: [-14.2, 8.8, 12.2], target: [0, 3.6, -3.0] },
+    atrium: { pos: [0, 12.4, 22.0], target: [0, 5.4, -5.2] },
+  },
 };
 
 const PRESET_ORDER: CameraPreset[] = ['stage', 'nozzle', 'balcony', 'atrium', 'auto'];
@@ -33,7 +41,7 @@ function main(): void {
   const scene = new THREE.Scene();
 
   const camera = new THREE.PerspectiveCamera(58, width / height, 0.25, 240);
-  camera.position.set(...CAMERA_PRESETS.stage.pos);
+  camera.position.set(...CAMERA_PRESETS_BY_VENUE['canal-city'].stage.pos);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -63,7 +71,7 @@ function main(): void {
 
   // OrbitControls inside the Canal City canyon
   const controls = new OrbitControls(camera, canvas);
-  controls.target.set(...CAMERA_PRESETS.stage.target);
+  controls.target.set(...CAMERA_PRESETS_BY_VENUE['canal-city'].stage.target);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.minDistance = 5;
@@ -101,13 +109,20 @@ function main(): void {
   const camStartTarget = new THREE.Vector3();
   const camEndTarget = new THREE.Vector3();
 
-  const selectCameraPreset = (preset: CameraPreset) => {
+  const selectCameraPreset = (preset: CameraPreset, immediate = false) => {
     currentCameraPreset = preset;
     if (preset === 'auto') {
       camTransitionActive = false;
       return;
     }
-    const cfg = CAMERA_PRESETS[preset];
+    const cfg = CAMERA_PRESETS_BY_VENUE[env.getVenue()][preset];
+    if (immediate) {
+      camera.position.set(...cfg.pos);
+      controls.target.set(...cfg.target);
+      controls.update();
+      camTransitionActive = false;
+      return;
+    }
     camStartPos.copy(camera.position);
     camStartTarget.copy(controls.target);
     camEndPos.set(...cfg.pos);
@@ -131,6 +146,15 @@ function main(): void {
     bloomPass.strength = tod === 'day' ? 0.1 : tod === 'dusk' ? 0.16 : 0.19;
   };
 
+  const selectVenue = (venue: VenueId, immediateCamera = false) => {
+    director.setVenue(venue);
+    const tod = env.getTimeOfDay();
+    bloomPass.strength = tod === 'day' ? 0.1 : tod === 'dusk' ? 0.16 : 0.19;
+    selectCameraPreset('stage', immediateCamera);
+    ui.syncCameraButtons('stage');
+    ui.syncTimeButtons(tod);
+  };
+
   ui = new ConsoleUI(director, fountain, env, audio, {
     onSelectCamera: selectCameraPreset,
     onCycleCamera: () => {
@@ -140,6 +164,7 @@ function main(): void {
       ui.syncCameraButtons(next);
     },
     onSetTimeOfDay: setTimeOfDay,
+    onSelectVenue: selectVenue,
   });
 
   // Direct 3D Basin Water Conducting (Click water to pulse nozzles; Shift+Drag to sweep)
@@ -226,12 +251,13 @@ function main(): void {
     getState: () => {
       const hud = director.getHUDState();
       return {
+        venue: env.getVenue(),
         mode: hud.mode,
         playing: hud.playing,
         showId: hud.show.id,
         cameraPreset: currentCameraPreset,
         timeOfDay: env.getTimeOfDay(),
-        nozzleCount: fountain.nozzles.length,
+        nozzleCount: fountain.getActiveNozzleCount(),
         activePressures: fountain.getAllCurrentPressures().map((v) => Number(v.toFixed(2))),
         score: hud.score,
         combo: hud.combo,

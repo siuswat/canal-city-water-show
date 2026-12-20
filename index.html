@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>Canal City Hakata — 3D Dancing Water &amp; Aqua Panorama</title>
+    <title>Dancing Water Show — Canal City Hakata &amp; Sha Tin New Town Plaza</title>
     <meta
       name="description"
       content="Interactive 3D water fountain control and rhythm-director game inspired by Canal City Hakata's Sun Plaza Stage, 144 Dancing Water nozzles including 11 S-wave Wiggle Fans, twin side Circle Crowns, and 35m Side Long Arches, synced to real YouTube music."
@@ -31,8 +31,29 @@
           <div class="brand-cluster">
             <div class="brand-mark" aria-hidden="true"></div>
             <div class="brand-text">
-              <span class="brand-title">CANAL CITY HAKATA</span>
-              <span class="brand-sub">Sun Plaza Stage · 144 Nozzles</span>
+              <span class="brand-title" id="brand-title">CANAL CITY HAKATA</span>
+              <span class="brand-sub" id="brand-sub">Sun Plaza Stage · 144 Nozzles</span>
+            </div>
+
+            <div class="venue-switch" role="group" aria-label="Switch Fountain Venue">
+              <button
+                type="button"
+                class="venue-switch-btn"
+                data-venue-switch="canal-city"
+                aria-pressed="true"
+                title="Switch to Canal City Hakata (Fukuoka)"
+              >
+                Hakata
+              </button>
+              <button
+                type="button"
+                class="venue-switch-btn"
+                data-venue-switch="shatin-ntp"
+                aria-pressed="false"
+                title="Switch to Sha Tin New Town Plaza (Hong Kong)"
+              >
+                Sha Tin
+              </button>
             </div>
 
             <div class="mode-switch" role="group" aria-label="Game Mode">
@@ -160,6 +181,14 @@
               </button>
               <button type="button" class="tb-btn" id="mute-btn" aria-pressed="false" title="Mute / Unmute Audio (M)">
                 Sound On
+              </button>
+              <button
+                type="button"
+                class="tb-btn"
+                id="venue-btn"
+                title="Switch Fountain Venue (Canal City Hakata / Sha Tin New Town Plaza)"
+              >
+                Venues
               </button>
               <button
                 type="button"
@@ -294,7 +323,7 @@
                   <input type="range" id="slider-pressure" min="25" max="135" step="1" value="100" aria-valuetext="100 percent" />
                 </div>
 
-                <div class="slider-row">
+                <div class="slider-row" data-venue-only="canal-city">
                   <div class="slider-head">
                     <label for="slider-aim">Swing Manual Aim (Q / E)</label>
                     <output for="slider-aim" id="out-aim" class="mono">0°</output>
@@ -319,9 +348,9 @@
                 </div>
               </div>
 
-              <!-- Column 2: Fan Style, Punch Pattern, Side Arch Pattern, Swing Mode, Matrix Chase -->
+              <!-- Column 2: Venue-specific Pattern Controls -->
               <div class="drawer-col">
-                <div class="control-block">
+                <div class="control-block" data-venue-only="canal-city">
                   <span class="block-label">Pad Mode &amp; Fan Nozzle Style</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold</button>
@@ -332,7 +361,7 @@
                   </div>
                 </div>
 
-                <div class="control-block">
+                <div class="control-block" data-venue-only="canal-city">
                   <span class="block-label">Punch Shooter &amp; Side Long Arch Pattern</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn" data-punch="volley" aria-pressed="true">Volley</button>
@@ -350,7 +379,7 @@
                   </div>
                 </div>
 
-                <div class="control-block">
+                <div class="control-block" data-venue-only="canal-city">
                   <span class="block-label">Swing Whips &amp; Straight Matrix Chase</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn" data-swing="whip" aria-pressed="true">S-Whip</button>
@@ -367,7 +396,7 @@
                   </div>
                 </div>
 
-                <div class="control-block">
+                <div class="control-block" data-venue-only="canal-city">
                   <span class="block-label">Wiggle Fans &amp; Circle Crown Pattern</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn" data-wiggle="wave" aria-pressed="true">Wave</button>
@@ -379,6 +408,54 @@
                     <button type="button" class="pill-btn" data-circle="bloom" aria-pressed="false">Bloom</button>
                   </div>
                 </div>
+
+                <!-- Sha Tin NTP Sky Garden Dedicated Controls -->
+                <div class="control-block" data-venue-only="shatin-ntp" hidden>
+                  <span class="block-label">Pad Mode &amp; Twin Wing Style</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold</button>
+                    <button type="button" class="pill-btn" data-trigger="latch" aria-pressed="false">Latch</button>
+                    <button type="button" class="pill-btn" data-fan="dual" aria-pressed="true">Both Wings</button>
+                    <button type="button" class="pill-btn" data-fan="peacock" aria-pressed="false">Rainbow Wave</button>
+                    <button type="button" class="pill-btn" data-fan="sheet" aria-pressed="false">Alternate</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="shatin-ntp" hidden>
+                  <span class="block-label">Air Spire Pattern (5 Columns)</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-punch="volley" aria-pressed="true">Volley</button>
+                    <button type="button" class="pill-btn" data-punch="center-pair" aria-pressed="false">Center 3</button>
+                    <button type="button" class="pill-btn" data-punch="sweep-lr" aria-pressed="false">Sweep</button>
+                    <button type="button" class="pill-btn" data-punch="alternate" aria-pressed="false">Alternate</button>
+                    <button type="button" class="pill-btn" data-punch="step" aria-pressed="false">Step</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="shatin-ntp" hidden>
+                  <span class="block-label">2D Floor Matrix &amp; Rear Curtain</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-chase="wave" aria-pressed="true">Wave</button>
+                    <button type="button" class="pill-btn" data-chase="ltr" aria-pressed="false">L → R</button>
+                    <button type="button" class="pill-btn" data-chase="rtl" aria-pressed="false">R → L</button>
+                    <button type="button" class="pill-btn" data-chase="center-out" aria-pressed="false">Center</button>
+                    <button type="button" class="pill-btn" data-chase="all" aria-pressed="false">Sync</button>
+                    <button type="button" class="pill-btn" data-chase="alternate" aria-pressed="false">Checker</button>
+                    <button type="button" class="pill-btn" data-circle="crown" aria-pressed="true">Wall</button>
+                    <button type="button" class="pill-btn" data-circle="spin" aria-pressed="false">Wave</button>
+                    <button type="button" class="pill-btn" data-circle="spiral" aria-pressed="false">Ripple</button>
+                    <button type="button" class="pill-btn" data-circle="bloom" aria-pressed="false">Arch</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="shatin-ntp" hidden>
+                  <span class="block-label">Fog &amp; Center Plume Mode</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-wiggle="wave" aria-pressed="true">Mist + Plume</button>
+                    <button type="button" class="pill-btn" data-wiggle="mirror" aria-pressed="false">Mist Only</button>
+                    <button type="button" class="pill-btn" data-wiggle="twist" aria-pressed="false">Plume Only</button>
+                  </div>
+                </div>
               </div>
 
               <!-- Column 3: Lighting Palettes, Projection Wall, Formations & Recorder -->
@@ -388,7 +465,7 @@
                   <div class="pill-row" id="palette-pills"></div>
                 </div>
 
-                <div class="control-block">
+                <div class="control-block" data-venue-only="canal-city">
                   <span class="block-label">2,500" Aqua Panorama Wall</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn" data-pano="hakata" aria-pressed="true">Hakata Wave</button>
@@ -400,7 +477,7 @@
                   </div>
                 </div>
 
-                <div class="control-block">
+                <div class="control-block" data-venue-only="canal-city">
                   <span class="block-label">Quick Formations &amp; Sequence Recorder</span>
                   <div class="pill-row">
                     <button type="button" class="pill-btn formation-btn" data-formation="finale">Grand Finale</button>
@@ -411,6 +488,18 @@
                     <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
                     <button type="button" class="pill-btn" id="rec-btn" aria-pressed="false">Record</button>
                     <button type="button" class="pill-btn" id="play-rec-btn" aria-disabled="true">Replay</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="shatin-ntp" hidden>
+                  <span class="block-label">Sha Tin Sky Garden Formations</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn formation-btn" data-formation="finale">Grand Climax</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="side-arch">180° Water Fan</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Calyx Bloom</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">7 High Shooters</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Sky Mirror</button>
+                    <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
                   </div>
                 </div>
               </div>
@@ -424,15 +513,20 @@
         </div>
       </div>
 
-      <!-- Native Modal 1: Welcome / Show Selection -->
+      <!-- Native Modal 1: Venue & Show Selection -->
       <dialog id="welcome-dialog" aria-labelledby="welcome-title" closedby="any">
         <div class="dialog-shell welcome-shell">
           <div class="welcome-head">
-            <p class="eyebrow">FUKUOKA · SUN PLAZA STAGE</p>
+            <p class="eyebrow" id="welcome-eyebrow">FUKUOKA · SUN PLAZA STAGE</p>
             <h1 id="welcome-title">Canal City 3D Water Show</h1>
-            <p class="welcome-lead">
+            <p class="welcome-lead" id="welcome-lead">
               Command all <strong>144 Dancing Water nozzles</strong> — Punch Shooters, V-Fan &amp; Peacock Nozzles, <strong>Wiggle Fans</strong>, <strong>twin side Circle Crowns</strong>, White-Ring Straight Matrix, Swing Whips, Bouquet Rings, Super Geyser, Water Screen, and twin-flank <strong>35m Side Long Arches</strong> — synced to <strong>Real YouTube Song Audio</strong> by default (or custom MP3 / Offline Synth).
             </p>
+          </div>
+
+          <div class="venue-picker-section">
+            <p class="eyebrow venue-picker-label">CHOOSE FOUNTAIN LOCATION</p>
+            <div class="venue-cards" id="welcome-venues" role="group" aria-label="Choose Fountain Location"></div>
           </div>
 
           <div class="show-cards" id="welcome-shows"></div>
@@ -491,7 +585,7 @@
 
           <div class="guide-shortcuts">
             <h3>Keyboard &amp; Mouse Controls</h3>
-            <ul>
+            <ul id="guide-shortcuts-list">
               <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> Fire all 10 nozzle banks (1: Punch Shooters, 2: Fan Nozzles, 3: Straight Matrix, 4: Swing Whips, 5: Bouquet Rings, 6: Super Geyser, 7: Water Screen, 8: Side Long Arches, 9: Wiggle Fans, 0: Circle Crown)</li>
               <li><kbd>Space</kbd> Trigger Synchronized Climax Surge (25m Punch Volley + 35m Side Arches)</li>
               <li><kbd>Q</kbd> / <kbd>E</kbd> Steer Swing Whips left &amp; right in Manual mode</li>
