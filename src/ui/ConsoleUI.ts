@@ -382,7 +382,7 @@ export class ConsoleUI {
         ? `
           <li><kbd>1</kbd>–<kbd>8</kbd> Fire all 8 Sha Tin dry-deck systems (${keysSummary})</li>
           <li><kbd>Space</kbd> Trigger Grand Climax Surge (5 Air Spires + 7 High Shooters + 180° Water Fan + 3 Calyx Cones)</li>
-          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
+          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
           <li><strong>Click Splash Plaza</strong> Pulse nearby floor jets &amp; ripples · <strong>Shift + Drag Water</strong> Sweep across the 2D granite grid</li>
         `
         : `
@@ -1141,6 +1141,13 @@ export class ConsoleUI {
         ? `${spec.name} ${getVenueTotalNozzles(venueId)}-Emitter Specification`
         : `${spec.name} ${getVenueTotalNozzles(venueId)}-Nozzle Specification`;
     this.screenBtn.toggleAttribute('hidden', !spec.hasPanorama);
+    this.paAnnounceBtn.title = `Play ${spec.name} Pre-Show Voice Announcement (A)`;
+
+    if (this.audio.isAnnouncementPlaying()) {
+      this.audio.stopAnnouncement();
+      this.setPaButtonState(false);
+      this.hidePaToast(false);
+    }
 
     this.rebuildVenueShowsAndPresets();
     this.rebuildControlDeckAndGuide();
@@ -1264,7 +1271,7 @@ export class ConsoleUI {
     this.paReturnFocusEl =
       document.activeElement instanceof HTMLElement ? document.activeElement : this.paAnnounceBtn;
 
-    const res = this.audio.playShowStartAnnouncement(() => {
+    const res = this.audio.playShowStartAnnouncement(this.selectedVenue, () => {
       this.onAnnouncementFinished();
     });
 

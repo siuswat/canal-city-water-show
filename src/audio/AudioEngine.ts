@@ -1,14 +1,21 @@
-import { AudioEnergy, DrumHit, HitJudgment, ShowDefinition, SynthNote } from '../types/fountain';
+import { AudioEnergy, DrumHit, HitJudgment, ShowDefinition, SynthNote, VenueId } from '../types/fountain';
 
 function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-const PA_ANNOUNCEMENTS: readonly string[] = [
-  'Ladies and gentlemen, welcome to Canal City Hakata. The Dancing Water Fountain Show is about to begin. Please gather around the Sun Plaza Stage and enjoy the performance.',
-  'Attention please. The Sun Plaza fountain show is starting shortly. Please step up to the canal railing and enjoy the music and water lights.',
-  'Welcome to Canal City Hakata. Our Aqua Panorama and Dancing Water Show is about to start. Get ready for the show!',
-];
+const PA_ANNOUNCEMENTS_BY_VENUE: Record<VenueId, readonly string[]> = {
+  'canal-city': [
+    'Ladies and gentlemen, welcome to Canal City Hakata. The Dancing Water Fountain Show is about to begin. Please gather around the Sun Plaza Stage and enjoy the performance.',
+    'Attention please. The Sun Plaza fountain show is starting shortly. Please step up to the canal railing and enjoy the music and water lights.',
+    'Welcome to Canal City Hakata. Our Aqua Panorama and Dancing Water Show is about to start. Get ready for the show!',
+  ],
+  'shatin-ntp': [
+    'Ladies and gentlemen, welcome to Sha Tin New Town Plaza. The musical fountain show at the seventh-floor NTP Sky Garden is about to begin. Please gather around the Sky Mirror Plaza and enjoy the performance.',
+    'Attention please. Waterlight Symphony at Sha Tin New Town Plaza is starting shortly. Please enjoy the music, lights, and dancing water at NTP Sky Garden.',
+    'Welcome to Sha Tin New Town Plaza. Our NTP Sky Garden fountain performance is about to start. Get ready for the show!',
+  ],
+};
 
 export interface AudioFileStatus {
   loaded: boolean;
@@ -421,7 +428,7 @@ export class AudioEngine {
     }
   }
 
-  playShowStartAnnouncement(onEnd?: () => void): {
+  playShowStartAnnouncement(venue: VenueId = 'canal-city', onEnd?: () => void): {
     text: string;
     muted: boolean;
     speechSupported: boolean;
@@ -429,7 +436,8 @@ export class AudioEngine {
     this.ensureStarted();
     this.stopAnnouncement();
 
-    const text = PA_ANNOUNCEMENTS[this.paCursor % PA_ANNOUNCEMENTS.length];
+    const list = PA_ANNOUNCEMENTS_BY_VENUE[venue] ?? PA_ANNOUNCEMENTS_BY_VENUE['canal-city'];
+    const text = list[this.paCursor % list.length];
     this.paCursor++;
     this.paOnEndCallback = onEnd ?? null;
     this.paSpeaking = true;
