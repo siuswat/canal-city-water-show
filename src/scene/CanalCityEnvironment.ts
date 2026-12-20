@@ -53,7 +53,6 @@ export class CanalCityEnvironment {
   private hemiLight!: THREE.HemisphereLight;
   private stageFillLight!: THREE.PointLight;
   private basinGlowLight!: THREE.PointLight;
-  private sunSphereMat!: THREE.MeshStandardMaterial;
   private panoramaMesh!: THREE.Mesh;
   private panoramaMat!: THREE.MeshBasicMaterial;
 
@@ -836,35 +835,6 @@ export class CanalCityEnvironment {
       this.group.add(bridge);
     }
 
-    // Iconic Overhead Sun Plaza Sphere & Celestial Bronze Rings
-    const sunGroup = new THREE.Group();
-    sunGroup.position.set(0, 24.5, -1.0);
-
-    this.sunSphereMat = new THREE.MeshStandardMaterial({
-      color: '#ffcf73',
-      emissive: '#ff9d3b',
-      emissiveIntensity: 1.35,
-      roughness: 0.25,
-      metalness: 0.2,
-    });
-    const sunBall = new THREE.Mesh(new THREE.SphereGeometry(2.1, 28, 24), this.sunSphereMat);
-    sunGroup.add(sunBall);
-
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: '#d8a24a',
-      roughness: 0.3,
-      metalness: 0.85,
-    });
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.11, 10, 48), ringMat);
-    ring1.rotation.set(0.55, 0.3, 0);
-    sunGroup.add(ring1);
-
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.08, 10, 48), ringMat);
-    ring2.rotation.set(-0.6, -0.4, 0.35);
-    sunGroup.add(ring2);
-
-    this.group.add(sunGroup);
-
     // Overhead Lighting Truss spanning the atrium
     const trussMat = new THREE.MeshStandardMaterial({
       color: '#1b202b',
@@ -1007,7 +977,6 @@ export class CanalCityEnvironment {
     this.dirLight.position.set(16, THREE.MathUtils.lerp(36, 52, df), THREE.MathUtils.lerp(22, 18, df));
 
     this.stageFillLight.intensity = THREE.MathUtils.lerp(2.8, 0.55, df);
-    this.sunSphereMat.emissiveIntensity = THREE.MathUtils.lerp(1.5, 0.55, df);
 
     // Storefront glow & cove lights dim gracefully in daylight
     const storeEmissive = THREE.MathUtils.lerp(0.58, 0.12, df);
