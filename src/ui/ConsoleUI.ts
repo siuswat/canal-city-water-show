@@ -399,7 +399,7 @@ export class ConsoleUI {
         ? `
           <li><kbd>1</kbd>–<kbd>6</kbd> Trigger all 6 Tung Chung zones (${keysSummary}) across 165 identical square-corner nozzles (each push randomizes active nozzles &amp; power up to 11m)</li>
           <li><kbd>Space</kbd> Trigger High-Power Random Surge across all 165 square-corner nozzles</li>
-          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
+          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice</li>
           <li><strong>Click Kinetica Square</strong> Randomly pulse nearby corner nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Sweep across the wet stone grid</li>
         `
         : isTatTung

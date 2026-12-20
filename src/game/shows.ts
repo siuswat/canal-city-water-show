@@ -1987,26 +1987,8 @@ function buildShaTinWaterlightShow(): ShowDefinition {
 function buildTungChungKineticaShow(): ShowDefinition {
   const bpm = 108;
   const totalBeats = 160;
-  const notes: SynthNote[] = [];
-  const drums: DrumHit[] = [];
   const cues: CueEvent[] = [];
   const choreography: ChoreographyEvent[] = [];
-
-  const chords = [
-    { root: 48, triad: [60, 64, 67] },
-    { root: 45, triad: [57, 60, 64] },
-    { root: 41, triad: [57, 60, 65] },
-    { root: 43, triad: [59, 62, 67] },
-  ];
-  for (let bar = 0; bar < totalBeats / 4; bar++) {
-    const b0 = bar * 4;
-    const ch = chords[bar % 4];
-    notes.push({ beat: b0, durationBeats: 3.8, midi: ch.root, voice: 'pad', velocity: 0.34 });
-    notes.push({ beat: b0, durationBeats: 1.4, midi: ch.root + 12, voice: 'harp', velocity: 0.38 });
-    notes.push({ beat: b0 + 2, durationBeats: 1.4, midi: ch.triad[1], voice: 'harp', velocity: 0.32 });
-    drums.push({ beat: b0, type: 'kick', velocity: 0.42 });
-    drums.push({ beat: b0 + 2, type: 'hat', velocity: 0.2 });
-  }
 
   choreography.push(
     {
@@ -2074,7 +2056,7 @@ function buildTungChungKineticaShow(): ShowDefinition {
     title: 'KINETICA PATTERNS',
     subtitle: 'Citygate Outlets Daytime · Non-Choreographed Cycle',
     jpTitle: '東涌東薈城 · 動感噴泉模式',
-    youtubeId: 'gT8Xei-r9yQ',
+    youtubeId: '',
     youtubeStartSec: 0,
     timeOfDay: 'day',
     bpm,
@@ -2084,30 +2066,19 @@ function buildTungChungKineticaShow(): ShowDefinition {
     palette: 'kinetica',
     projection: 'off',
     description:
-      'Modeled directly on Tung Chung Citygate Outlets (gT8Xei-r9yQ): 165 identical nozzles recessed under the 15×11 square granite tile corners, randomly popping at varied heights up to 11m on every push.',
+      '165 identical nozzles recessed under the 15×11 square granite tile corners, randomly popping at varied heights up to 11m on every push with ambient water sound (no music).',
     cues,
     choreography,
-    notes,
-    drums,
+    notes: [],
+    drums: [],
   };
 }
 
 function buildTungChungInteractiveShow(): ShowDefinition {
   const bpm = 112;
   const totalBeats = 160;
-  const notes: SynthNote[] = [];
-  const drums: DrumHit[] = [];
   const cues: CueEvent[] = [];
   const choreography: ChoreographyEvent[] = [];
-
-  for (let bar = 0; bar < totalBeats / 4; bar++) {
-    const b0 = bar * 4;
-    const root = bar % 2 === 0 ? 43 : 48;
-    notes.push({ beat: b0, durationBeats: 3.6, midi: root, voice: 'pad', velocity: 0.36 });
-    notes.push({ beat: b0 + 1, durationBeats: 0.8, midi: root + 19, voice: 'arp', velocity: 0.4 });
-    drums.push({ beat: b0, type: 'kick', velocity: 0.48 });
-    drums.push({ beat: b0 + 2, type: 'snare', velocity: 0.32 });
-  }
 
   choreography.push(
     {
@@ -2157,8 +2128,8 @@ function buildTungChungInteractiveShow(): ShowDefinition {
     title: 'INTERACTIVE PLAZA',
     subtitle: 'Summer Daytime Splash · Citygate Colonnade View',
     jpTitle: '東薈城 · 互動噴水廣場',
-    youtubeId: 'NnC_j9b2c8Q',
-    youtubeStartSec: 15,
+    youtubeId: '',
+    youtubeStartSec: 0,
     timeOfDay: 'day',
     bpm,
     totalBeats,
@@ -2167,41 +2138,19 @@ function buildTungChungInteractiveShow(): ShowDefinition {
     palette: 'emerald',
     projection: 'off',
     description:
-      'Modeled from NnC_j9b2c8Q: playful daytime intermittent bursts across 165 identical square-corner nozzles with randomized subsets and varied heights per push.',
+      'Playful daytime intermittent bursts across 165 identical square-corner nozzles with randomized subsets and varied heights per push, ambient water sound only (no music).',
     cues,
     choreography,
-    notes,
-    drums,
+    notes: [],
+    drums: [],
   };
 }
 
 function buildTungChungNightShow(): ShowDefinition {
   const bpm = 120;
   const totalBeats = 176;
-  const notes: SynthNote[] = [];
-  const drums: DrumHit[] = [];
   const cues: CueEvent[] = [];
   const choreography: ChoreographyEvent[] = [];
-
-  const chords = [
-    { root: 45, triad: [57, 60, 64] },
-    { root: 41, triad: [57, 60, 65] },
-    { root: 48, triad: [60, 64, 67] },
-    { root: 43, triad: [59, 62, 67] },
-  ];
-  for (let bar = 0; bar < totalBeats / 4; bar++) {
-    const b0 = bar * 4;
-    const ch = chords[bar % 4];
-    notes.push({ beat: b0, durationBeats: 3.8, midi: ch.root, voice: 'strings', velocity: 0.56 });
-    notes.push({ beat: b0, durationBeats: 0.9, midi: ch.root + 12, voice: 'bass', velocity: 0.62 });
-    ch.triad.forEach((m, i) => {
-      notes.push({ beat: b0 + i, durationBeats: 0.7, midi: m + 12, voice: 'lead', velocity: 0.48 });
-    });
-    drums.push({ beat: b0, type: 'kick', velocity: 0.72 });
-    drums.push({ beat: b0 + 2, type: 'snare', velocity: 0.55 });
-    drums.push({ beat: b0 + 1, type: 'hat', velocity: 0.25 });
-    drums.push({ beat: b0 + 3, type: 'hat', velocity: 0.25 });
-  }
 
   choreography.push(
     {
@@ -2258,11 +2207,11 @@ function buildTungChungNightShow(): ShowDefinition {
   return {
     id: 'tungchung-night',
     venue: 'tung-chung',
-    title: '19:00 NIGHT SHOW',
-    subtitle: 'Citygate Musical Fountain · RGB Pixel Matrix',
-    jpTitle: '東薈城音樂噴泉 · 19:00 夜間場次',
-    youtubeId: 'oDubpntwN_A',
-    youtubeStartSec: 10,
+    title: '19:00 NIGHT DISPLAY',
+    subtitle: 'Citygate Kinetica · RGB Pixel Matrix (No Music)',
+    jpTitle: '東薈城噴泉 · 19:00 夜間場次',
+    youtubeId: '',
+    youtubeStartSec: 0,
     timeOfDay: 'night',
     bpm,
     totalBeats,
@@ -2271,108 +2220,11 @@ function buildTungChungNightShow(): ShowDefinition {
     palette: 'kinetica',
     projection: 'off',
     description:
-      'Modeled on the 19:00 evening performance (oDubpntwN_A): 165 identical recessed square-corner RGB LED nozzles firing randomized patterns and varied power up to 11m across the wet granite plaza.',
+      'Evening display featuring 165 identical recessed square-corner RGB LED nozzles firing randomized patterns and varied power up to 11m across the wet granite plaza (ambient water sound, no music).',
     cues,
     choreography,
-    notes,
-    drums,
-  };
-}
-
-function buildTungChungVictoryShow(): ShowDefinition {
-  const bpm = 128;
-  const totalBeats = 192;
-  const notes: SynthNote[] = [];
-  const drums: DrumHit[] = [];
-  const cues: CueEvent[] = [];
-  const choreography: ChoreographyEvent[] = [];
-
-  for (let bar = 0; bar < totalBeats / 4; bar++) {
-    const b0 = bar * 4;
-    const root = [45, 48, 50, 43][bar % 4];
-    notes.push({ beat: b0, durationBeats: 3.6, midi: root, voice: 'brass', velocity: 0.62 });
-    for (let s = 0; s < 4; s++) {
-      notes.push({ beat: b0 + s, durationBeats: 0.45, midi: root + 24 + (s % 2) * 3, voice: 'arp', velocity: 0.52 });
-      drums.push({ beat: b0 + s, type: 'kick', velocity: 0.78 });
-      if (s === 1 || s === 3) drums.push({ beat: b0 + s, type: 'snare', velocity: 0.62 });
-    }
-    if (bar % 8 === 0) drums.push({ beat: b0, type: 'crash', velocity: 0.8 });
-  }
-
-  choreography.push(
-    {
-      beat: 0,
-      durationBeats: 56,
-      banks: { fan: 0.92, matrix: 0.88, circle: 0.85 },
-      palette: 'neogenesis',
-      projection: 'off',
-      fanStyle: 'peacock',
-      chaseMode: 'ltr',
-      bannerTitle: 'VICTORY',
-      bannerSubtitle: 'Bond — Electric Strings × Kinetica Matrix',
-    },
-    {
-      beat: 56,
-      durationBeats: 68,
-      banks: { punch: 0.94, geyser: 0.92, circle: 0.95, matrix: 0.9 },
-      punchPattern: 'sweep-lr',
-      punchOnBeats: [0, 1, 2],
-      chaseMode: 'center-out',
-      circleMode: 'spiral',
-      bannerTitle: 'HIGH-SPEED CHASE',
-      bannerSubtitle: 'Sweep Microshooters × Flank Columns',
-    },
-    {
-      beat: 124,
-      durationBeats: 68,
-      banks: {
-        punch: 1.0,
-        geyser: 1.0,
-        matrix: 1.0,
-        circle: 1.0,
-        fan: 0.95,
-        ring: 0.92,
-      },
-      palette: 'kinetica',
-      punchPattern: 'volley',
-      punchOnBeats: [0, 2],
-      climax: true,
-      bannerTitle: 'VICTORY CLIMAX',
-      bannerSubtitle: 'Dusk Horizon Over Lantau Peak',
-    }
-  );
-
-  let cid = 1;
-  cues.push(
-    { id: cid++, beat: 8, bank: 'fan', durationBeats: 4, type: 'hold', label: '5 · CROSS' },
-    { id: cid++, beat: 28, bank: 'matrix', durationBeats: 4, type: 'hold', label: '3 · GRID' },
-    { id: cid++, beat: 60, bank: 'punch', durationBeats: 2, type: 'tap', label: '1 · BURST' },
-    { id: cid++, beat: 84, bank: 'circle', durationBeats: 4, type: 'hold', label: '4 · FLANKS' },
-    { id: cid++, beat: 128, bank: 'geyser', durationBeats: 5, type: 'hold', label: '2 · CENTER' },
-    { id: cid++, beat: 152, bank: 'climax', durationBeats: 2, type: 'climax', label: 'SPACE · SURGE' }
-  );
-
-  return {
-    id: 'tungchung-victory',
-    venue: 'tung-chung',
-    title: 'BOND — VICTORY',
-    subtitle: 'Citygate Kinetica Show · High-Tempo Strings',
-    jpTitle: '東薈城 · Bond — Victory',
-    youtubeId: 'eI5Rs8PSk2U',
-    youtubeStartSec: 0,
-    timeOfDay: 'dusk',
-    bpm,
-    totalBeats,
-    timeSignature: 4,
-    difficulty: 'Maestro',
-    palette: 'neogenesis',
-    projection: 'off',
-    description:
-      'High-tempo musical Kinetica showcase inspired by playlist track Bond — Victory (eI5Rs8PSk2U) across dusk lighting framing Tung Chung MTR, Crescent towers, and Lantau Peak.',
-    cues,
-    choreography,
-    notes,
-    drums,
+    notes: [],
+    drums: [],
   };
 }
 
@@ -2461,7 +2313,6 @@ export const SHOWS: readonly ShowDefinition[] = [
   buildTungChungKineticaShow(),
   buildTungChungInteractiveShow(),
   buildTungChungNightShow(),
-  buildTungChungVictoryShow(),
   buildTatTungAmbientShow(),
   buildTatTungEveningShow(),
 ];

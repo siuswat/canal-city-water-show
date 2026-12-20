@@ -624,13 +624,14 @@ export const VENUES: readonly VenueSpec[] = [
     location: 'Tung Chung, Lantau, HK',
     subtitle: 'Kinetica Fountain Square · 165 Identical Nozzles',
     eyebrow: 'HONG KONG · LANTAU · CITYGATE KINETICA',
-    badge: '4 Shows · 165 Nozzles',
+    badge: 'No Music · 165 Nozzles',
     description:
       'Step into Citygate Outlets’ walkable Kinetica dry-deck fountain beside Tung Chung MTR & Lantau Peak — 165 identical recessed square-corner nozzles (11m max power) across 6 zones where every push varies power and randomly selects which nozzles fire water.',
     defaultShowId: 'tungchung-kinetica',
     defaultPalette: 'kinetica',
     defaultTimeOfDay: 'day',
     hasPanorama: false,
+    hasMusic: false,
   },
   {
     id: 'tat-tung',
@@ -725,34 +726,6 @@ export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
     label: 'Waterlight Symphony',
     venue: 'shatin-ntp',
     startSec: 120,
-  },
-  {
-    id: 'gT8Xei-r9yQ',
-    title: 'Tung Chung Citygate Outlets (Kinetica) — Non-choreographed Patterns',
-    label: 'Kinetica Patterns',
-    venue: 'tung-chung',
-    startSec: 0,
-  },
-  {
-    id: 'NnC_j9b2c8Q',
-    title: 'Interactive Fountain Tung Chung, Hong Kong',
-    label: 'Interactive Plaza',
-    venue: 'tung-chung',
-    startSec: 15,
-  },
-  {
-    id: 'oDubpntwN_A',
-    title: 'Tung Chung Citygate Musical Fountain (19:00 Night Show)',
-    label: '19:00 Night Show',
-    venue: 'tung-chung',
-    startSec: 10,
-  },
-  {
-    id: 'eI5Rs8PSk2U',
-    title: 'Tung Chung Citygate Outlets (Kinetica) — Bond — Victory',
-    label: 'Bond — Victory',
-    venue: 'tung-chung',
-    startSec: 0,
   },
 ];
 

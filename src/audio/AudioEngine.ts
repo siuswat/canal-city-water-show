@@ -18,7 +18,7 @@ const PA_ANNOUNCEMENTS_BY_VENUE: Record<VenueId, readonly string[]> = {
   'tung-chung': [
     'Ladies and gentlemen, welcome to Tung Chung Citygate Outlets. The Kinetica Interactive Fountain performance at The Square is about to begin. Please gather around the plaza and enjoy the dancing water and lights.',
     'Attention please. Our Citygate Outlets Kinetica Fountain show in Tung Chung is starting shortly. Watch your step on the wet granite deck and enjoy the show!',
-    'Welcome to Tung Chung Citygate Outlets. The Kinetica Fountain Square musical performance is about to start. Get ready for the show!',
+    'Welcome to Tung Chung Citygate Outlets. The Kinetica Fountain Square water performance is about to start. Get ready for the show!',
   ],
   'tat-tung': [
     'Welcome to Tat Tung Road Garden, beside Ngong Ping Cable Car Tung Chung Station. Please relax by the sandstone reflecting pool and enjoy the peaceful water garden.',
