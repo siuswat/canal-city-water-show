@@ -2319,6 +2319,10 @@ export class FountainEngine {
     return Math.min(1, sum / 5.4);
   }
 
+  getTungChungActiveJets(): ReadonlyArray<{ x: number; z: number; height: number }> {
+    return this.venue === 'tung-chung' ? this.tungChungEngine.getActiveJetPoints() : [];
+  }
+
   private evalWiggleTilt(index: number, t: number): number {
     const s = this.chaseSpeed;
     const isPrimary = index < WIGGLE_PRIMARY_COUNT;

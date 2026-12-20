@@ -105,6 +105,7 @@ export class TungChungFountainEngine {
   private readonly darkLensTint = new THREE.Color('#2a3638');
   private readonly bankSurfaceColors: THREE.Color[] = Array.from({ length: BANK_COUNT }, () => new THREE.Color());
   private readonly bankSurfaceIntensity: number[] = new Array(BANK_COUNT).fill(0);
+  private readonly activeJetPoints: { x: number; z: number; height: number }[] = [];
 
   constructor(waterSurface: WaterSurface, onPunchShock?: (strength: number) => void) {
     this.waterSurface = waterSurface;
@@ -610,11 +611,16 @@ export class TungChungFountainEngine {
     return Math.min(1, activeSum / 26);
   }
 
+  getActiveJetPoints(): ReadonlyArray<{ x: number; z: number; height: number }> {
+    return this.activeJetPoints;
+  }
+
   resetAll(): void {
     this.targetPressure.fill(0);
     this.currentPressure.fill(0);
     this.bankPulseBoost.fill(0);
     this.bankRollTimers.fill(0);
+    this.activeJetPoints.length = 0;
     for (const n of this.nozzles) {
       n.height = 0;
       n.targetPower = 0;
@@ -661,6 +667,7 @@ export class TungChungFountainEngine {
 
     const nightBoost = 1 - this.dayFactor;
     const kColors = ['#00c8ff', '#ff3b8d', '#38e890', '#ffd166', '#9d5cff', '#ff5e4d'];
+    this.activeJetPoints.length = 0;
 
     for (let i = 0; i < this.nozzles.length; i++) {
       const n = this.nozzles[i];
@@ -674,6 +681,9 @@ export class TungChungFountainEngine {
       const slewRate = targetH > n.height ? 8.2 : 4.2;
       n.height = THREE.MathUtils.lerp(n.height, targetH, Math.min(1, safeDt * slewRate));
       if (n.height < 0.01 && targetH === 0) n.height = 0;
+      if (n.height > 0.35) {
+        this.activeJetPoints.push({ x: n.x, z: n.z, height: n.height });
+      }
 
       const visH = Math.max(0.001, n.height);
       const active = n.height > 0.08;

@@ -1052,7 +1052,8 @@ export class CanalCityEnvironment {
     palette: PaletteSpec,
     combo: number,
     hype: number,
-    totalFlow: number
+    totalFlow: number,
+    activeJets: ReadonlyArray<{ x: number; z: number; height: number }> = []
   ): void {
     // Smoothly interpolate dayFactor on time-of-day switch
     if (Math.abs(this.dayFactor - this.targetDayFactor) > 0.002) {
@@ -1081,7 +1082,7 @@ export class CanalCityEnvironment {
       this.basinGlowLight.color.set(palette.accent);
       this.basinGlowLight.intensity =
         (0.75 + totalFlow * 1.7 + energy.bass * 0.9) * (1 - this.dayFactor * 0.8);
-      this.tungChungScene.update(dt, time, energy, palette, totalFlow);
+      this.tungChungScene.update(dt, time, energy, palette, totalFlow, activeJets);
       return;
     }
 
@@ -1119,6 +1120,10 @@ export class CanalCityEnvironment {
       b.coneMat.uniforms.uOpacity.value =
         (0.025 + energy.bass * 0.018 + totalFlow * 0.024) * beamVisibility * (panoOn ? 1.0 : 0.45);
     }
+  }
+
+  getTungChungCrowdStats() {
+    return this.tungChungScene.getCrowdStats();
   }
 
   dispose(): void {

@@ -275,6 +275,7 @@ function main(): void {
         combo: hud.combo,
         hype: Number(hud.hype.toFixed(2)),
         currentBeat: Number(hud.currentBeat.toFixed(2)),
+        crowd: env.getVenue() === 'tung-chung' ? env.getTungChungCrowdStats() : undefined,
       };
     },
   };
@@ -328,7 +329,8 @@ function main(): void {
       fountain.getPalette(),
       hud.combo,
       hud.hype,
-      totalFlow
+      totalFlow,
+      fountain.getTungChungActiveJets()
     );
 
     ui.update(dt);

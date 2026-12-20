@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AudioEnergy, PaletteSpec } from '../types/fountain';
+import { ActiveJetPoint, TungChungCrowd, TungChungCrowdStats } from './TungChungCrowd';
 import {
   createCitygateGlassTexture,
   createCitygateSignTexture,
@@ -29,6 +30,7 @@ export class TungChungScene {
   private towerMats: { mat: THREE.MeshStandardMaterial; dayMap: THREE.Texture; nightMap: THREE.Texture }[] = [];
   private accentWashLight!: THREE.PointLight;
   private colonnadeLight!: THREE.PointLight;
+  private readonly crowd = new TungChungCrowd();
   private disposables: { dispose: () => void }[] = [];
 
   private dayFactor = 1;
@@ -42,6 +44,7 @@ export class TungChungScene {
     this.buildCrescentAndEstateTowers();
     this.buildLantauMountains();
     this.buildLandscapingAndLights();
+    this.group.add(this.crowd.group);
 
     this.applyDayFactor(1);
   }
@@ -660,21 +663,28 @@ export class TungChungScene {
   }
 
   update(
-    _dt: number,
-    _time: number,
+    dt: number,
+    time: number,
     energy: AudioEnergy,
     palette: PaletteSpec,
-    totalFlow: number
+    totalFlow: number,
+    activeJets: ReadonlyArray<ActiveJetPoint> = []
   ): void {
     const nightAmt = 1 - this.dayFactor;
     this.accentWashLight.color.set(palette.accent);
     this.accentWashLight.intensity =
       (0.85 + totalFlow * 2.1 + energy.bass * 1.1) * (0.18 + nightAmt * 0.82);
+    this.crowd.update(dt, time, activeJets, totalFlow);
+  }
+
+  getCrowdStats(): TungChungCrowdStats {
+    return this.crowd.getStats();
   }
 
   dispose(): void {
     for (const d of this.disposables) {
       d.dispose();
     }
+    this.crowd.dispose();
   }
 }
