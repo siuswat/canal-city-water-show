@@ -346,7 +346,7 @@ export const TUNG_CHUNG_BANKS: readonly FountainBankSpec[] = [
     defaultColor: '#00d4ff',
     maxHeightMeters: 11,
     description:
-      'Random sparse subset across all 165 identical square-corner nozzles with fresh varied power up to 11m on every push.',
+      'Fires a tight random cluster of nearby square-corner nozzles per push, all shooting up high near full 11m max power.',
   },
   {
     id: 'geyser',

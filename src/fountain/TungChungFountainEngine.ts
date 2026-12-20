@@ -359,17 +359,48 @@ export class TungChungFountainEngine {
     // Color accent per zone (overridden at night into vibrant rainbow corner pixels)
     const zoneColorIdx = bankIdx === 0 ? 0 : bankIdx === 5 ? 0 : bankIdx === 2 ? 2 : bankIdx === 9 ? 1 : bankIdx === 1 ? 2 : 1;
 
-    if (bankIdx === 0 && this.punchPattern === 'step') {
-      // Sparse random cluster of 4–8 nozzles anywhere on the 165-corner grid
-      const count = 4 + Math.floor(Math.random() * 5);
-      for (let k = 0; k < count; k++) {
-        const idx = indices[Math.floor(Math.random() * indices.length)];
+    // Bank 0 (Pad 1 — Rand Burst): fire only a FEW distinct random nozzles and shoot ALL of them up high
+    if (bankIdx === 0) {
+      let pool = indices;
+      if (this.punchPattern === 'sweep-lr') {
+        const filtered = indices.filter((idx) => Math.abs(this.nozzles[idx].frac - sweepCenter) < 0.22);
+        if (filtered.length > 0) pool = filtered;
+      } else if (this.punchPattern === 'alternate') {
+        const filtered = indices.filter((idx) => (this.nozzles[idx].c + this.nozzles[idx].r) % 2 === step % 2);
+        if (filtered.length > 0) pool = filtered;
+      }
+
+      let targetCount = 4 + Math.floor(Math.random() * 3); // volley: 4–6 nozzles
+      if (this.punchPattern === 'center-pair') {
+        targetCount = 2 + Math.floor(Math.random() * 3); // Sparse: 2–4 nozzles
+      } else if (this.punchPattern === 'sweep-lr') {
+        targetCount = 3 + Math.floor(Math.random() * 3); // Sweep: 3–5 nozzles
+      } else if (this.punchPattern === 'step') {
+        targetCount = 2 + Math.floor(Math.random() * 2); // 2–3 nozzles
+      }
+
+      const pickCount = Math.min(targetCount, pool.length);
+      const anchorIdx = pool[Math.floor(Math.random() * pool.length)];
+      const anchor = this.nozzles[anchorIdx];
+      // Pick a tight organic cluster of nearby square-corner nozzles around the random anchor
+      const chosen = pool
+        .map((idx) => {
+          const n = this.nozzles[idx];
+          const dist = Math.hypot(n.c - anchor.c, n.r - anchor.r);
+          return { idx, score: idx === anchorIdx ? -1 : dist + Math.random() * 0.65 };
+        })
+        .sort((a, b) => a.score - b.score)
+        .slice(0, pickCount)
+        .map((item) => item.idx);
+
+      const highBoost = Math.max(0.9, pushStrength);
+      for (const idx of chosen) {
         const n = this.nozzles[idx];
-        n.targetPower = Math.min(1, (0.22 + Math.random() * 0.78) * pushPower);
-        n.holdTimer = Math.max(n.holdTimer, holdDur);
+        n.targetPower = THREE.MathUtils.clamp((0.86 + Math.random() * 0.14) * highBoost, 0.85, 1.0);
+        n.holdTimer = Math.max(n.holdTimer, 0.85 + Math.random() * 0.3);
         n.color.set(pal.colors[Math.floor(Math.random() * 3)]);
       }
-      if (pushPower > 0.72) this.onPunchShock?.(pushPower * 0.55);
+      this.onPunchShock?.(0.65);
       return;
     }
 
@@ -378,20 +409,7 @@ export class TungChungFountainEngine {
       const n = this.nozzles[idx];
       let chance = 0.34;
 
-      if (bankIdx === 0) {
-        // Random Burst across all 165 corners
-        if (this.punchPattern === 'center-pair') {
-          chance = 0.1;
-        } else if (this.punchPattern === 'sweep-lr') {
-          const dist = Math.abs(n.frac - sweepCenter);
-          chance = dist < 0.22 ? 0.42 : 0.05;
-        } else if (this.punchPattern === 'alternate') {
-          chance = (n.c + n.r) % 2 === step % 2 ? 0.26 : 0.03;
-        } else {
-          // volley
-          chance = 0.18;
-        }
-      } else if (bankIdx === 2) {
+      if (bankIdx === 2) {
         // Main Grid (9×11)
         const f = (n.c - 3) / 10;
         if (this.chaseMode === 'ltr') chance = Math.abs(f - sweepCenter) < 0.26 ? 0.72 : 0.08;
