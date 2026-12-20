@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>Dancing Water Show — Canal City Hakata &amp; Sha Tin New Town Plaza</title>
+    <title>Dancing Water Show — Canal City Hakata, Sha Tin NTP &amp; Tung Chung Citygate</title>
     <meta
       name="description"
       content="Interactive 3D water fountain control and rhythm-director game inspired by Canal City Hakata's Sun Plaza Stage, 144 Dancing Water nozzles including 11 S-wave Wiggle Fans, twin side Circle Crowns, and 35m Side Long Arches, synced to real YouTube music."
@@ -53,6 +53,15 @@
                 title="Switch to Sha Tin New Town Plaza (Hong Kong)"
               >
                 Sha Tin
+              </button>
+              <button
+                type="button"
+                class="venue-switch-btn"
+                data-venue-switch="tung-chung"
+                aria-pressed="false"
+                title="Switch to Tung Chung Citygate Outlets (Lantau, Hong Kong)"
+              >
+                Tung Chung
               </button>
             </div>
 
@@ -186,7 +195,7 @@
                 type="button"
                 class="tb-btn"
                 id="venue-btn"
-                title="Switch Fountain Venue (Canal City Hakata / Sha Tin New Town Plaza)"
+                title="Switch Fountain Venue (Canal City Hakata / Sha Tin NTP / Tung Chung Citygate)"
               >
                 Venues
               </button>
@@ -225,7 +234,7 @@
         <div class="pa-toast-region" role="region" aria-label="Show Announcements">
           <div id="pa-toast" class="pa-toast" popover="manual">
             <div class="pa-toast-body">
-              <span class="pa-toast-badge">CANAL CITY PA</span>
+              <span class="pa-toast-badge" id="pa-toast-badge">CANAL CITY PA</span>
               <p class="pa-toast-text" id="pa-toast-text"></p>
             </div>
             <button
@@ -456,6 +465,45 @@
                     <button type="button" class="pill-btn" data-wiggle="twist" aria-pressed="false">Plume Only</button>
                   </div>
                 </div>
+
+                <!-- Tung Chung Citygate Outlets (Kinetica) Dedicated Controls -->
+                <div class="control-block" data-venue-only="tung-chung" hidden>
+                  <span class="block-label">Pad Mode &amp; Cross Line Style</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold</button>
+                    <button type="button" class="pill-btn" data-trigger="latch" aria-pressed="false">Latch</button>
+                    <button type="button" class="pill-btn" data-fan="dual" aria-pressed="true">X-Cross</button>
+                    <button type="button" class="pill-btn" data-fan="peacock" aria-pressed="false">Scatter</button>
+                    <button type="button" class="pill-btn" data-fan="sheet" aria-pressed="false">Alternate</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="tung-chung" hidden>
+                  <span class="block-label">Random Burst Density (165 Nozzles)</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-punch="volley" aria-pressed="true">Normal</button>
+                    <button type="button" class="pill-btn" data-punch="center-pair" aria-pressed="false">Sparse</button>
+                    <button type="button" class="pill-btn" data-punch="sweep-lr" aria-pressed="false">Sweep</button>
+                    <button type="button" class="pill-btn" data-punch="alternate" aria-pressed="false">Alternate</button>
+                    <button type="button" class="pill-btn" data-punch="step" aria-pressed="false">4–8 Pops</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="tung-chung" hidden>
+                  <span class="block-label">Grid &amp; Flank Pattern</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-chase="wave" aria-pressed="true">Wave</button>
+                    <button type="button" class="pill-btn" data-chase="ltr" aria-pressed="false">L → R</button>
+                    <button type="button" class="pill-btn" data-chase="rtl" aria-pressed="false">R → L</button>
+                    <button type="button" class="pill-btn" data-chase="center-out" aria-pressed="false">Center</button>
+                    <button type="button" class="pill-btn" data-chase="all" aria-pressed="false">Dense</button>
+                    <button type="button" class="pill-btn" data-chase="alternate" aria-pressed="false">Checker</button>
+                    <button type="button" class="pill-btn" data-circle="crown" aria-pressed="true">Random</button>
+                    <button type="button" class="pill-btn" data-circle="spin" aria-pressed="false">Sweep</button>
+                    <button type="button" class="pill-btn" data-circle="spiral" aria-pressed="false">Skip</button>
+                    <button type="button" class="pill-btn" data-circle="bloom" aria-pressed="false">Center</button>
+                  </div>
+                </div>
               </div>
 
               <!-- Column 3: Lighting Palettes, Projection Wall, Formations & Recorder -->
@@ -499,6 +547,18 @@
                     <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Calyx Bloom</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">7 High Shooters</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Sky Mirror</button>
+                    <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="tung-chung" hidden>
+                  <span class="block-label">Tung Chung Kinetica Formations</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn formation-btn" data-formation="finale">Grand Surge</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="side-arch">Center + Flanks</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Cross + Burst</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">Random Scatter</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Calm Idle</button>
                     <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
                   </div>
                 </div>

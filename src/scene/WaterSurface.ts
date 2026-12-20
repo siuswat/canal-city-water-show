@@ -52,6 +52,7 @@ export class WaterSurface {
         uBankColor: { value: this.bankColors },
         uBankIntensity: { value: this.bankIntensity },
         uPanoramaTint: { value: new THREE.Color('#38d4e8') },
+        uOpacityScale: { value: 1.0 },
       },
       vertexShader: /* glsl */ `
         uniform float uTime;
@@ -82,6 +83,7 @@ export class WaterSurface {
         uniform vec3 uBankColor[10];
         uniform float uBankIntensity[10];
         uniform vec3 uPanoramaTint;
+        uniform float uOpacityScale;
 
         varying vec3 vWorldPos;
         varying vec2 vUv;
@@ -193,7 +195,7 @@ export class WaterSurface {
           color += vec3(0.65, 0.88, 0.98) * crest * 0.14;
 
           // Keep shallow canal clear enough to see submerged white circular nozzle rings
-          float alpha = mix(0.76, 0.56, uDayFactor);
+          float alpha = mix(0.76, 0.56, uDayFactor) * uOpacityScale;
           gl_FragColor = vec4(color, alpha);
         }
       `,
@@ -221,6 +223,10 @@ export class WaterSurface {
 
   setPanoramaTint(color: THREE.Color): void {
     (this.material.uniforms.uPanoramaTint.value as THREE.Color).copy(color);
+  }
+
+  setOpacityScale(scale: number): void {
+    this.material.uniforms.uOpacityScale.value = scale;
   }
 
   setEnvironment(dayFactor: number, horizon: THREE.Color, zenith: THREE.Color, sunColor: THREE.Color): void {

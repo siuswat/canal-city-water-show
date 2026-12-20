@@ -77,6 +77,7 @@ export class ConsoleUI {
   private screenBtn!: HTMLButtonElement;
   private paAnnounceBtn!: HTMLButtonElement;
   private paToastEl!: HTMLElement;
+  private paToastBadgeEl!: HTMLElement;
   private paToastTextEl!: HTMLElement;
   private paToastCloseBtn!: HTMLButtonElement;
   private paHideTimer: number | null = null;
@@ -196,6 +197,7 @@ export class ConsoleUI {
     this.screenBtn = document.getElementById('screen-btn') as HTMLButtonElement;
     this.paAnnounceBtn = document.getElementById('pa-announce-btn') as HTMLButtonElement;
     this.paToastEl = document.getElementById('pa-toast')!;
+    this.paToastBadgeEl = document.getElementById('pa-toast-badge')!;
     this.paToastTextEl = document.getElementById('pa-toast-text')!;
     this.paToastCloseBtn = document.getElementById('pa-toast-close') as HTMLButtonElement;
     this.musicBtn = document.getElementById('music-btn') as HTMLButtonElement;
@@ -284,6 +286,7 @@ export class ConsoleUI {
     const venueBanks = getVenueBanks(this.selectedVenue);
     const totalCount = getVenueTotalNozzles(this.selectedVenue);
     const isShatin = this.selectedVenue === 'shatin-ntp';
+    const isTungChung = this.selectedVenue === 'tung-chung';
 
     // Toggle venue-specific Mixer controls
     document.querySelectorAll<HTMLElement>('[data-venue-only]').forEach((el) => {
@@ -293,7 +296,8 @@ export class ConsoleUI {
     // Rebuild Bottom Fountain Pads + Space Climax Surge
     const padsRow = document.getElementById('pads-row')!;
     padsRow.innerHTML = '';
-    padsRow.classList.toggle('pads-8', isShatin);
+    padsRow.classList.toggle('pads-8', venueBanks.length === 8);
+    padsRow.classList.toggle('pads-6', venueBanks.length === 6);
     this.padElements = [];
     this.padMeterFills = [];
     this.padBankIndices = [];
@@ -306,9 +310,9 @@ export class ConsoleUI {
       pad.className = 'fountain-pad';
       pad.dataset.bank = spec.id;
       pad.style.setProperty('--pad-color', spec.defaultColor);
-      pad.title = `${spec.name} (${spec.count} emitters, key ${spec.key})`;
-      pad.setAttribute('aria-label', `${spec.name} (${spec.count} emitters, key ${spec.key})`);
-      const label = isShatin ? spec.shortName : compactCanalNames[i] ?? spec.shortName;
+      pad.title = `${spec.name} (${spec.count} nozzles, key ${spec.key})`;
+      pad.setAttribute('aria-label', `${spec.name} (${spec.count} nozzles, key ${spec.key})`);
+      const label = this.selectedVenue !== 'canal-city' ? spec.shortName : compactCanalNames[i] ?? spec.shortName;
       pad.innerHTML = `
         <div class="pad-top">
           <span class="pad-key">${spec.key}</span>
@@ -342,6 +346,8 @@ export class ConsoleUI {
     this.climaxPad.className = 'climax-pad';
     this.climaxPad.title = isShatin
       ? `Grand Climax Surge (All ${totalCount} emitters: 5 Air Spires + 7 Shooters + 180° Fan, Spacebar)`
+      : isTungChung
+      ? `Random Full-Power Surge across all ${totalCount} identical square-corner nozzles (Spacebar)`
       : `Climax Surge (All ${totalCount} nozzles: 25m Punch + 35m Arches, Spacebar)`;
     this.climaxPad.setAttribute('aria-label', 'Climax Surge (Spacebar)');
     this.climaxPad.innerHTML = `
@@ -384,6 +390,13 @@ export class ConsoleUI {
           <li><kbd>Space</kbd> Trigger Grand Climax Surge (5 Air Spires + 7 High Shooters + 180° Water Fan + 3 Calyx Cones)</li>
           <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
           <li><strong>Click Splash Plaza</strong> Pulse nearby floor jets &amp; ripples · <strong>Shift + Drag Water</strong> Sweep across the 2D granite grid</li>
+        `
+        : isTungChung
+        ? `
+          <li><kbd>1</kbd>–<kbd>6</kbd> Trigger all 6 Tung Chung zones (${keysSummary}) across 165 identical square-corner nozzles (each push randomizes active nozzles &amp; power up to 11m)</li>
+          <li><kbd>Space</kbd> Trigger High-Power Random Surge across all 165 square-corner nozzles</li>
+          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice · <strong>Music / YouTube</strong> Real track sync, MP3 upload, or Offline Synth</li>
+          <li><strong>Click Kinetica Square</strong> Randomly pulse nearby corner nozzles &amp; ripples · <strong>Shift + Drag Water</strong> Sweep across the wet stone grid</li>
         `
         : `
           <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> Fire all 10 nozzle banks (${keysSummary})</li>
@@ -1142,6 +1155,16 @@ export class ConsoleUI {
         : `${spec.name} ${getVenueTotalNozzles(venueId)}-Nozzle Specification`;
     this.screenBtn.toggleAttribute('hidden', !spec.hasPanorama);
     this.paAnnounceBtn.title = `Play ${spec.name} Pre-Show Voice Announcement (A)`;
+    this.paToastBadgeEl.textContent =
+      venueId === 'shatin-ntp'
+        ? 'SHA TIN NTP PA'
+        : venueId === 'tung-chung'
+        ? 'TUNG CHUNG PA'
+        : 'CANAL CITY PA';
+    const sceneCanvas = document.getElementById('scene-canvas');
+    if (sceneCanvas) {
+      sceneCanvas.setAttribute('aria-label', `3D ${spec.name} ${spec.subtitle} canvas`);
+    }
 
     if (this.audio.isAnnouncementPlaying()) {
       this.audio.stopAnnouncement();
@@ -1277,7 +1300,9 @@ export class ConsoleUI {
 
     this.setPaButtonState(true);
     const activeVenue = getVenueById(this.selectedVenue);
-    this.env.panorama.setBanner('SHOW STARTING SOON', `${activeVenue.name} · ${activeVenue.location}`, 6.5);
+    if (activeVenue.hasPanorama) {
+      this.env.panorama.setBanner('SHOW STARTING SOON', `${activeVenue.name} · ${activeVenue.location}`, 6.5);
+    }
 
     const visibleText = res.muted
       ? `${res.text} (Audio muted — click Sound On to hear voice)`
@@ -1770,7 +1795,7 @@ export class ConsoleUI {
     const nowMs = performance.now();
     for (const c of this.director.getCallouts()) {
       const age = (nowMs - c.timestamp) / 850;
-      const lb = laneBounds[Math.min(8, Math.max(0, c.laneIndex))];
+      const lb = laneBounds[Math.min(laneBounds.length - 1, Math.max(0, c.laneIndex))];
       const y = Math.max(trackTop + 7, hitY - 12 - age * 22);
       ctx.globalAlpha = Math.max(0, 1 - age);
       ctx.fillStyle =

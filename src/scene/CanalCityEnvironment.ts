@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AudioEnergy, PaletteSpec, TimeOfDay, VenueId } from '../types/fountain';
 import { buildRealisticAudience } from './AudienceBuilder';
 import { ShaTinScene } from './ShaTinScene';
+import { TungChungScene } from './TungChungScene';
 import {
   AquaPanoramaRenderer,
   createHotelTowerTextures,
@@ -47,6 +48,7 @@ export class CanalCityEnvironment {
   readonly group = new THREE.Group();
   private readonly canalGroup = new THREE.Group();
   private readonly shatinScene = new ShaTinScene();
+  private readonly tungChungScene = new TungChungScene();
   private venue: VenueId = 'canal-city';
   readonly waterSurface = new WaterSurface();
   readonly panorama = new AquaPanoramaRenderer();
@@ -123,6 +125,7 @@ export class CanalCityEnvironment {
 
     this.group.add(this.canalGroup);
     this.group.add(this.shatinScene.group);
+    this.group.add(this.tungChungScene.group);
     this.group.add(this.waterSurface.mesh);
     this.setTimeOfDay('night', true);
   }
@@ -922,16 +925,26 @@ export class CanalCityEnvironment {
   setVenue(venue: VenueId): void {
     this.venue = venue;
     const isCanal = venue === 'canal-city';
+    const isShatin = venue === 'shatin-ntp';
+    const isTungChung = venue === 'tung-chung';
     this.canalGroup.visible = isCanal;
-    this.shatinScene.group.visible = !isCanal;
+    this.shatinScene.group.visible = isShatin;
+    this.tungChungScene.group.visible = isTungChung;
 
     if (isCanal) {
       this.waterSurface.mesh.position.set(0, 0, 0);
       this.waterSurface.mesh.scale.set(1, 1, 1);
-    } else {
+      this.waterSurface.setOpacityScale(1.0);
+    } else if (isShatin) {
       // Scale glossy Sky Mirror water sheet to fit strictly inside the 32m × 13m Sha Tin splash plaza
       this.waterSurface.mesh.position.set(0, 0.015, -0.5);
       this.waterSurface.mesh.scale.set(0.335, 1, 0.5);
+      this.waterSurface.setOpacityScale(1.0);
+    } else {
+      // Thin glossy wet sheen fitted strictly inside the 19.2m × 14.4m (16×12 tile) Kinetica grid
+      this.waterSurface.mesh.position.set(0, 0.012, 0);
+      this.waterSurface.mesh.scale.set(0.2, 1, 0.554);
+      this.waterSurface.setOpacityScale(0.26);
     }
 
     this.applyTimeOfDay(this.dayFactor);
@@ -1020,6 +1033,7 @@ export class CanalCityEnvironment {
     this.panoramaMat.opacity = THREE.MathUtils.lerp(0.36, 0.14, df);
 
     this.shatinScene.applyDayFactor(df);
+    this.tungChungScene.applyDayFactor(df);
     this.waterSurface.setEnvironment(df, horizon, zenith, sunCol);
   }
 
@@ -1050,6 +1064,17 @@ export class CanalCityEnvironment {
       this.basinGlowLight.intensity =
         (0.85 + totalFlow * 1.8 + energy.bass * 1.0) * (1 - this.dayFactor * 0.78);
       this.shatinScene.update(dt, time, energy, palette, totalFlow);
+      return;
+    }
+
+    if (this.venue === 'tung-chung') {
+      this.panoramaMesh.visible = false;
+      this.tempColor.set(palette.colors[0]).multiplyScalar(0.28 * (1 - this.dayFactor * 0.65));
+      this.waterSurface.setPanoramaTint(this.tempColor);
+      this.basinGlowLight.color.set(palette.accent);
+      this.basinGlowLight.intensity =
+        (0.75 + totalFlow * 1.7 + energy.bass * 0.9) * (1 - this.dayFactor * 0.8);
+      this.tungChungScene.update(dt, time, energy, palette, totalFlow);
       return;
     }
 
@@ -1085,6 +1110,7 @@ export class CanalCityEnvironment {
     this.waterSurface.dispose();
     this.panorama.texture.dispose();
     this.shatinScene.dispose();
+    this.tungChungScene.dispose();
     this.audienceDispose?.();
   }
 }

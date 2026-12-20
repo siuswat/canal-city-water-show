@@ -10,7 +10,7 @@ export type BankId =
   | 'wiggle'
   | 'circle';
 
-export type VenueId = 'canal-city' | 'shatin-ntp';
+export type VenueId = 'canal-city' | 'shatin-ntp' | 'tung-chung';
 
 export type PaletteId =
   | 'hakata'
@@ -20,7 +20,8 @@ export type PaletteId =
   | 'emerald'
   | 'prism'
   | 'christmas'
-  | 'waterlight';
+  | 'waterlight'
+  | 'kinetica';
 
 export interface VenueSpec {
   id: VenueId;
@@ -328,12 +329,104 @@ export const SHATIN_BANKS: readonly FountainBankSpec[] = [
 
 export const SHATIN_TOTAL_NOZZLES = SHATIN_BANKS.reduce((sum, b) => sum + b.count, 0); // 167
 
+/**
+ * Dedicated 6-zone uniform dry-deck fountain array for Tung Chung Citygate Outlets (Kinetica).
+ * All 165 recessed square-corner nozzles are identical (11m max power); each push varies power
+ * and randomly chooses which nozzles inside the zone fire water.
+ */
+export const TUNG_CHUNG_BANKS: readonly FountainBankSpec[] = [
+  {
+    id: 'punch',
+    index: 0,
+    name: 'Random Burst',
+    jpName: '隨機爆發',
+    shortName: 'Rand Burst',
+    count: 165,
+    key: '1',
+    defaultColor: '#00d4ff',
+    maxHeightMeters: 11,
+    description:
+      'Random sparse subset across all 165 identical square-corner nozzles with fresh varied power up to 11m on every push.',
+  },
+  {
+    id: 'geyser',
+    index: 5,
+    name: 'Center Zone',
+    jpName: '中心區域',
+    shortName: 'Center',
+    count: 25,
+    key: '2',
+    defaultColor: '#38f0ff',
+    maxHeightMeters: 11,
+    description:
+      'Inner 5×5 square corners firing a randomized subset with varied power up to 11m on every push.',
+  },
+  {
+    id: 'matrix',
+    index: 2,
+    name: 'Main Grid',
+    jpName: '中央矩陣',
+    shortName: 'Main Grid',
+    count: 99,
+    key: '3',
+    defaultColor: '#38e890',
+    maxHeightMeters: 11,
+    description:
+      'Interior 9×11 square-corner matrix firing randomized subsets and dynamic heights up to 11m.',
+  },
+  {
+    id: 'circle',
+    index: 9,
+    name: 'Side Flanks',
+    jpName: '兩側列陣',
+    shortName: 'Flanks',
+    count: 36,
+    key: '4',
+    defaultColor: '#ff4d94',
+    maxHeightMeters: 11,
+    description:
+      'Twin outer 2×9 perimeter square-corner columns firing random subsets with varied power up to 11m.',
+  },
+  {
+    id: 'fan',
+    index: 1,
+    name: 'Cross Lines',
+    jpName: '對角交叉',
+    shortName: 'Cross',
+    count: 22,
+    key: '5',
+    defaultColor: '#ffd166',
+    maxHeightMeters: 11,
+    description:
+      'Crossing diagonal square-corner lines firing randomized subsets and stepped varied power up to 11m.',
+  },
+  {
+    id: 'ring',
+    index: 4,
+    name: 'Outer Border',
+    jpName: '四周邊界',
+    shortName: 'Border',
+    count: 30,
+    key: '6',
+    defaultColor: '#ff8c42',
+    maxHeightMeters: 11,
+    description:
+      'Front & rear perimeter corner rows beside the stainless covers firing random subsets with varied power up to 11m.',
+  },
+] as const;
+
+export const TUNG_CHUNG_TOTAL_NOZZLES = 165;
+
 export function getVenueBanks(venue: VenueId): readonly FountainBankSpec[] {
-  return venue === 'shatin-ntp' ? SHATIN_BANKS : FOUNTAIN_BANKS;
+  if (venue === 'shatin-ntp') return SHATIN_BANKS;
+  if (venue === 'tung-chung') return TUNG_CHUNG_BANKS;
+  return FOUNTAIN_BANKS;
 }
 
 export function getVenueTotalNozzles(venue: VenueId): number {
-  return venue === 'shatin-ntp' ? SHATIN_TOTAL_NOZZLES : TOTAL_NOZZLES;
+  if (venue === 'shatin-ntp') return SHATIN_TOTAL_NOZZLES;
+  if (venue === 'tung-chung') return TUNG_CHUNG_TOTAL_NOZZLES;
+  return TOTAL_NOZZLES;
 }
 
 export interface PaletteSpec {
@@ -410,6 +503,14 @@ export const COLOR_PALETTES: Record<PaletteId, PaletteSpec> = {
     accent: '#00d4ff',
     beamTint: '#ff2ec4',
   },
+  kinetica: {
+    id: 'kinetica',
+    name: 'Kinetica Prism',
+    jpName: '動感彩虹',
+    colors: ['#00c8ff', '#ff3b8d', '#38e890'],
+    accent: '#00c8ff',
+    beamTint: '#38e890',
+  },
 };
 
 export const VENUES: readonly VenueSpec[] = [
@@ -441,6 +542,21 @@ export const VENUES: readonly VenueSpec[] = [
     defaultShowId: 'shatin-christmas',
     defaultPalette: 'christmas',
     defaultTimeOfDay: 'night',
+    hasPanorama: false,
+  },
+  {
+    id: 'tung-chung',
+    name: 'Tung Chung Citygate Outlets',
+    shortName: 'Tung Chung',
+    location: 'Tung Chung, Lantau, HK',
+    subtitle: 'Kinetica Fountain Square · 165 Identical Nozzles',
+    eyebrow: 'HONG KONG · LANTAU · CITYGATE KINETICA',
+    badge: '4 Shows · 165 Nozzles',
+    description:
+      'Step into Citygate Outlets’ walkable Kinetica dry-deck fountain beside Tung Chung MTR & Lantau Peak — 165 identical recessed square-corner nozzles (11m max power) across 6 zones where every push varies power and randomly selects which nozzles fire water.',
+    defaultShowId: 'tungchung-kinetica',
+    defaultPalette: 'kinetica',
+    defaultTimeOfDay: 'day',
     hasPanorama: false,
   },
 ] as const;
@@ -520,6 +636,34 @@ export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
     label: 'Waterlight Symphony',
     venue: 'shatin-ntp',
     startSec: 120,
+  },
+  {
+    id: 'gT8Xei-r9yQ',
+    title: 'Tung Chung Citygate Outlets (Kinetica) — Non-choreographed Patterns',
+    label: 'Kinetica Patterns',
+    venue: 'tung-chung',
+    startSec: 0,
+  },
+  {
+    id: 'NnC_j9b2c8Q',
+    title: 'Interactive Fountain Tung Chung, Hong Kong',
+    label: 'Interactive Plaza',
+    venue: 'tung-chung',
+    startSec: 15,
+  },
+  {
+    id: 'oDubpntwN_A',
+    title: 'Tung Chung Citygate Musical Fountain (19:00 Night Show)',
+    label: '19:00 Night Show',
+    venue: 'tung-chung',
+    startSec: 10,
+  },
+  {
+    id: 'eI5Rs8PSk2U',
+    title: 'Tung Chung Citygate Outlets (Kinetica) — Bond — Victory',
+    label: 'Bond — Victory',
+    venue: 'tung-chung',
+    startSec: 0,
   },
 ];
 

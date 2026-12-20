@@ -15,6 +15,11 @@ const PA_ANNOUNCEMENTS_BY_VENUE: Record<VenueId, readonly string[]> = {
     'Attention please. Waterlight Symphony at Sha Tin New Town Plaza is starting shortly. Please enjoy the music, lights, and dancing water at NTP Sky Garden.',
     'Welcome to Sha Tin New Town Plaza. Our NTP Sky Garden fountain performance is about to start. Get ready for the show!',
   ],
+  'tung-chung': [
+    'Ladies and gentlemen, welcome to Tung Chung Citygate Outlets. The Kinetica Interactive Fountain performance at The Square is about to begin. Please gather around the plaza and enjoy the dancing water and lights.',
+    'Attention please. Our Citygate Outlets Kinetica Fountain show in Tung Chung is starting shortly. Watch your step on the wet granite deck and enjoy the show!',
+    'Welcome to Tung Chung Citygate Outlets. The Kinetica Fountain Square musical performance is about to start. Get ready for the show!',
+  ],
 };
 
 export interface AudioFileStatus {

@@ -136,13 +136,14 @@ export class ShowDirector {
   }
 
   private applyIdleAquaTree(): void {
-    const isShatin = this.env.getVenue() === 'shatin-ntp';
+    const spec = getVenueById(this.env.getVenue());
     this.idleMode = true;
-    this.fountain.setPalette(isShatin ? 'christmas' : 'hakata');
-    if (isShatin) {
+    this.fountain.setPalette(spec.defaultPalette);
+    if (!spec.hasPanorama) {
       this.env.panorama.setTheme('off');
     } else if (!this.projectionLockedOff) {
       this.env.panorama.setTheme('hakata');
+      this.env.panorama.setBanner(spec.name.toUpperCase(), spec.subtitle, 2.5);
     }
     this.fountain.applyFormation('aquatree');
   }
@@ -217,7 +218,9 @@ export class ShowDirector {
       this.fountain.applyFormation('stop');
       this.fountain.setChaseMode('wave');
       const spec = getVenueById(this.env.getVenue());
-      this.env.panorama.setBanner('LIVE CONSOLE', `${spec.name} Ready`, 2.4);
+      if (spec.hasPanorama) {
+        this.env.panorama.setBanner('LIVE CONSOLE', `${spec.name} Ready`, 2.4);
+      }
       return;
     }
 
@@ -251,7 +254,9 @@ export class ShowDirector {
     if (!this.projectionLockedOff) {
       this.env.panorama.setTheme(this.show.projection);
     }
-    this.env.panorama.setBanner(this.show.title, this.show.subtitle, 3.0);
+    if (getVenueById(this.env.getVenue()).hasPanorama) {
+      this.env.panorama.setBanner(this.show.title, this.show.subtitle, 3.0);
+    }
 
     this.audio.startShow(this.show, 0);
     this.isShowRunning = true;
@@ -813,7 +818,7 @@ export class ShowDirector {
             if (ch.circleMode) this.fountain.setCircleMode(ch.circleMode);
             if (ch.chaseMode) this.fountain.setChaseMode(ch.chaseMode);
             if (ch.strobe !== undefined) this.fountain.setStrobe(ch.strobe);
-            if (ch.bannerTitle) {
+            if (ch.bannerTitle && getVenueById(this.env.getVenue()).hasPanorama) {
               this.env.panorama.setBanner(ch.bannerTitle, ch.bannerSubtitle ?? '', 2.8);
             }
             if (this.mode === 'showcase' && ch.climax) {
@@ -900,7 +905,10 @@ export class ShowDirector {
     this.audio.stopShow();
     this.audio.playCrowdCheer(1.0);
     this.fountain.applyFormation('aquatree');
-    this.env.panorama.setBanner('SHOW COMPLETE', 'Thank You for Visiting Canal City Hakata', 4.0);
+    const venueSpec = getVenueById(this.env.getVenue());
+    if (venueSpec.hasPanorama) {
+      this.env.panorama.setBanner('SHOW COMPLETE', `Thank You for Visiting ${venueSpec.name}`, 4.0);
+    }
 
     if (!wasDirector) return;
 

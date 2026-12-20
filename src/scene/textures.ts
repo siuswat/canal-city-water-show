@@ -1186,3 +1186,248 @@ export function createHkTowerFacadeTexture(
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * Grey-green square granite paver tiling for Tung Chung Citygate Outlets (Kinetica) dry-deck plaza.
+ */
+export function createTungChungPaverTexture(repeatX = 10, repeatY = 8): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#6f7774';
+  ctx.fillRect(0, 0, size, size);
+
+  const tiles = 4;
+  const step = size / tiles;
+  const shades = ['#7d8580', '#767f7a', '#838b86', '#727a76', '#7a827d'];
+
+  for (let gy = 0; gy < tiles; gy++) {
+    for (let gx = 0; gx < tiles; gx++) {
+      ctx.fillStyle = shades[(gx * 5 + gy * 3) % shades.length];
+      ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+
+      // Subtle wet stone mineral sheen across each slab
+      const grad = ctx.createLinearGradient(gx * step, gy * step, (gx + 1) * step, (gy + 1) * step);
+      grad.addColorStop(0, 'rgba(220, 232, 224, 0.08)');
+      grad.addColorStop(0.55, 'rgba(120, 130, 126, 0.0)');
+      grad.addColorStop(1, 'rgba(24, 30, 28, 0.12)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+    }
+  }
+
+  // Fine basalt/granite speckle
+  for (let i = 0; i < 4200; i++) {
+    const px = (i * 211 + 17) % size;
+    const py = (i * 349 + 53) % size;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(225,235,228,0.12)' : 'rgba(28,34,32,0.15)';
+    ctx.fillRect(px, py, (i % 2) + 1, 1);
+  }
+
+  // Crisp charcoal drainage grout grid
+  ctx.strokeStyle = 'rgba(24, 28, 26, 0.85)';
+  ctx.lineWidth = 4;
+  for (let i = 0; i <= tiles; i++) {
+    const p = i * step;
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Crisp circular Hong Kong MTR burgundy-red logo mounted on light-grey concrete station cladding.
+ */
+export function createMtrLogoTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#c9cdd0';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle architectural tile seams behind logo
+  ctx.strokeStyle = 'rgba(70, 76, 84, 0.28)';
+  ctx.lineWidth = 2;
+  for (let p = 0; p <= size; p += 64) {
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+    ctx.stroke();
+  }
+
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const r = size * 0.39;
+
+  // Burgundy-red MTR roundel disc
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#8b1d30';
+  ctx.fill();
+
+  // Subtle outer bevel ring
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#681423';
+  ctx.stroke();
+
+  // White MTR glyph: vertical center bar + opposing top/bottom curved arcs
+  ctx.strokeStyle = '#f8f8f8';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 30;
+
+  // Center vertical bar
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 0.66);
+  ctx.lineTo(cx, cy + r * 0.66);
+  ctx.stroke();
+
+  // Upper curve (smiling downward -> arch opening downward)
+  ctx.beginPath();
+  ctx.arc(cx, cy - r * 0.72, r * 0.46, Math.PI * 0.2, Math.PI * 0.8);
+  ctx.stroke();
+
+  // Lower curve (arch opening upward)
+  ctx.beginPath();
+  ctx.arc(cx, cy + r * 0.72, r * 0.46, Math.PI * 1.2, Math.PI * 1.8);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Pale mint-green reflective glass curtain-wall facade for Citygate Outlets mall wing.
+ */
+export function createCitygateGlassTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, w * 0.35, h);
+  grad.addColorStop(0, '#c6ded2');
+  grad.addColorStop(0.32, '#9fc4b4');
+  grad.addColorStop(0.68, '#b5d4c5');
+  grad.addColorStop(1, '#7ea896');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Diagonal sky reflection bands
+  ctx.fillStyle = 'rgba(240, 252, 246, 0.22)';
+  ctx.beginPath();
+  ctx.moveTo(0, 80);
+  ctx.lineTo(w * 0.45, 0);
+  ctx.lineTo(w * 0.68, 0);
+  ctx.lineTo(0, 220);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(225, 244, 236, 0.14)';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.2, h);
+  ctx.lineTo(w, h * 0.18);
+  ctx.lineTo(w, h * 0.42);
+  ctx.lineTo(w * 0.44, h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Horizontal subtle interior floor slabs
+  const rows = 4;
+  const rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    ctx.fillStyle = 'rgba(32, 48, 42, 0.26)';
+    ctx.fillRect(0, r * rh, w, 12);
+    // Warm recessed interior mall lighting strips behind glass
+    ctx.fillStyle = 'rgba(255, 236, 190, 0.18)';
+    ctx.fillRect(0, r * rh + rh * 0.56, w, 10);
+  }
+
+  // Dark anodized vertical mullions & horizontal transoms
+  const cols = 8;
+  const cw = w / cols;
+  ctx.fillStyle = '#252c2b';
+  for (let c = 0; c <= cols; c++) {
+    const x = c * cw;
+    ctx.fillRect(x - 3, 0, c % 2 === 0 ? 7 : 4, h);
+  }
+  for (let r = 0; r <= rows; r++) {
+    ctx.fillRect(0, r * rh - 3, w, 6);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Horizontal illuminated rooftop signage strip: "citygate outlets  東薈城名店倉".
+ */
+export function createCitygateSignTexture(): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#1b2128';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle top/bottom warm ochre trim matching newer Citygate extension wing
+  ctx.fillStyle = '#d49a38';
+  ctx.fillRect(0, 0, w, 8);
+  ctx.fillRect(0, h - 8, w, 8);
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+
+  // English wordmark
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 66px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('citygate', w * 0.25, h * 0.51);
+
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '500 58px "Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('outlets', w * 0.49, h * 0.51);
+
+  // Subtle divider
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.fillRect(w * 0.625, 38, 3, h - 76);
+
+  // Traditional Chinese name
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '600 54px "PingFang HK", "Noto Sans TC", system-ui, sans-serif';
+  ctx.fillText('東薈城名店倉', w * 0.805, h * 0.52);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
