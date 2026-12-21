@@ -961,6 +961,9 @@ export class ConsoleUI {
 
   private nudgeYouTubePlayIfWaiting(): void {
     if (this.currentMusicSource !== 'youtube' || !this.director.isRunning()) return;
+    if (getVenueById(this.selectedVenue).hasMusic === false || !this.director.getShow().youtubeId) {
+      return;
+    }
     const st = this.yt.getState();
     if (st === 'cued' || st === 'unstarted' || st === 'paused') {
       this.yt.play();
@@ -1193,6 +1196,7 @@ export class ConsoleUI {
     if (!hasMusic) {
       this.setMusicDockOpen(false);
       this.yt.pause();
+      this.audio.pauseAudioFile();
       this.audio.setExternalClockTime(null, false);
       this.audio.setSynthSilenced(true);
     }
@@ -1539,56 +1543,65 @@ export class ConsoleUI {
 
     // Real YouTube Playback Clock Synchronization
     if (this.currentMusicSource === 'youtube') {
+      const venueHasMusic = getVenueById(this.selectedVenue).hasMusic !== false;
       const show = this.director.getShow();
-      const st = this.yt.getState();
-      if (this.director.isRunning()) {
+      if (!venueHasMusic || !show.youtubeId) {
+        this.ytBufferingStallSec = 0;
+        this.audio.setExternalClockTime(null, false);
         if (this.yt.isActivelyPlaying()) {
-          this.ytBufferingStallSec = 0;
-          const ytNow = this.yt.getInterpolatedTime();
-          const trackTime = ytNow - show.youtubeStartSec;
-          this.audio.setExternalClockTime(trackTime, false);
-          this.ytStatusEl.textContent = `● Synced · ${this.formatAudioTime(ytNow)} / ${this.formatAudioTime(this.yt.getDuration())}`;
-        } else if (st === 'unavailable') {
-          this.ytBufferingStallSec = 0;
-          this.audio.setExternalClockTime(null, false);
-          this.ytStatusEl.textContent = 'YouTube unavailable here · Running internal beat clock';
-        } else if (st === 'ended') {
-          this.ytBufferingStallSec = 0;
-          const dur = this.yt.getDuration();
-          const fallbackEnd = show.totalBeats * (60 / show.bpm) + show.youtubeStartSec + 2;
-          this.audio.setExternalClockTime((dur > 0 ? dur : fallbackEnd) - show.youtubeStartSec, false);
-        } else if (st === 'buffering' || st === 'playing') {
-          this.ytBufferingStallSec += dt;
-          if (this.ytBufferingStallSec >= 3.5) {
+          this.yt.pause();
+        }
+      } else {
+        const st = this.yt.getState();
+        if (this.director.isRunning()) {
+          if (this.yt.isActivelyPlaying()) {
+            this.ytBufferingStallSec = 0;
+            const ytNow = this.yt.getInterpolatedTime();
+            const trackTime = ytNow - show.youtubeStartSec;
+            this.audio.setExternalClockTime(trackTime, false);
+            this.ytStatusEl.textContent = `● Synced · ${this.formatAudioTime(ytNow)} / ${this.formatAudioTime(this.yt.getDuration())}`;
+          } else if (st === 'unavailable') {
+            this.ytBufferingStallSec = 0;
             this.audio.setExternalClockTime(null, false);
-            this.ytStatusEl.textContent = 'YouTube stream blocked · Running internal beat clock';
+            this.ytStatusEl.textContent = 'YouTube unavailable here · Running internal beat clock';
+          } else if (st === 'ended') {
+            this.ytBufferingStallSec = 0;
+            const dur = this.yt.getDuration();
+            const fallbackEnd = show.totalBeats * (60 / show.bpm) + show.youtubeStartSec + 2;
+            this.audio.setExternalClockTime((dur > 0 ? dur : fallbackEnd) - show.youtubeStartSec, false);
+          } else if (st === 'buffering' || st === 'playing') {
+            this.ytBufferingStallSec += dt;
+            if (this.ytBufferingStallSec >= 3.5) {
+              this.audio.setExternalClockTime(null, false);
+              this.ytStatusEl.textContent = 'YouTube stream blocked · Running internal beat clock';
+            } else {
+              const rawSec = this.yt.getCurrentTime();
+              const trackTime = this.yt.hasUserPlayedOnce()
+                ? rawSec - show.youtubeStartSec
+                : Math.max(0, rawSec - show.youtubeStartSec);
+              this.audio.setExternalClockTime(trackTime, true);
+              this.ytStatusEl.textContent = 'Buffering YouTube track…';
+            }
           } else {
+            this.ytBufferingStallSec = 0;
             const rawSec = this.yt.getCurrentTime();
             const trackTime = this.yt.hasUserPlayedOnce()
               ? rawSec - show.youtubeStartSec
               : Math.max(0, rawSec - show.youtubeStartSec);
             this.audio.setExternalClockTime(trackTime, true);
-            this.ytStatusEl.textContent = 'Buffering YouTube track…';
+            this.ytStatusEl.textContent =
+              st === 'paused'
+                ? 'Paused · Click ▶ in video or press 1–0'
+                : 'Waiting · Click ▶ in video (or choose Offline Synth)';
           }
         } else {
           this.ytBufferingStallSec = 0;
-          const rawSec = this.yt.getCurrentTime();
-          const trackTime = this.yt.hasUserPlayedOnce()
-            ? rawSec - show.youtubeStartSec
-            : Math.max(0, rawSec - show.youtubeStartSec);
-          this.audio.setExternalClockTime(trackTime, true);
+          this.audio.setExternalClockTime(null, false);
           this.ytStatusEl.textContent =
-            st === 'paused'
-              ? 'Paused · Click ▶ in video or press 1–0'
-              : 'Waiting · Click ▶ in video (or choose Offline Synth)';
+            st === 'playing'
+              ? `● Playing · ${this.formatAudioTime(this.yt.getCurrentTime())}`
+              : 'Ready · Real YouTube Track';
         }
-      } else {
-        this.ytBufferingStallSec = 0;
-        this.audio.setExternalClockTime(null, false);
-        this.ytStatusEl.textContent =
-          st === 'playing'
-            ? `● Playing · ${this.formatAudioTime(this.yt.getCurrentTime())}`
-            : 'Ready · Real YouTube Track';
       }
     }
 
