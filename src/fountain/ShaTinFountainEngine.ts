@@ -271,12 +271,16 @@ export class ShaTinFountainEngine {
       uniforms: {
         uTime: { value: 0 },
         uDayFactor: { value: 0 },
+        uRefractMap: { value: null as THREE.Texture | null },
+        uHasRefract: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         attribute float aSeed;
         varying vec2 vUv;
         varying vec3 vColor;
         varying float vSeed;
+        varying vec3 vWorldNormal;
+        varying vec4 vClipPos;
         void main() {
           vUv = uv;
           #ifdef USE_INSTANCING_COLOR
@@ -285,16 +289,22 @@ export class ShaTinFountainEngine {
             vColor = vec3(1.0);
           #endif
           vSeed = aSeed;
+          vWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
           vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mvPos;
+          vClipPos = projectionMatrix * mvPos;
+          gl_Position = vClipPos;
         }
       `,
       fragmentShader: /* glsl */ `
         uniform float uTime;
         uniform float uDayFactor;
+        uniform sampler2D uRefractMap;
+        uniform float uHasRefract;
         varying vec2 vUv;
         varying vec3 vColor;
         varying float vSeed;
+        varying vec3 vWorldNormal;
+        varying vec4 vClipPos;
         void main() {
           // Upward-flowing beaded crystal droplets & lacy aerated foam shimmer
           float flow1 = sin(vUv.y * 32.0 - uTime * 21.0 + vSeed * 4.0);
@@ -310,9 +320,20 @@ export class ShaTinFountainEngine {
           vec3 crestWhite = vec3(0.92, 0.96, 1.0);
           vec3 col = mix(crestWhite, vColor, ledZone) * (0.86 + 0.24 * droplets);
 
+          if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+            vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+            vec3 N = normalize(vWorldNormal);
+            vec2 disp = N.xy * (0.02 + 0.01 * droplets);
+            vec3 bg;
+            bg.r = texture2D(uRefractMap, clamp(suv + disp + vec2(0.003, 0.0), 0.002, 0.998)).r;
+            bg.g = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).g;
+            bg.b = texture2D(uRefractMap, clamp(suv + disp - vec2(0.003, 0.0), 0.002, 0.998)).b;
+            col = mix(bg * mix(vColor * 0.65 + vec3(0.35), vec3(0.9, 0.96, 1.0), uDayFactor), col, 0.68);
+          }
+
           // Gentle luminance cap prevents bloom from washing neon colors to white
           col = min(col, vec3(0.94));
-          float alpha = droplets * topFade * baseFade * mix(0.82, 0.62, uDayFactor);
+          float alpha = droplets * topFade * baseFade * mix(0.84, 0.66, uDayFactor);
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -508,12 +529,16 @@ export class ShaTinFountainEngine {
         uDayFactor: { value: 0 },
         uColorA: { value: new THREE.Color('#c8f4ff') },
         uColorB: { value: new THREE.Color('#ff8cd8') },
+        uRefractMap: { value: null as THREE.Texture | null },
+        uHasRefract: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vLocal;
+        varying vec4 vClipPos;
         void main() {
           vLocal = position.xy;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vClipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = vClipPos;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -522,7 +547,10 @@ export class ShaTinFountainEngine {
         uniform float uDayFactor;
         uniform vec3 uColorA;
         uniform vec3 uColorB;
+        uniform sampler2D uRefractMap;
+        uniform float uHasRefract;
         varying vec2 vLocal;
+        varying vec4 vClipPos;
 
         void main() {
           if (uIntensity <= 0.01) discard;
@@ -545,8 +573,15 @@ export class ShaTinFountainEngine {
           vec3 col = mix(mistWhite, tint, mix(0.42, 0.12, uDayFactor));
           col = mix(col, vec3(0.95, 0.98, 1.0), baseCore * 0.6);
 
-          float alpha = silk1 * silk2 * veil * rimSoft * radialCut * horizEdge * uIntensity * mix(0.32, 0.42, uDayFactor);
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.54));
+          if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+            vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+            vec2 disp = vec2(cos(ang), sin(ang)) * (silk1 - 0.88) * 0.09;
+            vec3 bg = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).rgb;
+            col = mix(bg * 0.95 + tint * 0.25, col, 0.56 + baseCore * 0.28);
+          }
+
+          float alpha = silk1 * silk2 * veil * rimSoft * radialCut * horizEdge * uIntensity * mix(0.36, 0.44, uDayFactor);
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.56));
         }
       `,
     });
@@ -1006,6 +1041,13 @@ export class ShaTinFountainEngine {
       this.particleMat.blending = blend;
       this.particleMat.needsUpdate = true;
     }
+  }
+
+  setRefractTexture(tex: THREE.Texture): void {
+    this.jetMat.uniforms.uRefractMap.value = tex;
+    this.jetMat.uniforms.uHasRefract.value = 1.0;
+    this.waterFanMat.uniforms.uRefractMap.value = tex;
+    this.waterFanMat.uniforms.uHasRefract.value = 1.0;
   }
 
   setMasterPressure(val: number): void {

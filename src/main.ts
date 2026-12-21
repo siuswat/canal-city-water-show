@@ -129,6 +129,7 @@ function main(): void {
   // Real-time planar mirror reflection + background refraction passes (512×512)
   const waterOptics = new WaterOpticsPass(512);
   env.setOptics(waterOptics.reflectTexture, waterOptics.reflectMatrix);
+  fountain.setOptics(waterOptics.reflectTexture, waterOptics.reflectMatrix);
   fountain.setRefractTexture(waterOptics.refractTexture);
 
   let ui: ConsoleUI;
@@ -380,7 +381,7 @@ function main(): void {
       scene,
       camera,
       env.getWaterPlaneY(),
-      env.getOpticsHiddenMeshes(),
+      [...env.getOpticsHiddenMeshes(), ...fountain.getReflectHiddenObjects()],
       fountain.getActiveEngineGroups()
     );
 

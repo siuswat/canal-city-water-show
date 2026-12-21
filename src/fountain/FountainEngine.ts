@@ -2244,8 +2244,19 @@ export class FountainEngine {
       m.uniforms.uRefractMap.value = tex;
       m.uniforms.uHasRefract.value = 1.0;
     }
+    this.shatinEngine.setRefractTexture(tex);
+    this.tungChungEngine.setRefractTexture(tex);
+    this.tatTungEngine.setRefractTexture(tex);
     this.neyagawaEngine.setRefractTexture(tex);
     this.ogimachiEngine.setRefractTexture(tex);
+  }
+
+  setOptics(reflectTex: THREE.Texture, reflectMatrix: THREE.Matrix4): void {
+    this.tatTungEngine.setOptics(reflectTex, reflectMatrix);
+  }
+
+  getReflectHiddenObjects(): THREE.Object3D[] {
+    return this.tatTungEngine.getReflectHiddenObjects();
   }
 
   getActiveEngineGroups(): THREE.Object3D[] {

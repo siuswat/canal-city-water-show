@@ -1033,7 +1033,7 @@ export class CanalCityEnvironment {
       // Thin glossy wet sheen fitted strictly inside the 19.2m × 14.4m (16×12 tile) Kinetica grid
       this.waterSurface.mesh.position.set(0, 0.012, 0);
       this.waterSurface.mesh.scale.set(0.2, 1, 0.554);
-      this.waterSurface.setOpacityScale(0.26);
+      this.waterSurface.setOpacityScale(0.42);
     }
 
     this.applyTimeOfDay(this.dayFactor);
@@ -1249,7 +1249,7 @@ export class CanalCityEnvironment {
   }
 
   getWaterPlaneY(): number {
-    if (this.venue === 'tat-tung') return 0.62;
+    if (this.venue === 'tat-tung') return 0.42;
     if (this.venue === 'neyagawa') return -0.04;
     if (this.venue === 'ogimachi') return 0.01;
     return 0.0;

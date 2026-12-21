@@ -202,12 +202,15 @@ export class TungChungFountainEngine {
       uniforms: {
         uTime: { value: 0 },
         uDayFactor: { value: 1.0 },
+        uRefractMap: { value: null as THREE.Texture | null },
+        uHasRefract: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         varying vec3 vColor;
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
+        varying vec4 vClipPos;
         void main() {
           vUv = uv;
           #ifdef USE_INSTANCING_COLOR
@@ -218,16 +221,20 @@ export class TungChungFountainEngine {
           vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
           vWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          vClipPos = projectionMatrix * viewMatrix * wp;
+          gl_Position = vClipPos;
         }
       `,
       fragmentShader: /* glsl */ `
         uniform float uTime;
         uniform float uDayFactor;
+        uniform sampler2D uRefractMap;
+        uniform float uHasRefract;
         varying vec2 vUv;
         varying vec3 vColor;
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
+        varying vec4 vClipPos;
         void main() {
           float ripple = 0.72 + 0.28 * sin(vUv.y * 30.0 - uTime * 17.0);
           float streak = 0.8 + 0.2 * sin(vUv.x * 18.84955 + vUv.y * 10.0 - uTime * 6.5);
@@ -242,7 +249,7 @@ export class TungChungFountainEngine {
           float scatter = pow(max(0.0, dot(V, -sunDir)), 2.4) * 0.28 * uDayFactor;
           float spec = pow(max(abs(dot(N, normalize(sunDir + V))), 0.0), 48.0) * 0.55 * uDayFactor;
 
-          float alpha = tipFade * baseFade * mix(0.86, 0.76, uDayFactor) * mix(0.68, 1.0, fresnel) * ripple * streak;
+          float alpha = tipFade * baseFade * mix(0.86, 0.78, uDayFactor) * mix(0.68, 1.0, fresnel) * ripple * streak;
           // Daytime: refracted pale-sky core + crisp crystalline rim + subtle iridescent crest shimmer
           float ledGrad = smoothstep(0.92, 0.0, vUv.y);
           vec3 nightCol = mix(vec3(0.9, 0.96, 1.0), vColor * 1.15, 0.4 + 0.6 * ledGrad);
@@ -251,6 +258,17 @@ export class TungChungFountainEngine {
           vec3 prism = 0.5 + 0.5 * cos(vUv.y * 14.0 + uTime * 2.0 + vec3(0.0, 2.094, 4.188));
           vec3 dayCol = mix(dayCore, prism, prismMask) + vec3(spec);
           vec3 finalCol = mix(nightCol, dayCol, uDayFactor * 0.88);
+
+          if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+            vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+            vec2 disp = N.xy * (0.024 + 0.01 * ripple);
+            vec3 bg;
+            bg.r = texture2D(uRefractMap, clamp(suv + disp + vec2(0.003, 0.0), 0.002, 0.998)).r;
+            bg.g = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).g;
+            bg.b = texture2D(uRefractMap, clamp(suv + disp - vec2(0.003, 0.0), 0.002, 0.998)).b;
+            finalCol = mix(bg * vec3(0.92, 0.97, 1.0), finalCol, clamp(fresnel * 0.72 + 0.38, 0.0, 1.0));
+          }
+
           gl_FragColor = vec4(finalCol, alpha);
         }
       `,
@@ -493,6 +511,11 @@ export class TungChungFountainEngine {
       this.particleMat.blending = blend;
       this.particleMat.needsUpdate = true;
     }
+  }
+
+  setRefractTexture(tex: THREE.Texture): void {
+    this.jetMat.uniforms.uRefractMap.value = tex;
+    this.jetMat.uniforms.uHasRefract.value = 1.0;
   }
 
   setMasterPressure(val: number): void {

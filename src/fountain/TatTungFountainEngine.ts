@@ -122,12 +122,18 @@ export class TatTungFountainEngine {
         uGlowColor: { value: new THREE.Color('#f4c77b') },
         uGlowIntensity: { value: 0.4 },
         uRipples: { value: this.ripples },
+        uReflectMap: { value: null as THREE.Texture | null },
+        uReflectMatrix: { value: new THREE.Matrix4() },
+        uHasReflect: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
+        uniform mat4 uReflectMatrix;
         varying vec3 vWorldPos;
+        varying vec4 vReflectUv;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
+          vReflectUv = uReflectMatrix * wp;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
@@ -137,7 +143,34 @@ export class TatTungFountainEngine {
         uniform vec3 uGlowColor;
         uniform float uGlowIntensity;
         uniform vec4 uRipples[${MAX_RIPPLES}];
+        uniform sampler2D uReflectMap;
+        uniform float uHasReflect;
         varying vec3 vWorldPos;
+        varying vec4 vReflectUv;
+
+        vec2 hash2(vec2 p) {
+          p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+          return fract(sin(p) * 43758.5453);
+        }
+
+        float voronoiCaustic(vec2 x, float t) {
+          vec2 n = floor(x);
+          vec2 f = fract(x);
+          float m1 = 8.0;
+          float m2 = 8.0;
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec2 g = vec2(float(i), float(j));
+              vec2 o = hash2(n + g);
+              o = 0.5 + 0.45 * sin(t + 6.2831 * o);
+              vec2 r = g + o - f;
+              float d = dot(r, r);
+              if (d < m1) { m2 = m1; m1 = d; }
+              else if (d < m2) { m2 = d; }
+            }
+          }
+          return smoothstep(0.28, 0.0, sqrt(m2) - sqrt(m1));
+        }
 
         void main() {
           vec2 p = vWorldPos.xz;
@@ -166,12 +199,23 @@ export class TatTungFountainEngine {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float fres = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.0);
 
-          vec3 dayBase = vec3(0.24, 0.28, 0.22); // olive-slate park reflecting pool
+          vec3 dayBase = vec3(0.24, 0.29, 0.23); // olive-slate park reflecting pool
           vec3 nightBase = vec3(0.05, 0.08, 0.07);
           vec3 base = mix(nightBase, dayBase, uDayFactor);
 
-          vec3 skyRefl = mix(vec3(0.12, 0.17, 0.24), vec3(0.72, 0.78, 0.76), uDayFactor);
-          vec3 col = mix(base, skyRefl, clamp(fres * 0.72 + 0.18, 0.0, 0.85));
+          // Dual-layer Voronoi caustics projected across the shallow sandstone basin floor
+          float c1 = voronoiCaustic(p * 1.15 + vec2(uTime * 0.08, -uTime * 0.05), uTime * 1.25);
+          float c2 = voronoiCaustic(p * 1.85 - vec2(uTime * 0.06, uTime * 0.07), uTime * 1.65);
+          float caustics = pow(c1 * 0.6 + c2 * 0.45, 1.85);
+          base += caustics * mix(vec3(0.1, 0.22, 0.18), vec3(0.32, 0.42, 0.36), uDayFactor);
+
+          vec3 reflCol = mix(vec3(0.12, 0.17, 0.24), vec3(0.72, 0.78, 0.76), uDayFactor);
+          if (uHasReflect > 0.5 && vReflectUv.w > 0.001) {
+            vec2 ruv = vReflectUv.xy / vReflectUv.w + vec2(-dx, dz) * 0.055;
+            vec3 planar = texture2D(uReflectMap, clamp(ruv, 0.002, 0.998)).rgb;
+            reflCol = mix(reflCol, planar, 0.84);
+          }
+          vec3 col = mix(base, reflCol, clamp(fres * 0.78 + 0.18, 0.0, 0.88));
 
           // Soft warm underwater garden glow at dusk/night
           float nightAmt = 1.0 - uDayFactor;
@@ -182,7 +226,7 @@ export class TatTungFountainEngine {
           float crest = smoothstep(0.04, 0.11, abs(dx) + abs(dz));
           col += vec3(0.86, 0.92, 0.9) * crest * mix(0.22, 0.32, uDayFactor);
 
-          float alpha = mix(0.82, 0.74, uDayFactor);
+          float alpha = mix(0.86, 0.78, uDayFactor);
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -225,12 +269,18 @@ export class TatTungFountainEngine {
         uColor: { value: new THREE.Color('#fff2d6') },
         uDayFactor: { value: 1.0 },
         uAlpha: { value: 0.85 },
+        uRefractMap: { value: null as THREE.Texture | null },
+        uHasRefract: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
+        varying vec3 vWorldNormal;
+        varying vec4 vClipPos;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vClipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = vClipPos;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -238,7 +288,11 @@ export class TatTungFountainEngine {
         uniform vec3 uColor;
         uniform float uDayFactor;
         uniform float uAlpha;
+        uniform sampler2D uRefractMap;
+        uniform float uHasRefract;
         varying vec2 vUv;
+        varying vec3 vWorldNormal;
+        varying vec4 vClipPos;
         void main() {
           // Frothy aerated white mushroom-crest texture
           float froth = 0.62 + 0.38 * sin(vUv.y * 28.0 - uTime * 15.0 + vUv.x * 16.0);
@@ -248,7 +302,14 @@ export class TatTungFountainEngine {
           float alpha = uAlpha * topFade * botFade * froth * streak;
           vec3 dayCol = mix(vec3(0.84, 0.9, 0.9), vec3(0.99, 1.0, 1.0), froth);
           vec3 nightCol = mix(vec3(0.88, 0.94, 0.95), uColor * 1.15, 0.48 + 0.4 * (1.0 - vUv.y));
-          gl_FragColor = vec4(mix(nightCol, dayCol, uDayFactor * 0.88), alpha);
+          vec3 col = mix(nightCol, dayCol, uDayFactor * 0.88);
+          if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+            vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+            vec2 disp = normalize(vWorldNormal).xy * 0.022;
+            vec3 bg = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).rgb;
+            col = mix(bg * vec3(0.92, 0.97, 0.96), col, 0.62);
+          }
+          gl_FragColor = vec4(col, alpha);
         }
       `,
     });
@@ -340,12 +401,18 @@ export class TatTungFountainEngine {
         uColor: { value: new THREE.Color('#fff2d6') },
         uDayFactor: { value: 1.0 },
         uAlpha: { value: 0.72 },
+        uRefractMap: { value: null as THREE.Texture | null },
+        uHasRefract: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
+        varying vec3 vWorldNormal;
+        varying vec4 vClipPos;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vClipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = vClipPos;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -353,7 +420,11 @@ export class TatTungFountainEngine {
         uniform vec3 uColor;
         uniform float uDayFactor;
         uniform float uAlpha;
+        uniform sampler2D uRefractMap;
+        uniform float uHasRefract;
         varying vec2 vUv;
+        varying vec3 vWorldNormal;
+        varying vec4 vClipPos;
         void main() {
           float ribs = 0.65 + 0.35 * sin(vUv.x * 50.265 + vUv.y * 8.0);
           float flow = 0.7 + 0.3 * sin(vUv.y * 22.0 - uTime * 11.0);
@@ -362,7 +433,14 @@ export class TatTungFountainEngine {
           float alpha = uAlpha * ribs * flow * rimFade * stemFade;
           vec3 dayCol = mix(vec3(0.84, 0.9, 0.9), vec3(0.99, 1.0, 1.0), ribs);
           vec3 nightCol = mix(vec3(0.85, 0.92, 0.92), uColor * 1.15, 0.55);
-          gl_FragColor = vec4(mix(nightCol, dayCol, uDayFactor * 0.85), alpha);
+          vec3 col = mix(nightCol, dayCol, uDayFactor * 0.85);
+          if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+            vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+            vec2 disp = normalize(vWorldNormal).xy * 0.028;
+            vec3 bg = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).rgb;
+            col = mix(bg * vec3(0.93, 0.97, 0.96), col, 0.58);
+          }
+          gl_FragColor = vec4(col, alpha);
         }
       `,
     });
@@ -480,6 +558,25 @@ export class TatTungFountainEngine {
   // --- Shared Control API ---
   setDayFactor(df: number): void {
     this.dayFactor = df;
+  }
+
+  setOptics(reflectTex: THREE.Texture, reflectMatrix: THREE.Matrix4): void {
+    this.pondMat.uniforms.uReflectMap.value = reflectTex;
+    this.pondMat.uniforms.uReflectMatrix.value = reflectMatrix;
+    this.pondMat.uniforms.uHasReflect.value = 1.0;
+  }
+
+  setRefractTexture(tex: THREE.Texture): void {
+    for (const b of this.bubblers) {
+      b.plumeMat.uniforms.uRefractMap.value = tex;
+      b.plumeMat.uniforms.uHasRefract.value = 1.0;
+    }
+    this.gobletMat.uniforms.uRefractMap.value = tex;
+    this.gobletMat.uniforms.uHasRefract.value = 1.0;
+  }
+
+  getReflectHiddenObjects(): THREE.Object3D[] {
+    return [this.mainWaterMesh, this.alcoveWaterMesh];
   }
 
   setMasterPressure(val: number): void {
