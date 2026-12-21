@@ -53,11 +53,16 @@ export class WaterSurface {
         uBankIntensity: { value: this.bankIntensity },
         uPanoramaTint: { value: new THREE.Color('#38d4e8') },
         uOpacityScale: { value: 1.0 },
+        uReflectMap: { value: null as THREE.Texture | null },
+        uReflectMatrix: { value: new THREE.Matrix4() },
+        uHasReflect: { value: 0.0 },
       },
       vertexShader: /* glsl */ `
         uniform float uTime;
+        uniform mat4 uReflectMatrix;
         varying vec3 vWorldPos;
         varying vec2 vUv;
+        varying vec4 vReflectUv;
 
         void main() {
           vUv = uv;
@@ -68,6 +73,7 @@ export class WaterSurface {
           pos.y += wave;
           vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
           vWorldPos = worldPosition.xyz;
+          vReflectUv = uReflectMatrix * worldPosition;
           gl_Position = projectionMatrix * viewMatrix * worldPosition;
         }
       `,
@@ -84,9 +90,12 @@ export class WaterSurface {
         uniform float uBankIntensity[10];
         uniform vec3 uPanoramaTint;
         uniform float uOpacityScale;
+        uniform sampler2D uReflectMap;
+        uniform float uHasReflect;
 
         varying vec3 vWorldPos;
         varying vec2 vUv;
+        varying vec4 vReflectUv;
 
         // Multi-directional capillary wave height & gradient
         vec3 evaluateWaves(vec2 p, float t) {
@@ -199,7 +208,16 @@ export class WaterSurface {
           float panoProx = exp(-pow((vWorldPos.z + 9.5) * 0.12, 2.0)) * exp(-pow(vWorldPos.x * 0.045, 2.0));
           vec3 panoRefl = uPanoramaTint * panoProx * (0.36 - uDayFactor * 0.24);
 
-          vec3 color = mix(waterBase, reflSky + canyonWarm + panoRefl, fresnel);
+          vec3 reflTotal = reflSky + canyonWarm + panoRefl;
+          if (uHasReflect > 0.5 && vReflectUv.w > 0.001) {
+            vec2 reflUv = vReflectUv.xy / vReflectUv.w;
+            reflUv += vec2(-wData.x, wData.y) * 0.045;
+            reflUv = clamp(reflUv, 0.002, 0.998);
+            vec3 planarCol = texture2D(uReflectMap, reflUv).rgb;
+            reflTotal = mix(reflTotal, planarCol, 0.78) + panoRefl * 0.28;
+          }
+
+          vec3 color = mix(waterBase, reflTotal, fresnel);
 
           // Dual-lobe sun/overhead specular glints (sharp sparkle + silky sheen)
           vec3 L = normalize(uSunPos - vWorldPos);
@@ -269,6 +287,12 @@ export class WaterSurface {
 
   setOpacityScale(scale: number): void {
     this.material.uniforms.uOpacityScale.value = scale;
+  }
+
+  setOptics(reflectTex: THREE.Texture, reflectMatrix: THREE.Matrix4): void {
+    this.material.uniforms.uReflectMap.value = reflectTex;
+    this.material.uniforms.uReflectMatrix.value = reflectMatrix;
+    this.material.uniforms.uHasReflect.value = 1.0;
   }
 
   setEnvironment(dayFactor: number, horizon: THREE.Color, zenith: THREE.Color, sunColor: THREE.Color): void {

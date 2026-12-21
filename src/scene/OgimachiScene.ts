@@ -207,6 +207,8 @@ export class OgimachiScene {
   private readonly disposables: { dispose: () => void }[] = [];
 
   private basinWaterMat!: THREE.ShaderMaterial;
+  private wetDeckMat!: THREE.ShaderMaterial;
+  private readonly reflectMeshes: THREE.Object3D[] = [];
   private benchLedMat!: THREE.MeshBasicMaterial;
   private globeLampMat!: THREE.MeshStandardMaterial;
   private bollardMat!: THREE.MeshBasicMaterial;
@@ -324,6 +326,101 @@ export class OgimachiScene {
     deckMesh.position.set(0, 0.0, 0);
     this.group.add(deckMesh);
 
+    // Dynamic wet-deck splash puddle film that spreads & glistens with planar reflections as water fires
+    this.wetDeckMat = this.track(
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: { value: 0 },
+          uFlow: { value: 0 },
+          uDayFactor: { value: 1.0 },
+          uReflectMap: { value: null as THREE.Texture | null },
+          uReflectMatrix: { value: new THREE.Matrix4() },
+          uHasReflect: { value: 0.0 },
+        },
+        vertexShader: /* glsl */ `
+          uniform mat4 uReflectMatrix;
+          varying vec3 vWorldPos;
+          varying vec4 vReflectUv;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vReflectUv = uReflectMatrix * wp;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform float uFlow;
+          uniform float uDayFactor;
+          uniform sampler2D uReflectMap;
+          uniform float uHasReflect;
+          varying vec3 vWorldPos;
+          varying vec4 vReflectUv;
+
+          float hash21(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+          }
+
+          float vnoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            float a = hash21(i);
+            float b = hash21(i + vec2(1.0, 0.0));
+            float c = hash21(i + vec2(0.0, 1.0));
+            float d = hash21(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+          }
+
+          void main() {
+            vec2 p = vWorldPos.xz;
+            // Organic puddle mask clustered around nozzle rows & center mist lane
+            float n = vnoise(p * 0.65) * 0.6 + vnoise(p * 1.45 + vec2(2.3, -1.7)) * 0.4;
+            float rowBias = exp(-pow(abs(abs(p.y) - 1.85) * 0.9, 2.0)) * 0.35 + exp(-pow(p.y * 0.85, 2.0)) * 0.25;
+            float xBias = smoothstep(7.4, 5.2, abs(p.x));
+            float wetness = clamp((0.18 + uFlow * 0.72) * (n * 0.75 + rowBias) * xBias, 0.0, 1.0);
+            float puddleMask = smoothstep(0.18, 0.56, wetness);
+            if (puddleMask < 0.01) discard;
+
+            // Concentric splash micro-ripples around the two nozzle rows
+            float rA = sin(length(p - vec2(-2.4, 1.85)) * 10.0 - uTime * 7.5);
+            float rB = sin(length(p - vec2(2.4, -1.85)) * 10.0 - uTime * 7.0);
+            float rC = sin(length(p) * 8.0 - uTime * 6.0);
+            vec2 rippleGrad = vec2(rA + rC * 0.5, rB - rC * 0.5) * 0.012 * (0.25 + uFlow * 0.75);
+
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float fresnel = pow(max(1.0 - max(V.y, 0.0), 0.0), 2.8);
+            fresnel = clamp(fresnel * 0.82 + 0.18, 0.0, 1.0);
+
+            vec3 reflCol = mix(vec3(0.16, 0.24, 0.38), vec3(0.68, 0.82, 0.96), uDayFactor);
+            if (uHasReflect > 0.5 && vReflectUv.w > 0.001) {
+              vec2 ruv = clamp(vReflectUv.xy / vReflectUv.w + rippleGrad, 0.002, 0.998);
+              reflCol = texture2D(uReflectMap, ruv).rgb;
+            }
+
+            // Subtle darkening where permeable concrete is wet + sharp reflected sky/jets/trees
+            vec3 wetTint = mix(vec3(0.14, 0.16, 0.18), vec3(0.55, 0.52, 0.4), uDayFactor);
+            vec3 col = mix(wetTint, reflCol, fresnel);
+            float rimSparkle = pow(max(0.0, rA * rB), 4.0) * uFlow * 0.28 * uDayFactor;
+            col += vec3(rimSparkle);
+
+            float alpha = puddleMask * mix(0.62, 0.48, uDayFactor) * fresnel + puddleMask * 0.14;
+            gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.72));
+          }
+        `,
+      })
+    );
+    const wetDeckMesh = new THREE.Mesh(this.track(new THREE.ShapeGeometry(deckShape, 48)), this.wetDeckMat);
+    wetDeckMesh.rotation.x = -Math.PI / 2;
+    wetDeckMesh.position.set(0, 0.004, 0);
+    this.group.add(wetDeckMesh);
+    this.reflectMeshes.push(wetDeckMesh);
+
     // 4. Rough-cut natural stone low curb around the splash pad perimeter
     const stoneColors = ['#b4a892', '#a59a84', '#c2b69e', '#9c927d'];
     const stoneMats = stoneColors.map((c) =>
@@ -369,7 +466,7 @@ export class OgimachiScene {
     bed.position.set(basinX, -0.02, basinZ);
     this.group.add(bed);
 
-    // Animated Voronoi caustic water surface shared by basin & stream
+    // Animated Voronoi caustic + planar-reflection water surface shared by basin & stream
     this.basinWaterMat = this.track(
       new THREE.ShaderMaterial({
         transparent: true,
@@ -379,14 +476,20 @@ export class OgimachiScene {
           uFlow: { value: 0 },
           uDayFactor: { value: 1.0 },
           uGlowColor: { value: new THREE.Color('#2d7dff') },
+          uReflectMap: { value: null as THREE.Texture | null },
+          uReflectMatrix: { value: new THREE.Matrix4() },
+          uHasReflect: { value: 0.0 },
         },
         vertexShader: /* glsl */ `
+          uniform mat4 uReflectMatrix;
           varying vec2 vUv;
           varying vec3 vWorldPos;
+          varying vec4 vReflectUv;
           void main() {
             vUv = uv;
             vec4 wp = modelMatrix * vec4(position, 1.0);
             vWorldPos = wp.xyz;
+            vReflectUv = uReflectMatrix * wp;
             gl_Position = projectionMatrix * viewMatrix * wp;
           }
         `,
@@ -395,8 +498,11 @@ export class OgimachiScene {
           uniform float uFlow;
           uniform float uDayFactor;
           uniform vec3 uGlowColor;
+          uniform sampler2D uReflectMap;
+          uniform float uHasReflect;
           varying vec2 vUv;
           varying vec3 vWorldPos;
+          varying vec4 vReflectUv;
 
           vec2 hash2(vec2 p) {
             p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
@@ -430,7 +536,16 @@ export class OgimachiScene {
             vec3 dayCol = vec3(0.18, 0.56, 0.72) + vec3(0.38, 0.5, 0.54) * caustics;
             vec3 nightCol = mix(vec3(0.04, 0.1, 0.2), uGlowColor, 0.35 + uFlow * 0.45) + uGlowColor * caustics * (0.55 + uFlow * 0.6);
             vec3 col = mix(nightCol, dayCol, uDayFactor);
-            gl_FragColor = vec4(col, mix(0.86, 0.78, uDayFactor));
+
+            if (uHasReflect > 0.5 && vReflectUv.w > 0.001) {
+              vec3 V = normalize(cameraPosition - vWorldPos);
+              float fresnel = pow(max(1.0 - max(V.y, 0.0), 0.0), 3.0);
+              vec2 ripple = vec2(sin(vWorldPos.x * 3.5 + uTime * 2.6), cos(vWorldPos.z * 3.5 - uTime * 2.2)) * 0.018;
+              vec2 ruv = clamp(vReflectUv.xy / vReflectUv.w + ripple, 0.002, 0.998);
+              vec3 refl = texture2D(uReflectMap, ruv).rgb;
+              col = mix(col, refl, clamp(0.16 + fresnel * 0.68, 0.0, 0.78));
+            }
+            gl_FragColor = vec4(col, mix(0.88, 0.8, uDayFactor));
           }
         `,
       })
@@ -440,6 +555,7 @@ export class OgimachiScene {
     basinWater.rotation.x = -Math.PI / 2;
     basinWater.position.set(basinX, 0.16, basinZ);
     this.group.add(basinWater);
+    this.reflectMeshes.push(basinWater);
 
     // Boulder ring around the headwater basin
     const boulderMatA = this.track(new THREE.MeshStandardMaterial({ color: '#7a756b', roughness: 0.9, flatShading: true }));
@@ -551,6 +667,7 @@ export class OgimachiScene {
     streamGeo.computeVertexNormals();
     const streamMesh = new THREE.Mesh(streamGeo, this.basinWaterMat);
     this.group.add(streamMesh);
+    this.reflectMeshes.push(streamMesh);
 
     // Stream bank cobbles
     const cobbleGeo = this.track(new THREE.DodecahedronGeometry(0.32, 0));
@@ -1022,10 +1139,24 @@ export class OgimachiScene {
     this.group.add(grassMesh);
   }
 
+  setOptics(reflectTex: THREE.Texture, reflectMatrix: THREE.Matrix4): void {
+    this.basinWaterMat.uniforms.uReflectMap.value = reflectTex;
+    this.basinWaterMat.uniforms.uReflectMatrix.value = reflectMatrix;
+    this.basinWaterMat.uniforms.uHasReflect.value = 1.0;
+    this.wetDeckMat.uniforms.uReflectMap.value = reflectTex;
+    this.wetDeckMat.uniforms.uReflectMatrix.value = reflectMatrix;
+    this.wetDeckMat.uniforms.uHasReflect.value = 1.0;
+  }
+
+  getReflectHiddenObjects(): THREE.Object3D[] {
+    return this.reflectMeshes;
+  }
+
   applyDayFactor(df: number): void {
     this.dayFactor = df;
     const night = 1 - df;
     this.basinWaterMat.uniforms.uDayFactor.value = df;
+    this.wetDeckMat.uniforms.uDayFactor.value = df;
     this.grassMat.uniforms.uDayFactor.value = df;
 
     this.kansaiMat.emissiveIntensity = night * 0.38;
@@ -1054,6 +1185,8 @@ export class OgimachiScene {
     this.basinWaterMat.uniforms.uTime.value = time;
     this.basinWaterMat.uniforms.uFlow.value = totalFlow;
     (this.basinWaterMat.uniforms.uGlowColor.value as THREE.Color).set(palette.colors[0]);
+    this.wetDeckMat.uniforms.uTime.value = time;
+    this.wetDeckMat.uniforms.uFlow.value = totalFlow;
 
     const night = 1 - this.dayFactor;
     this.basinUplight.color.set(palette.colors[0]);

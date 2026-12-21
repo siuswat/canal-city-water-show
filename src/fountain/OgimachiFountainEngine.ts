@@ -223,17 +223,21 @@ export class OgimachiFountainEngine {
           uColor: { value: new THREE.Color(initialHex) },
           uOpacity: { value: 0 },
           uDayFactor: { value: 1.0 },
+          uRefractMap: { value: null as THREE.Texture | null },
+          uHasRefract: { value: 0.0 },
         },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
           varying vec3 vWorldNormal;
           varying vec3 vWorldPos;
+          varying vec4 vClipPos;
           void main() {
             vUv = uv;
             vec4 wp = modelMatrix * vec4(position, 1.0);
             vWorldPos = wp.xyz;
             vWorldNormal = normalize(mat3(modelMatrix) * normal);
-            gl_Position = projectionMatrix * viewMatrix * wp;
+            vClipPos = projectionMatrix * viewMatrix * wp;
+            gl_Position = vClipPos;
           }
         `,
         fragmentShader: /* glsl */ `
@@ -241,23 +245,38 @@ export class OgimachiFountainEngine {
           uniform vec3 uColor;
           uniform float uOpacity;
           uniform float uDayFactor;
+          uniform sampler2D uRefractMap;
+          uniform float uHasRefract;
           varying vec2 vUv;
           varying vec3 vWorldNormal;
           varying vec3 vWorldPos;
+          varying vec4 vClipPos;
           void main() {
             float flow = 0.72 + 0.28 * sin(vUv.y * 28.0 - uTime * 22.0);
-            float froth = 0.7 + 0.3 * sin(vUv.x * 18.0 + vUv.y * 36.0 - uTime * 20.0);
+            float froth = 0.72 + 0.28 * sin(vUv.x * 18.0 + vUv.y * 36.0 - uTime * 20.0);
             float topFade = smoothstep(1.0, 0.76, vUv.y);
             float botFade = smoothstep(0.0, 0.05, vUv.y);
 
             vec3 N = normalize(vWorldNormal);
             vec3 V = normalize(cameraPosition - vWorldPos);
-            float fresnel = pow(max(1.0 - abs(dot(N, V)), 0.0), 2.0);
+            float fresnel = pow(max(1.0 - abs(dot(N, V)), 0.0), 2.1);
 
             vec3 dayCol = mix(vec3(0.76, 0.92, 0.99), vec3(0.99, 1.0, 1.0), clamp(fresnel * 0.7 + flow * 0.35, 0.0, 1.0));
             vec3 nightCol = mix(uColor * 1.15, vec3(0.96, 0.99, 1.0), 0.35 + fresnel * 0.35);
             vec3 col = mix(nightCol, dayCol, uDayFactor) * froth;
-            float alpha = uOpacity * topFade * botFade * mix(0.62, 1.0, fresnel) * flow;
+
+            if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+              vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+              vec2 disp = N.xy * (0.026 + 0.012 * froth);
+              vec3 bg;
+              bg.r = texture2D(uRefractMap, clamp(suv + disp + vec2(0.003, 0.0), 0.002, 0.998)).r;
+              bg.g = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).g;
+              bg.b = texture2D(uRefractMap, clamp(suv + disp - vec2(0.003, 0.0), 0.002, 0.998)).b;
+              vec3 glassy = mix(bg * mix(vec3(0.88, 0.96, 1.0), uColor * 0.9 + vec3(0.55), (1.0 - uDayFactor) * 0.55), col, 0.55 + fresnel * 0.35);
+              col = mix(glassy, col, clamp(fresnel * 0.75 + 0.2, 0.0, 1.0));
+            }
+
+            float alpha = uOpacity * topFade * botFade * mix(0.68, 1.0, fresnel) * flow;
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -409,12 +428,16 @@ export class OgimachiFountainEngine {
           varying float vAngle;
           void main() {
             if (vAlpha <= 0.005) discard;
-            vec2 uv = gl_PointCoord - 0.5;
+            vec2 cUv = gl_PointCoord - 0.5;
+            float distSq = dot(cUv, cUv);
+            if (distSq > 0.25) discard;
             float c = cos(vAngle);
             float s = sin(vAngle);
-            uv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y) + 0.5;
+            vec2 uv = vec2(c * cUv.x - s * cUv.y, s * cUv.x + c * cUv.y) + 0.5;
             vec4 t = texture2D(uMap, uv);
-            gl_FragColor = vec4(vColor, t.a * vAlpha);
+            float gauss = exp(-distSq * 14.0);
+            float wisp = 0.8 + 0.2 * sin(uv.x * 12.0 + vAngle) * cos(uv.y * 12.0 - vAngle);
+            gl_FragColor = vec4(vColor, mix(t.a, gauss, 0.55) * wisp * vAlpha);
           }
         `,
       })
@@ -516,6 +539,17 @@ export class OgimachiFountainEngine {
   }
   setDayFactor(df: number): void {
     this.dayFactor = df;
+  }
+
+  setRefractTexture(tex: THREE.Texture): void {
+    for (const m of this.jetMats) {
+      m.uniforms.uRefractMap.value = tex;
+      m.uniforms.uHasRefract.value = 1.0;
+    }
+    this.domeMat.uniforms.uRefractMap.value = tex;
+    this.domeMat.uniforms.uHasRefract.value = 1.0;
+    this.spireMat.uniforms.uRefractMap.value = tex;
+    this.spireMat.uniforms.uHasRefract.value = 1.0;
   }
 
   firePunch(_pattern: PunchPattern, strength = 1.0): void {

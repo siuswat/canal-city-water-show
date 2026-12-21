@@ -150,17 +150,21 @@ export class NeyagawaFountainEngine {
           uColor: { value: new THREE.Color('#eef9ff') },
           uOpacity: { value: 0 },
           uDayFactor: { value: 1.0 },
+          uRefractMap: { value: null as THREE.Texture | null },
+          uHasRefract: { value: 0.0 },
         },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
           varying vec3 vWorldNormal;
           varying vec3 vWorldPos;
+          varying vec4 vClipPos;
           void main() {
             vUv = uv;
             vec4 wp = modelMatrix * vec4(position, 1.0);
             vWorldPos = wp.xyz;
             vWorldNormal = normalize(mat3(modelMatrix) * normal);
-            gl_Position = projectionMatrix * viewMatrix * wp;
+            vClipPos = projectionMatrix * viewMatrix * wp;
+            gl_Position = vClipPos;
           }
         `,
         fragmentShader: /* glsl */ `
@@ -168,9 +172,12 @@ export class NeyagawaFountainEngine {
           uniform vec3 uColor;
           uniform float uOpacity;
           uniform float uDayFactor;
+          uniform sampler2D uRefractMap;
+          uniform float uHasRefract;
           varying vec2 vUv;
           varying vec3 vWorldNormal;
           varying vec3 vWorldPos;
+          varying vec4 vClipPos;
           void main() {
             float flow = 0.72 + 0.28 * sin(vUv.x * 38.0 - uTime * 22.0);
             float breakUp = mix(1.0, 0.56 + 0.44 * sin(vUv.x * 65.0 + vUv.y * 12.0 - uTime * 18.0), smoothstep(0.45, 0.95, vUv.x));
@@ -185,8 +192,17 @@ export class NeyagawaFountainEngine {
             vec3 H = normalize(sunDir + V);
             float spec = pow(max(abs(dot(N, H)), 0.0), 42.0) * 0.65 * uDayFactor;
 
-            // Core refracts pale sunlit sky blue; grazing rim flashes crisp crystalline white
+            // Core refracts real background scene (with subtle RGB dispersion) when refract RT is bound
             vec3 refractCore = mix(uColor, vec3(0.72, 0.91, 0.99), uDayFactor * 0.8);
+            if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+              vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+              vec2 disp = N.xy * 0.028;
+              vec3 bg;
+              bg.r = texture2D(uRefractMap, clamp(suv + disp + vec2(0.003, 0.0), 0.002, 0.998)).r;
+              bg.g = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).g;
+              bg.b = texture2D(uRefractMap, clamp(suv + disp - vec2(0.003, 0.0), 0.002, 0.998)).b;
+              refractCore = mix(bg * vec3(0.9, 0.97, 1.0), refractCore, 0.48);
+            }
             vec3 rimFlash = vec3(0.99, 1.0, 1.0);
             vec3 col = mix(refractCore, rimFlash, clamp(fresnel * 0.85 + flow * 0.25, 0.0, 1.0)) + vec3(spec);
 
@@ -196,7 +212,7 @@ export class NeyagawaFountainEngine {
             vec3 prism = 0.5 + 0.5 * cos(prismPhase + vec3(0.0, 2.094, 4.188));
             col = mix(col, prism, crest * fresnel * 0.16 * uDayFactor);
 
-            float alpha = uOpacity * startFade * endFade * mix(0.62, 1.0, fresnel) * flow * breakUp;
+            float alpha = uOpacity * startFade * endFade * mix(0.68, 1.0, fresnel) * flow * breakUp;
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -536,6 +552,13 @@ export class NeyagawaFountainEngine {
     if (this.particleMat.blending !== blend) {
       this.particleMat.blending = blend;
       this.particleMat.needsUpdate = true;
+    }
+  }
+
+  setRefractTexture(tex: THREE.Texture): void {
+    for (const m of this.archMats) {
+      m.uniforms.uRefractMap.value = tex;
+      m.uniforms.uHasRefract.value = 1.0;
     }
   }
 

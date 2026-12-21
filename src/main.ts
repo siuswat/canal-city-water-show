@@ -10,6 +10,7 @@ import { AudioEngine } from './audio/AudioEngine';
 import { FountainEngine } from './fountain/FountainEngine';
 import { ShowDirector } from './game/ShowDirector';
 import { CanalCityEnvironment } from './scene/CanalCityEnvironment';
+import { WaterOpticsPass } from './scene/WaterOpticsPass';
 import { CameraPreset, TimeOfDay, VenueId } from './types/fountain';
 import { ConsoleUI } from './ui/ConsoleUI';
 
@@ -124,6 +125,11 @@ function main(): void {
       punchShake = Math.min(1, punchShake + strength * 0.35);
     }
   );
+
+  // Real-time planar mirror reflection + background refraction passes (512×512)
+  const waterOptics = new WaterOpticsPass(512);
+  env.setOptics(waterOptics.reflectTexture, waterOptics.reflectMatrix);
+  fountain.setRefractTexture(waterOptics.refractTexture);
 
   let ui: ConsoleUI;
   const director = new ShowDirector(audio, fountain, env, (results) => {
@@ -368,6 +374,15 @@ function main(): void {
     } else {
       punchShake = 0;
     }
+
+    waterOptics.update(
+      renderer,
+      scene,
+      camera,
+      env.getWaterPlaneY(),
+      env.getOpticsHiddenMeshes(),
+      fountain.getActiveEngineGroups()
+    );
 
     composer.render();
 

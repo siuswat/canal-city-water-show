@@ -1242,6 +1242,27 @@ export class CanalCityEnvironment {
     return this.tungChungScene.getCrowdStats();
   }
 
+  setOptics(reflectTex: THREE.Texture, reflectMatrix: THREE.Matrix4): void {
+    this.waterSurface.setOptics(reflectTex, reflectMatrix);
+    this.ogimachiScene.setOptics(reflectTex, reflectMatrix);
+    this.neyagawaScene.setOptics(reflectTex, reflectMatrix);
+  }
+
+  getWaterPlaneY(): number {
+    if (this.venue === 'tat-tung') return 0.62;
+    if (this.venue === 'neyagawa') return -0.04;
+    if (this.venue === 'ogimachi') return 0.01;
+    return 0.0;
+  }
+
+  getOpticsHiddenMeshes(): THREE.Object3D[] {
+    return [
+      this.waterSurface.mesh,
+      ...this.ogimachiScene.getReflectHiddenObjects(),
+      ...this.neyagawaScene.getReflectHiddenObjects(),
+    ];
+  }
+
   dispose(): void {
     this.waterSurface.dispose();
     this.panorama.texture.dispose();

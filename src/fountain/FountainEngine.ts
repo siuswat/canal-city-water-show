@@ -949,12 +949,16 @@ export class FountainEngine {
           uIntensity: { value: 0 },
           uDayFactor: { value: 0 },
           uPhase: { value: i * 0.57 },
+          uRefractMap: { value: null as THREE.Texture | null },
+          uHasRefract: { value: 0.0 },
         },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
+          varying vec4 vClipPos;
           void main() {
             vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vClipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            gl_Position = vClipPos;
           }
         `,
         fragmentShader: /* glsl */ `
@@ -963,7 +967,10 @@ export class FountainEngine {
           uniform float uIntensity;
           uniform float uDayFactor;
           uniform float uPhase;
+          uniform sampler2D uRefractMap;
+          uniform float uHasRefract;
           varying vec2 vUv;
+          varying vec4 vClipPos;
 
           void main() {
             if (uIntensity <= 0.02) discard;
@@ -985,7 +992,14 @@ export class FountainEngine {
             vec3 mistCol = vec3(0.90, 0.97, 1.0);
             vec3 col = mix(mistCol, uColor, ledStrength) * (0.85 + 0.25 * fibers);
 
-            float alpha = fibers * radialFlow * edgeFade * topFade * baseFade * (0.76 * uIntensity);
+            if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+              vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+              vec2 disp = vec2(angleCoord * 0.018, (fibers - 0.85) * 0.032);
+              vec3 bg = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).rgb;
+              col = mix(bg * 0.95 + uColor * ledStrength * 0.35, col, 0.58 + (1.0 - edgeFade) * 0.2);
+            }
+
+            float alpha = fibers * radialFlow * edgeFade * topFade * baseFade * (0.8 * uIntensity);
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -1101,6 +1115,8 @@ export class FountainEngine {
           uHeight: { value: 1.0 },
           uRadius: { value: 1.0 },
           uCrownScale: { value: 1.0 },
+          uRefractMap: { value: null as THREE.Texture | null },
+          uHasRefract: { value: 0.0 },
         },
         vertexShader: /* glsl */ `
           attribute float aShell;
@@ -1114,6 +1130,7 @@ export class FountainEngine {
           varying float vShell;
           varying vec3 vNormalView;
           varying vec3 vViewDir;
+          varying vec4 vClipPos;
 
           void main() {
             vUv = uv;
@@ -1160,7 +1177,8 @@ export class FountainEngine {
             vec4 mv = modelViewMatrix * vec4(pos, 1.0);
             vNormalView = normalize(normalMatrix * localNorm);
             vViewDir = -mv.xyz / max(length(mv.xyz), 0.0001);
-            gl_Position = projectionMatrix * mv;
+            vClipPos = projectionMatrix * mv;
+            gl_Position = vClipPos;
           }
         `,
         fragmentShader: /* glsl */ `
@@ -1169,11 +1187,14 @@ export class FountainEngine {
           uniform float uIntensity;
           uniform float uDayFactor;
           uniform float uPhase;
+          uniform sampler2D uRefractMap;
+          uniform float uHasRefract;
           varying vec2 vUv;
           varying vec2 vLocalXZ;
           varying float vShell;
           varying vec3 vNormalView;
           varying vec3 vViewDir;
+          varying vec4 vClipPos;
 
           float hash21(vec2 p) {
             p = fract(p * vec2(123.34, 456.21));
@@ -1216,6 +1237,12 @@ export class FountainEngine {
               vec3 waterWhite = mix(vec3(0.86, 0.94, 0.98), vec3(0.97, 0.99, 1.0), clamp(aeration * 1.2, 0.0, 1.0));
               vec3 ledTint = mix(waterWhite, uColor, 0.48);
               vec3 col = mix(waterWhite, ledTint, ledReach);
+              if (uHasRefract > 0.5 && vClipPos.w > 0.001) {
+                vec2 suv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+                vec2 disp = normalize(vNormalView).xy * 0.022;
+                vec3 bg = texture2D(uRefractMap, clamp(suv + disp, 0.002, 0.998)).rgb;
+                col = mix(bg * 0.85 + col * 0.35, col, 0.62 + upperSpray * 0.25);
+              }
               gl_FragColor = vec4(col, alpha);
             } else if (vShell < 1.5) {
               float veilFresnel = pow(max(rim, 0.0001), 1.35);
@@ -2206,6 +2233,30 @@ export class FountainEngine {
       this.mistCurtainMat.blending = targetBlend;
       this.mistCurtainMat.needsUpdate = true;
     }
+  }
+
+  setRefractTexture(tex: THREE.Texture): void {
+    for (const m of this.fanSheetMats) {
+      m.uniforms.uRefractMap.value = tex;
+      m.uniforms.uHasRefract.value = 1.0;
+    }
+    for (const m of this.columnMats) {
+      m.uniforms.uRefractMap.value = tex;
+      m.uniforms.uHasRefract.value = 1.0;
+    }
+    this.neyagawaEngine.setRefractTexture(tex);
+    this.ogimachiEngine.setRefractTexture(tex);
+  }
+
+  getActiveEngineGroups(): THREE.Object3D[] {
+    return [
+      this.group,
+      this.shatinEngine.group,
+      this.tungChungEngine.group,
+      this.tatTungEngine.group,
+      this.neyagawaEngine.group,
+      this.ogimachiEngine.group,
+    ];
   }
 
   triggerClimaxSurge(): void {

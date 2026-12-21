@@ -23,6 +23,7 @@ export class NeyagawaScene {
   private plazaMat!: THREE.MeshStandardMaterial;
   private channelWaterMat!: THREE.ShaderMaterial;
   private wetCausticMat!: THREE.ShaderMaterial;
+  private readonly reflectMeshes: THREE.Object3D[] = [];
   private lampGlobeMat!: THREE.MeshStandardMaterial;
   private washLight!: THREE.PointLight;
   private readonly foliage = new FoliageSystem();
@@ -121,29 +122,42 @@ export class NeyagawaScene {
     drainRing.position.y = -0.036;
     this.group.add(drainRing);
 
-    // Dynamic wet-film Voronoi caustic & splash-ripple sheen across the circular brick pad
+    // Dynamic wet-film planar reflection + Voronoi caustic & splash-ripple sheen across circular brick pad
     this.wetCausticMat = this.track(
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.NormalBlending,
         uniforms: {
           uTime: { value: 0 },
           uFlow: { value: 0 },
           uDayFactor: { value: 1.0 },
+          uReflectMap: { value: null as THREE.Texture | null },
+          uReflectMatrix: { value: new THREE.Matrix4() },
+          uHasReflect: { value: 0.0 },
         },
         vertexShader: /* glsl */ `
+          uniform mat4 uReflectMatrix;
           varying vec2 vPos;
+          varying vec3 vWorldPos;
+          varying vec4 vReflectUv;
           void main() {
             vPos = position.xy;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vReflectUv = uReflectMatrix * wp;
+            gl_Position = projectionMatrix * viewMatrix * wp;
           }
         `,
         fragmentShader: /* glsl */ `
           uniform float uTime;
           uniform float uFlow;
           uniform float uDayFactor;
+          uniform sampler2D uReflectMap;
+          uniform float uHasReflect;
           varying vec2 vPos;
+          varying vec3 vWorldPos;
+          varying vec4 vReflectUv;
 
           vec2 hash2(vec2 p) {
             p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
@@ -176,10 +190,23 @@ export class NeyagawaScene {
             float c2 = voronoiCaustic(vPos * 1.05 - vec2(uTime * 0.1, uTime * 0.07), uTime * 2.1);
             float caustic = pow(c1 * 0.6 + c2 * 0.5, 1.9);
             // Concentric splash ripples radiating outward as water flow increases
-            float rip = pow(max(0.0, sin(r * 4.2 - uTime * 5.2)), 6.0) * smoothstep(1.8, 4.5, r) * smoothstep(10.8, 6.2, r);
-            float alpha = (caustic * (0.14 + uFlow * 0.24) + rip * uFlow * 0.16) * edge * mix(0.45, 0.85, uDayFactor);
-            vec3 col = mix(vec3(0.48, 0.85, 1.0), vec3(0.95, 0.99, 1.0), 0.55);
-            gl_FragColor = vec4(col * alpha, alpha);
+            float ripWave = sin(r * 4.2 - uTime * 5.2);
+            float rip = pow(max(0.0, ripWave), 6.0) * smoothstep(1.8, 4.5, r) * smoothstep(10.8, 6.2, r);
+
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float fresnel = pow(max(1.0 - max(V.y, 0.0), 0.0), 2.7);
+            fresnel = clamp(fresnel * 0.8 + 0.18, 0.0, 1.0);
+
+            vec3 reflCol = mix(vec3(0.2, 0.34, 0.52), vec3(0.75, 0.88, 0.99), uDayFactor);
+            if (uHasReflect > 0.5 && vReflectUv.w > 0.001) {
+              vec2 ruv = vReflectUv.xy / vReflectUv.w + normalize(vPos + 0.001) * ripWave * 0.014 * (0.2 + uFlow * 0.8);
+              reflCol = texture2D(uReflectMap, clamp(ruv, 0.002, 0.998)).rgb;
+            }
+
+            vec3 causticCol = mix(vec3(0.48, 0.85, 1.0), vec3(0.95, 0.99, 1.0), 0.55);
+            vec3 col = reflCol * (0.65 + fresnel * 0.35) + causticCol * (caustic * (0.22 + uFlow * 0.28) + rip * uFlow * 0.26);
+            float filmAlpha = (0.12 + uFlow * 0.22) * fresnel + caustic * (0.1 + uFlow * 0.14) + rip * uFlow * 0.14;
+            gl_FragColor = vec4(col, clamp(filmAlpha * edge * mix(0.65, 0.95, uDayFactor), 0.0, 0.62));
           }
         `,
       })
@@ -191,6 +218,7 @@ export class NeyagawaScene {
     wetSheen.rotation.x = -Math.PI / 2;
     wetSheen.position.y = -0.04;
     this.group.add(wetSheen);
+    this.reflectMeshes.push(wetSheen);
 
     // Inner subtle slotted drain ring around central guardrail (R = 2.05m)
     const innerDrain = new THREE.Mesh(
@@ -762,6 +790,16 @@ export class NeyagawaScene {
       seg.position.set(towerBaseX, 2.1 + s * 4.2, towerBaseZ);
       this.group.add(seg);
     }
+  }
+
+  setOptics(reflectTex: THREE.Texture, reflectMatrix: THREE.Matrix4): void {
+    this.wetCausticMat.uniforms.uReflectMap.value = reflectTex;
+    this.wetCausticMat.uniforms.uReflectMatrix.value = reflectMatrix;
+    this.wetCausticMat.uniforms.uHasReflect.value = 1.0;
+  }
+
+  getReflectHiddenObjects(): THREE.Object3D[] {
+    return this.reflectMeshes;
   }
 
   applyDayFactor(df: number): void {
