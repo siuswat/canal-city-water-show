@@ -60,6 +60,36 @@ interface StrollerActor {
   phase: number;
 }
 
+type ParentPose = 'watching' | 'filming' | 'waving';
+
+interface StandingParentActor {
+  root: THREE.Group;
+  body: THREE.Group;
+  head: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  pose: ParentPose;
+  baseYaw: number;
+  phase: number;
+}
+
+interface PoolStopVignette {
+  kidRoot: THREE.Group;
+  kidBody: THREE.Group;
+  kidHead: THREE.Group;
+  kidLeftArm: THREE.Group;
+  kidRightArm: THREE.Group;
+  kidLeftLeg: THREE.Group;
+  kidRightLeg: THREE.Group;
+  parentRoot: THREE.Group;
+  parentBody: THREE.Group;
+  parentHead: THREE.Group;
+  parentLeftArm: THREE.Group;
+  parentRightArm: THREE.Group;
+  parentLeftLeg: THREE.Group;
+  parentRightLeg: THREE.Group;
+}
+
 function normalizeAngle(a: number): number {
   let out = a;
   while (out > Math.PI) out -= Math.PI * 2;
@@ -83,15 +113,22 @@ function clampToSplashDeck(x: number, z: number): { x: number; z: number } {
  * - 6 playful kids on the yellow splash deck (including the featured boy from the user's
  *   Google Drive reference video: white tee, purple cargo shorts, white shoes, black/green pouch).
  * - 6 perimeter park visitors: 2 seated on cantilevered benches + 4 strolling along walkways.
+ * - 9 standing parents around the splash pad perimeter watching, waving, or filming their kids.
+ * - 1 animated safety vignette directly in front of the rock-pool safety sign: a curious kid
+ *   trying to get into the big headwater pool while his parent hurries in to stop him.
  */
 export class OgimachiCrowd {
   readonly group = new THREE.Group();
   private kids: KidActor[] = [];
   private strollers: StrollerActor[] = [];
+  private standingParents: StandingParentActor[] = [];
+  private poolStop!: PoolStopVignette;
   private disposables: { dispose: () => void }[] = [];
 
   constructor() {
     this.buildKids();
+    this.buildStandingParents();
+    this.buildPoolStopVignette();
     this.buildSeatedAdults();
     this.buildStrollingAdults();
   }
@@ -476,6 +513,298 @@ export class OgimachiCrowd {
     });
   }
 
+  private buildStandingParents(): void {
+    // 9 parents standing on the brick walkway just outside the rough-cut stone curb facing inward
+    const specs: {
+      x: number;
+      z: number;
+      yaw: number;
+      pose: ParentPose;
+      shirt: string;
+      pants: string;
+      skin: string;
+      hair: string;
+      heightScale: number;
+      hatColor?: string;
+      bagColor?: string;
+    }[] = [
+      // South foreground edge (facing -Z toward splash pad)
+      { x: -5.2, z: 5.15, yaw: Math.PI - 0.35, pose: 'watching', shirt: '#f0e6d8', pants: '#34495e', skin: '#f1c9a5', hair: '#231c18', heightScale: 0.98, bagColor: '#6d4c41' },
+      { x: -2.0, z: 5.55, yaw: Math.PI - 0.08, pose: 'filming', shirt: '#4f7cac', pants: '#2a323d', skin: '#edc29c', hair: '#181515', heightScale: 1.04 },
+      { x: 1.8, z: 5.65, yaw: Math.PI + 0.12, pose: 'waving', shirt: '#d98a7c', pants: '#3b4a5e', skin: '#f3d1b4', hair: '#2d2018', heightScale: 0.94, bagColor: '#3d352e' },
+      { x: 5.3, z: 5.25, yaw: Math.PI + 0.42, pose: 'watching', shirt: '#5e8c61', pants: '#2e343c', skin: '#e8bc96', hair: '#1d1816', heightScale: 1.02, hatColor: '#e8dcc4' },
+      // East bridge-side edge (facing -X)
+      { x: 9.25, z: 2.1, yaw: -Math.PI * 0.58, pose: 'filming', shirt: '#e6be6c', pants: '#394656', skin: '#f0c8a4', hair: '#211917', heightScale: 0.97, bagColor: '#2d3a45' },
+      { x: 9.35, z: -1.8, yaw: -Math.PI * 0.42, pose: 'waving', shirt: '#8aa4b8', pants: '#2b303a', skin: '#eec6a2', hair: '#1a1716', heightScale: 1.03 },
+      // North stream-side edge (facing +Z)
+      { x: 5.8, z: -5.25, yaw: -0.35, pose: 'watching', shirt: '#c97b84', pants: '#374250', skin: '#f2ccb0', hair: '#2c1f18', heightScale: 0.95, bagColor: '#5c4b3c' },
+      { x: 0.6, z: -5.45, yaw: -0.05, pose: 'watching', shirt: '#3a506b', pants: '#282e36', skin: '#e9bd98', hair: '#171414', heightScale: 1.05, hatColor: '#2c3e50' },
+      { x: -4.6, z: -5.15, yaw: 0.35, pose: 'waving', shirt: '#dde5d7', pants: '#454e58', skin: '#f1c9a8', hair: '#261d18', heightScale: 0.96, bagColor: '#7a5c44' },
+    ];
+
+    const torsoGeo = this.track(new THREE.BoxGeometry(0.43, 0.58, 0.24));
+    const headGeo = this.track(new THREE.SphereGeometry(0.14, 12, 10));
+    const hairGeo = this.track(new THREE.SphereGeometry(0.148, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58));
+    const armGeo = this.track(new THREE.BoxGeometry(0.1, 0.48, 0.1));
+    const legGeo = this.track(new THREE.BoxGeometry(0.13, 0.68, 0.13));
+    const shoeGeo = this.track(new THREE.BoxGeometry(0.14, 0.08, 0.22));
+    const phoneGeo = this.track(new THREE.BoxGeometry(0.08, 0.14, 0.02));
+    const bagGeo = this.track(new THREE.BoxGeometry(0.12, 0.24, 0.2));
+    const hatCapGeo = this.track(new THREE.CylinderGeometry(0.135, 0.15, 0.09, 12));
+    const hatBrimGeo = this.track(new THREE.BoxGeometry(0.17, 0.02, 0.13));
+
+    const phoneMat = this.makeMat('#15181c', 0.35);
+
+    specs.forEach((sp, i) => {
+      const root = new THREE.Group();
+      root.position.set(sp.x, 0.0, sp.z);
+      root.rotation.y = sp.yaw;
+      root.scale.setScalar(sp.heightScale);
+
+      const body = new THREE.Group();
+      root.add(body);
+
+      const shirtMat = this.makeMat(sp.shirt, 0.85);
+      const pantsMat = this.makeMat(sp.pants, 0.86);
+      const skinMat = this.makeMat(sp.skin, 0.72);
+      const hairMat = this.makeMat(sp.hair, 0.9);
+      const shoeMat = this.makeMat('#2d3136', 0.62);
+
+      const torso = new THREE.Mesh(torsoGeo, shirtMat);
+      torso.position.y = 1.07;
+      body.add(torso);
+
+      const head = new THREE.Group();
+      head.position.set(0, 1.5, 0);
+      const headMesh = new THREE.Mesh(headGeo, skinMat);
+      const hairMesh = new THREE.Mesh(hairGeo, hairMat);
+      hairMesh.position.set(0, 0.02, -0.01);
+      head.add(headMesh, hairMesh);
+
+      if (sp.hatColor) {
+        const hatMat = this.makeMat(sp.hatColor, 0.8);
+        const cap = new THREE.Mesh(hatCapGeo, hatMat);
+        cap.position.y = 0.09;
+        const brim = new THREE.Mesh(hatBrimGeo, hatMat);
+        brim.position.set(0, 0.055, 0.11);
+        head.add(cap, brim);
+      }
+      body.add(head);
+
+      if (sp.bagColor) {
+        const bag = new THREE.Mesh(bagGeo, this.makeMat(sp.bagColor, 0.8));
+        bag.position.set(0.24, 0.92, -0.04);
+        body.add(bag);
+      }
+
+      const leftArm = new THREE.Group();
+      leftArm.position.set(-0.27, 1.29, 0);
+      const la = new THREE.Mesh(armGeo, shirtMat);
+      la.position.y = -0.22;
+      leftArm.add(la);
+      body.add(leftArm);
+
+      const rightArm = new THREE.Group();
+      rightArm.position.set(0.27, 1.29, 0);
+      const ra = new THREE.Mesh(armGeo, shirtMat);
+      ra.position.y = -0.22;
+      rightArm.add(ra);
+      if (sp.pose === 'filming') {
+        const phone = new THREE.Mesh(phoneGeo, phoneMat);
+        phone.position.set(-0.08, -0.42, 0.06);
+        rightArm.add(phone);
+      }
+      body.add(rightArm);
+
+      for (const lx of [-0.1, 0.1]) {
+        const leg = new THREE.Mesh(legGeo, pantsMat);
+        leg.position.set(lx, 0.42, 0);
+        const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+        shoe.position.set(lx, 0.04, 0.04);
+        root.add(leg, shoe);
+      }
+
+      this.group.add(root);
+      this.standingParents.push({
+        root,
+        body,
+        head,
+        leftArm,
+        rightArm,
+        pose: sp.pose,
+        baseYaw: sp.yaw,
+        phase: i * 1.13,
+      });
+    });
+  }
+
+  private buildPoolStopVignette(): void {
+    // Dedicated animated vignette right in front of the foreground blue-and-white safety sign (-7.95, 0.62, 1.95):
+    // Curious kid in red-orange tee & yellow cap tries to slip past the rope barrier into the big rock pool
+    // while his parent rushes in, holds him back, and points at the KEEP CLEAR sign.
+
+    // --- Kid ---
+    const kidRoot = new THREE.Group();
+    const kidBody = new THREE.Group();
+    kidRoot.add(kidBody);
+
+    const kShirtMat = this.makeMat('#e85d4a', 0.84);
+    const kShortsMat = this.makeMat('#355070', 0.85);
+    const kSkinMat = this.makeMat('#f1c8a3', 0.72);
+    const kHairMat = this.makeMat('#1d1816', 0.9);
+    const kShoeMat = this.makeMat('#f4f5f7', 0.58);
+    const kHatMat = this.makeMat('#f7d154', 0.78);
+
+    const kTorso = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.32, 0.38, 0.2)), kShirtMat);
+    kTorso.position.y = 0.62;
+    kidBody.add(kTorso);
+
+    const kShorts = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.31, 0.16, 0.2)), kShortsMat);
+    kShorts.position.y = 0.39;
+    kidBody.add(kShorts);
+
+    const kidHead = new THREE.Group();
+    kidHead.position.set(0, 0.97, 0);
+    const kHeadMesh = new THREE.Mesh(this.track(new THREE.SphereGeometry(0.145, 12, 10)), kSkinMat);
+    const kHairMesh = new THREE.Mesh(
+      this.track(new THREE.SphereGeometry(0.152, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6)),
+      kHairMat
+    );
+    kHairMesh.position.set(0, 0.02, -0.01);
+    const kCap = new THREE.Mesh(this.track(new THREE.CylinderGeometry(0.14, 0.155, 0.09, 12)), kHatMat);
+    kCap.position.y = 0.1;
+    const kBrim = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.18, 0.02, 0.14)), kHatMat);
+    kBrim.position.set(0, 0.06, 0.12);
+    kidHead.add(kHeadMesh, kHairMesh, kCap, kBrim);
+    kidBody.add(kidHead);
+
+    const kArmGeo = this.track(new THREE.BoxGeometry(0.085, 0.28, 0.085));
+    const kidLeftArm = new THREE.Group();
+    kidLeftArm.position.set(-0.205, 0.76, 0);
+    const kla = new THREE.Mesh(kArmGeo, kSkinMat);
+    kla.position.y = -0.14;
+    kidLeftArm.add(kla);
+    kidBody.add(kidLeftArm);
+
+    const kidRightArm = new THREE.Group();
+    kidRightArm.position.set(0.205, 0.76, 0);
+    const kra = new THREE.Mesh(kArmGeo, kSkinMat);
+    kra.position.y = -0.14;
+    kidRightArm.add(kra);
+    kidBody.add(kidRightArm);
+
+    const kLegGeo = this.track(new THREE.BoxGeometry(0.105, 0.34, 0.105));
+    const kShoeGeo = this.track(new THREE.BoxGeometry(0.115, 0.07, 0.18));
+    const kidLeftLeg = new THREE.Group();
+    kidLeftLeg.position.set(-0.085, 0.36, 0);
+    const kll = new THREE.Mesh(kLegGeo, kSkinMat);
+    kll.position.y = -0.17;
+    const kls = new THREE.Mesh(kShoeGeo, kShoeMat);
+    kls.position.set(0, -0.33, 0.035);
+    kidLeftLeg.add(kll, kls);
+    kidBody.add(kidLeftLeg);
+
+    const kidRightLeg = new THREE.Group();
+    kidRightLeg.position.set(0.085, 0.36, 0);
+    const krl = new THREE.Mesh(kLegGeo, kSkinMat);
+    krl.position.y = -0.17;
+    const krs = new THREE.Mesh(kShoeGeo, kShoeMat);
+    krs.position.set(0, -0.33, 0.035);
+    kidRightLeg.add(krl, krs);
+    kidBody.add(kidRightLeg);
+
+    kidRoot.position.set(-7.1, 0.01, 1.98);
+    kidRoot.rotation.y = -Math.PI * 0.5;
+    this.group.add(kidRoot);
+
+    // --- Parent stopping the kid ---
+    const parentRoot = new THREE.Group();
+    const parentBody = new THREE.Group();
+    parentRoot.add(parentBody);
+
+    const pShirtMat = this.makeMat('#5c8eb8', 0.84);
+    const pPantsMat = this.makeMat('#2c3540', 0.86);
+    const pSkinMat = this.makeMat('#f0c8a4', 0.72);
+    const pHairMat = this.makeMat('#1d1715', 0.9);
+    const pShoeMat = this.makeMat('#282c32', 0.62);
+    const pToteMat = this.makeMat('#a38362', 0.82);
+
+    const pTorso = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.43, 0.58, 0.24)), pShirtMat);
+    pTorso.position.y = 1.07;
+    parentBody.add(pTorso);
+
+    const pTote = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.14, 0.26, 0.24)), pToteMat);
+    pTote.position.set(-0.26, 0.9, -0.02);
+    parentBody.add(pTote);
+
+    const parentHead = new THREE.Group();
+    parentHead.position.set(0, 1.5, 0);
+    const pHeadMesh = new THREE.Mesh(this.track(new THREE.SphereGeometry(0.14, 12, 10)), pSkinMat);
+    const pHairMesh = new THREE.Mesh(
+      this.track(new THREE.SphereGeometry(0.148, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58)),
+      pHairMat
+    );
+    pHairMesh.position.set(0, 0.02, -0.01);
+    parentHead.add(pHeadMesh, pHairMesh);
+    parentBody.add(parentHead);
+
+    const pArmGeo = this.track(new THREE.BoxGeometry(0.1, 0.48, 0.1));
+    const parentLeftArm = new THREE.Group();
+    parentLeftArm.position.set(-0.27, 1.29, 0);
+    const pla = new THREE.Mesh(pArmGeo, pShirtMat);
+    pla.position.y = -0.22;
+    parentLeftArm.add(pla);
+    parentBody.add(parentLeftArm);
+
+    const parentRightArm = new THREE.Group();
+    parentRightArm.position.set(0.27, 1.29, 0);
+    const pra = new THREE.Mesh(pArmGeo, pShirtMat);
+    pra.position.y = -0.22;
+    parentRightArm.add(pra);
+    parentBody.add(parentRightArm);
+
+    const pLegGeo = this.track(new THREE.BoxGeometry(0.13, 0.68, 0.13));
+    const pShoeGeo = this.track(new THREE.BoxGeometry(0.14, 0.08, 0.22));
+    const parentLeftLeg = new THREE.Group();
+    parentLeftLeg.position.set(-0.1, 0.76, 0);
+    const pll = new THREE.Mesh(pLegGeo, pPantsMat);
+    pll.position.y = -0.34;
+    const pls = new THREE.Mesh(pShoeGeo, pShoeMat);
+    pls.position.set(0, -0.68, 0.04);
+    parentLeftLeg.add(pll, pls);
+    parentBody.add(parentLeftLeg);
+
+    const parentRightLeg = new THREE.Group();
+    parentRightLeg.position.set(0.1, 0.76, 0);
+    const prl = new THREE.Mesh(pLegGeo, pPantsMat);
+    prl.position.y = -0.34;
+    const prs = new THREE.Mesh(pShoeGeo, pShoeMat);
+    prs.position.set(0, -0.68, 0.04);
+    parentRightLeg.add(prl, prs);
+    parentBody.add(parentRightLeg);
+
+    parentRoot.position.set(-6.45, 0.01, 2.28);
+    parentRoot.rotation.y = -Math.PI * 0.55;
+    this.group.add(parentRoot);
+
+    this.poolStop = {
+      kidRoot,
+      kidBody,
+      kidHead,
+      kidLeftArm,
+      kidRightArm,
+      kidLeftLeg,
+      kidRightLeg,
+      parentRoot,
+      parentBody,
+      parentHead,
+      parentLeftArm,
+      parentRightArm,
+      parentLeftLeg,
+      parentRightLeg,
+    };
+  }
+
   update(dt: number, time: number, activeJets: ReadonlyArray<OgimachiActiveJet>): void {
     const safeDt = Math.min(0.05, dt);
     const deckJets = activeJets.filter((j) => j.x > -7.2 && j.x < 7.5 && Math.abs(j.z) < 3.6);
@@ -577,6 +906,119 @@ export class OgimachiCrowd {
       s.leftArm.rotation.x = -w * 0.28;
       s.rightArm.rotation.x = w * 0.28;
     }
+
+    // 3. Subtle idle animation for standing parents around the splash pad
+    for (const p of this.standingParents) {
+      p.body.position.y = Math.sin(time * 1.9 + p.phase) * 0.01;
+      p.head.rotation.y = Math.sin(time * 0.7 + p.phase) * 0.22;
+      if (p.pose === 'filming') {
+        p.leftArm.rotation.set(-1.18, 0.22, 0.14);
+        p.rightArm.rotation.set(-1.22, -0.22, -0.14);
+      } else if (p.pose === 'waving') {
+        p.leftArm.rotation.set(0, 0, Math.sin(time * 1.5 + p.phase) * 0.05);
+        p.rightArm.rotation.set(-2.3, 0, -0.35 - Math.sin(time * 5.2 + p.phase) * 0.28);
+      } else {
+        p.leftArm.rotation.set(Math.sin(time * 1.4 + p.phase) * 0.05, 0, 0.04);
+        p.rightArm.rotation.set(-Math.sin(time * 1.4 + p.phase) * 0.05, 0, -0.04);
+      }
+    }
+
+    // 4. Animated vignette in front of the rock-pool safety sign (-7.95, 0.62, 1.95):
+    //    ~8.4s cycle: kid dashes to barrier -> leans & reaches toward rock pool -> parent intercepts,
+    //    holds kid back & points at the KEEP CLEAR sign -> gently guides kid back onto the splash pad.
+    const v = this.poolStop;
+    const cyc = (time % 8.4) / 8.4; // 0..1
+
+    const smooth = (a: number, b: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+
+    let kidX = -6.2;
+    let kidZ = 2.05;
+    let kidYaw = -Math.PI * 0.5;
+    let parentX = -5.65;
+    let parentZ = 2.55;
+    let parentYaw = -Math.PI * 0.56;
+
+    if (cyc < 0.24) {
+      // Phase A: Kid hurries toward the rope & safety sign; parent notices and rushes after
+      const u = smooth(0, 0.24, cyc);
+      kidX = THREE.MathUtils.lerp(-6.2, -7.42, u);
+      kidZ = THREE.MathUtils.lerp(2.05, 1.95, u);
+      const pu = smooth(0.05, 0.28, cyc);
+      parentX = THREE.MathUtils.lerp(-5.65, -6.78, pu);
+      parentZ = THREE.MathUtils.lerp(2.55, 2.22, pu);
+
+      const kw = Math.sin(time * 12);
+      v.kidLeftLeg.rotation.x = kw * 0.65;
+      v.kidRightLeg.rotation.x = -kw * 0.65;
+      v.kidLeftArm.rotation.x = -kw * 0.6;
+      v.kidRightArm.rotation.x = kw * 0.6;
+      v.kidBody.rotation.x = 0.14;
+      v.kidBody.position.y = Math.abs(kw) * 0.04;
+
+      const pw = Math.sin(time * 10);
+      v.parentLeftLeg.rotation.x = pw * 0.55;
+      v.parentRightLeg.rotation.x = -pw * 0.55;
+      v.parentLeftArm.rotation.x = -1.05;
+      v.parentRightArm.rotation.x = pw * 0.45;
+      v.parentBody.rotation.x = 0.16;
+    } else if (cyc < 0.72) {
+      // Phase B: Kid leans against the barrier reaching toward the big rock pool; parent holds him back & points at sign
+      kidX = -7.42;
+      kidZ = 1.95;
+      parentX = -6.82;
+      parentZ = 2.22;
+      parentYaw = -Math.PI * 0.6;
+
+      const reachPulse = Math.sin(time * 5.2);
+      v.kidBody.rotation.x = 0.28 + Math.max(0, reachPulse) * 0.08;
+      v.kidBody.position.y = 0.02 + Math.abs(reachPulse) * 0.025;
+      v.kidHead.rotation.y = Math.sin(time * 2.4) * 0.2;
+      v.kidLeftArm.rotation.set(-1.35 - reachPulse * 0.15, 0, 0.12);
+      v.kidRightArm.rotation.set(-1.45 + reachPulse * 0.15, 0, -0.12);
+      v.kidLeftLeg.rotation.x = -0.18;
+      v.kidRightLeg.rotation.x = 0.24;
+
+      // Parent leans forward, left arm reaches down to hold kid back, right arm points sternly at safety sign
+      const warnWave = Math.sin(time * 6.0);
+      v.parentBody.rotation.x = 0.22;
+      v.parentHead.rotation.y = -0.25 + warnWave * 0.14;
+      v.parentLeftArm.rotation.set(-1.12, -0.18, 0.18);
+      v.parentRightArm.rotation.set(-1.55 + warnWave * 0.18, 0.12, -0.28);
+      v.parentLeftLeg.rotation.x = -0.14;
+      v.parentRightLeg.rotation.x = 0.18;
+    } else {
+      // Phase C: Parent gently steers kid back away from the pool toward the splash pad
+      const u = smooth(0.72, 1.0, cyc);
+      kidX = THREE.MathUtils.lerp(-7.42, -6.2, u);
+      kidZ = THREE.MathUtils.lerp(1.95, 2.05, u);
+      kidYaw = Math.PI * 0.5;
+      parentX = THREE.MathUtils.lerp(-6.82, -5.65, u);
+      parentZ = THREE.MathUtils.lerp(2.22, 2.55, u);
+      parentYaw = Math.PI * 0.44;
+
+      const kw = Math.sin(time * 7.5);
+      v.kidLeftLeg.rotation.x = kw * 0.42;
+      v.kidRightLeg.rotation.x = -kw * 0.42;
+      v.kidLeftArm.rotation.x = -kw * 0.35;
+      v.kidRightArm.rotation.x = kw * 0.35;
+      v.kidBody.rotation.x = 0.04;
+      v.kidBody.position.y = Math.abs(kw) * 0.02;
+
+      const pw = Math.sin(time * 6.2);
+      v.parentLeftLeg.rotation.x = pw * 0.35;
+      v.parentRightLeg.rotation.x = -pw * 0.35;
+      v.parentLeftArm.rotation.set(-0.65, 0, 0.18);
+      v.parentRightArm.rotation.set(-pw * 0.22, 0, -0.05);
+      v.parentBody.rotation.x = 0.06;
+    }
+
+    v.kidRoot.position.set(kidX, 0.01, kidZ);
+    v.kidRoot.rotation.y = kidYaw;
+    v.parentRoot.position.set(parentX, 0.01, parentZ);
+    v.parentRoot.rotation.y = parentYaw;
   }
 
   dispose(): void {

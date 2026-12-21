@@ -422,7 +422,7 @@ export class ConsoleUI {
         ? `
           <li><kbd>1</kbd>–<kbd>4</kbd> Control all 4 Ogimachi Park fountain banks (${keysSummary}) — 16 blue-rimmed pop-up jets, 6 centerline mist emitters, rock-basin cascade dome &amp; 8.5m finale spire</li>
           <li><kbd>Space</kbd> Trigger Grand Illumination Surge (full pressure across all 24 nozzles)</li>
-          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice · <strong>Music / YouTube</strong> Night musical show sync (1lQhcUtgOXU)</li>
+          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice</li>
           <li><strong>Click Plaza / Basin</strong> Pulse pop-up jets, centerline mist, or rock-basin cascade by location</li>
         `
         : `

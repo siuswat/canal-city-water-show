@@ -50,7 +50,7 @@ const CAMERA_PRESETS_BY_VENUE: Record<
   ogimachi: {
     stage: { pos: [3.0, 4.4, 21.0], target: [-1.5, 4.0, -3.5] },
     nozzle: { pos: [5.5, 1.6, 5.8], target: [-1.5, 1.6, 0.0] },
-    balcony: { pos: [-15.5, 6.5, 12.0], target: [-2.5, 2.8, -1.0] },
+    balcony: { pos: [-3.8, 2.9, 8.2], target: [-7.8, 0.9, 1.4] },
     atrium: { pos: [0.0, 15.5, 23.0], target: [-1.5, 2.2, -2.5] },
   },
 };

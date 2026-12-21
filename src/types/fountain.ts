@@ -818,14 +818,14 @@ export const VENUES: readonly VenueSpec[] = [
     location: 'Kita-ku, Osaka, Japan',
     subtitle: '噴水広場 · 24 Nozzles',
     eyebrow: 'OSAKA · OGIMACHI PARK FOUNTAIN PLAZA',
-    badge: 'Day & Night · 24 Nozzles',
+    badge: 'No Music · 24 Nozzles',
     description:
-      'Explore the 2024 renewed Ogimachi Park splash plaza beside Kids Plaza Osaka / Kansai TV, Botanico cafe & the stone stream bridge — 16 blue-rimmed RGB pop-up jets and 6 centerline mist emitters on pale-yellow permeable concrete, plus a frothy cascade dome and 8.5m finale spire inside the boulder-rimmed headwater pool.',
+      'Explore the 2024 renewed Ogimachi Park splash plaza beside Kids Plaza Osaka / Kansai TV, Botanico cafe & the stone stream bridge — 16 blue-rimmed RGB pop-up jets and 6 centerline mist emitters on pale-yellow permeable concrete, plus a frothy cascade dome and 8.5m finale spire inside the boulder-rimmed headwater pool (ambient water sound, no music).',
     defaultShowId: 'ogimachi-daytime',
     defaultPalette: 'ogimachi',
     defaultTimeOfDay: 'day',
     hasPanorama: false,
-    hasMusic: true,
+    hasMusic: false,
   },
 ] as const;
 
@@ -904,13 +904,6 @@ export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
     label: 'Waterlight Symphony',
     venue: 'shatin-ntp',
     startSec: 120,
-  },
-  {
-    id: '1lQhcUtgOXU',
-    title: '扇町公園 音楽噴水ショー (Ogimachi Park Musical Fountain Show)',
-    label: 'Ogimachi Night Show',
-    venue: 'ogimachi',
-    startSec: 0,
   },
 ];
 
