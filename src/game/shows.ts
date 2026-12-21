@@ -2300,6 +2300,117 @@ function buildTatTungEveningShow(): ShowDefinition {
   };
 }
 
+function buildNeyagawaCycleShow(): ShowDefinition {
+  return {
+    id: 'neyagawa-cycle',
+    venue: 'neyagawa',
+    title: '15-MIN SUMMER CYCLE',
+    subtitle: 'Daytime Splash Pad · Ambient Water Only',
+    jpTitle: '寝屋川公園 · 噴水広場サイクル',
+    youtubeId: '',
+    youtubeStartSec: 0,
+    timeOfDay: 'day',
+    bpm: 100,
+    totalBeats: 160,
+    timeSignature: 4,
+    difficulty: 'Standard',
+    palette: 'neyagawa',
+    projection: 'off',
+    description:
+      'Authentic Neyagawa Park summer splash progression ramping from gentle perimeter arcs to inner spray rings, towering frothy center geysers, and full MAX finale (no music).',
+    cues: [],
+    choreography: [
+      {
+        beat: 0,
+        durationBeats: 28,
+        banks: { arch: 0.32 },
+        palette: 'neyagawa',
+        projection: 'off',
+        archMode: 'bridge',
+        bannerTitle: 'NEYAGAWA PARK',
+        bannerSubtitle: 'Low-Pressure Startup',
+      },
+      {
+        beat: 28,
+        durationBeats: 36,
+        banks: { arch: 0.72, ring: 0.62 },
+        palette: 'neyagawa',
+        projection: 'off',
+        archMode: 'sweep',
+        circleMode: 'spin',
+      },
+      {
+        beat: 64,
+        durationBeats: 36,
+        banks: { arch: 0.88, ring: 0.8, geyser: 0.78, matrix: 0.68 },
+        palette: 'neyagawa',
+        projection: 'off',
+        archMode: 'bridge',
+        chaseMode: 'wave',
+      },
+      {
+        beat: 100,
+        durationBeats: 44,
+        banks: { arch: 1.0, ring: 0.96, geyser: 1.0, matrix: 0.98 },
+        palette: 'neyagawa',
+        projection: 'off',
+        archMode: 'bridge',
+        chaseMode: 'all',
+        climax: true,
+        bannerTitle: 'MAX SPLASH FINALE',
+        bannerSubtitle: 'Full 43-Nozzle Pressure',
+      },
+      {
+        beat: 144,
+        durationBeats: 16,
+        banks: {},
+        palette: 'neyagawa',
+        projection: 'off',
+      },
+    ],
+    notes: [],
+    drums: [],
+  };
+}
+
+function buildNeyagawaMaxShow(): ShowDefinition {
+  return {
+    id: 'neyagawa-max',
+    venue: 'neyagawa',
+    title: 'MAX SPLASH FINALE',
+    subtitle: 'Full-Power Outer Arches & Center Geysers',
+    jpTitle: '寝屋川公園 · MAX噴射',
+    youtubeId: '',
+    youtubeStartSec: 0,
+    timeOfDay: 'day',
+    bpm: 112,
+    totalBeats: 128,
+    timeSignature: 4,
+    difficulty: 'Energetic',
+    palette: 'neyagawa',
+    projection: 'off',
+    description:
+      'Continuous full-pressure Neyagawa Park spectacle with all 24 outer parabolic arcs forming a 360° dome, 12 inner ring jets, and towering frothy white center geysers (no music).',
+    cues: [],
+    choreography: [
+      {
+        beat: 0,
+        durationBeats: 128,
+        banks: { arch: 1.0, ring: 0.95, geyser: 1.0, matrix: 0.96 },
+        palette: 'neyagawa',
+        projection: 'off',
+        archMode: 'bridge',
+        circleMode: 'crown',
+        chaseMode: 'all',
+        bannerTitle: 'MAX SPLASH FINALE',
+        bannerSubtitle: '大阪の寝屋川公園 · 噴水広場',
+      },
+    ],
+    notes: [],
+    drums: [],
+  };
+}
+
 export const SHOWS: readonly ShowDefinition[] = [
   buildNewGenesisShow(),
   buildValkyrieShow(),
@@ -2315,6 +2426,8 @@ export const SHOWS: readonly ShowDefinition[] = [
   buildTungChungNightShow(),
   buildTatTungAmbientShow(),
   buildTatTungEveningShow(),
+  buildNeyagawaCycleShow(),
+  buildNeyagawaMaxShow(),
 ];
 
 export function getShowsByVenue(venue: VenueId): ShowDefinition[] {

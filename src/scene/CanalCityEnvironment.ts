@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AudioEnergy, PaletteSpec, TimeOfDay, VenueId } from '../types/fountain';
 import { buildRealisticAudience } from './AudienceBuilder';
+import { NeyagawaScene } from './NeyagawaScene';
 import { ShaTinScene } from './ShaTinScene';
 import { TatTungScene } from './TatTungScene';
 import { TungChungScene } from './TungChungScene';
@@ -51,6 +52,7 @@ export class CanalCityEnvironment {
   private readonly shatinScene = new ShaTinScene();
   private readonly tungChungScene = new TungChungScene();
   private readonly tatTungScene = new TatTungScene();
+  private readonly neyagawaScene = new NeyagawaScene();
   private venue: VenueId = 'canal-city';
   readonly waterSurface = new WaterSurface();
   readonly panorama = new AquaPanoramaRenderer();
@@ -129,6 +131,7 @@ export class CanalCityEnvironment {
     this.group.add(this.shatinScene.group);
     this.group.add(this.tungChungScene.group);
     this.group.add(this.tatTungScene.group);
+    this.group.add(this.neyagawaScene.group);
     this.group.add(this.waterSurface.mesh);
     this.setTimeOfDay('night', true);
   }
@@ -931,11 +934,13 @@ export class CanalCityEnvironment {
     const isShatin = venue === 'shatin-ntp';
     const isTungChung = venue === 'tung-chung';
     const isTatTung = venue === 'tat-tung';
+    const isNeyagawa = venue === 'neyagawa';
     this.canalGroup.visible = isCanal;
     this.shatinScene.group.visible = isShatin;
     this.tungChungScene.group.visible = isTungChung;
     this.tatTungScene.group.visible = isTatTung;
-    this.waterSurface.mesh.visible = !isTatTung;
+    this.neyagawaScene.group.visible = isNeyagawa;
+    this.waterSurface.mesh.visible = !isTatTung && !isNeyagawa;
 
     if (isCanal) {
       this.waterSurface.mesh.position.set(0, 0, 0);
@@ -1041,6 +1046,7 @@ export class CanalCityEnvironment {
     this.shatinScene.applyDayFactor(df);
     this.tungChungScene.applyDayFactor(df);
     this.tatTungScene.applyDayFactor(df);
+    this.neyagawaScene.applyDayFactor(df);
     this.waterSurface.setEnvironment(df, horizon, zenith, sunCol);
   }
 
@@ -1094,6 +1100,14 @@ export class CanalCityEnvironment {
       return;
     }
 
+    if (this.venue === 'neyagawa') {
+      this.panoramaMesh.visible = false;
+      this.basinGlowLight.color.set(palette.accent);
+      this.basinGlowLight.intensity = (0.55 + totalFlow * 1.4) * (1 - this.dayFactor * 0.85);
+      this.neyagawaScene.update(dt, time, energy, palette, totalFlow, activeJets);
+      return;
+    }
+
     const panoOn = this.panorama.getTheme() !== 'off';
     this.panoramaMesh.visible = panoOn;
     if (panoOn) {
@@ -1132,6 +1146,7 @@ export class CanalCityEnvironment {
     this.shatinScene.dispose();
     this.tungChungScene.dispose();
     this.tatTungScene.dispose();
+    this.neyagawaScene.dispose();
     this.audienceDispose?.();
   }
 }

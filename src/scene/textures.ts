@@ -1613,3 +1613,79 @@ export function createReflectiveParkGlassTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * Warm reddish-brown terracotta rectangular brick pavers for the circular
+ * splash pad at Osaka Neyagawa Park (大阪の寝屋川公園).
+ */
+export function createNeyagawaBrickTexture(repeatX = 12, repeatY = 12): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#4e352f';
+  ctx.fillRect(0, 0, size, size);
+
+  const rows = 16;
+  const cols = 8;
+  const rh = size / rows;
+  const cw = size / cols;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 0 ? 0 : cw * 0.5;
+    for (let c = -1; c <= cols; c++) {
+      const hash = ((r * 37 + c * 91) & 255) / 255;
+      const cr = Math.floor(138 + hash * 34);
+      const cg = Math.floor(82 + hash * 20);
+      const cb = Math.floor(72 + hash * 18);
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      ctx.fillRect(c * cw + offset + 2, r * rh + 2, cw - 4, rh - 4);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  return tex;
+}
+
+/**
+ * Grayish-tan interlocking concrete pavers surrounding the circular splash pad
+ * at Osaka Neyagawa Park (大阪の寝屋川公園).
+ */
+export function createNeyagawaPlazaTexture(repeatX = 18, repeatY = 18): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#8b8378';
+  ctx.fillRect(0, 0, size, size);
+
+  const rows = 12;
+  const cols = 6;
+  const rh = size / rows;
+  const cw = size / cols;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 0 ? 0 : cw * 0.5;
+    for (let c = -1; c <= cols; c++) {
+      const hash = ((r * 53 + c * 79) & 255) / 255;
+      const v = Math.floor(156 + hash * 24);
+      ctx.fillStyle = `rgb(${v},${v - 7},${v - 16})`;
+      ctx.fillRect(c * cw + offset + 2, r * rh + 2, cw - 4, rh - 4);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  return tex;
+}

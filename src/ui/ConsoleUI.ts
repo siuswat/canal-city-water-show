@@ -288,6 +288,7 @@ export class ConsoleUI {
     const isShatin = this.selectedVenue === 'shatin-ntp';
     const isTungChung = this.selectedVenue === 'tung-chung';
     const isTatTung = this.selectedVenue === 'tat-tung';
+    const isNeyagawa = this.selectedVenue === 'neyagawa';
 
     // Toggle venue-specific Mixer controls
     document.querySelectorAll<HTMLElement>('[data-venue-only]').forEach((el) => {
@@ -408,6 +409,13 @@ export class ConsoleUI {
           <li><kbd>Space</kbd> Trigger Full Garden Flow (all 11 nozzles across front basin, rear alcove goblet &amp; side channel)</li>
           <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice</li>
           <li><strong>Click Reflecting Pool</strong> Pulse nearest garden bubblers &amp; spawn water ripples</li>
+        `
+        : isNeyagawa
+        ? `
+          <li><kbd>1</kbd>–<kbd>4</kbd> Control all 4 Neyagawa Park fountain banks (${keysSummary}) — 24 outer parabolic arches, 12 inner ring jets &amp; 7 frothy center geysers (no music)</li>
+          <li><kbd>Space</kbd> Trigger MAX Splash Finale (full pressure across all 43 splash-pad nozzles)</li>
+          <li><kbd>V</kbd> Cycle Camera Views · <kbd>H</kbd> Hide / Show Bottom Pad Deck · <kbd>M</kbd> Mute Audio · <kbd>A</kbd> Pre-Show PA Voice</li>
+          <li><strong>Click Splash Pad</strong> Pulse outer arches, inner ring, or center geysers by distance</li>
         `
         : `
           <li><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd> Fire all 10 nozzle banks (${keysSummary})</li>
@@ -1188,6 +1196,8 @@ export class ConsoleUI {
         ? 'TUNG CHUNG PA'
         : venueId === 'tat-tung'
         ? 'TAT TUNG PA'
+        : venueId === 'neyagawa'
+        ? 'NEYAGAWA PARK PA'
         : 'CANAL CITY PA';
     const sceneCanvas = document.getElementById('scene-canvas');
     if (sceneCanvas) {

@@ -10,7 +10,7 @@ export type BankId =
   | 'wiggle'
   | 'circle';
 
-export type VenueId = 'canal-city' | 'shatin-ntp' | 'tung-chung' | 'tat-tung';
+export type VenueId = 'canal-city' | 'shatin-ntp' | 'tung-chung' | 'tat-tung' | 'neyagawa';
 
 export type PaletteId =
   | 'hakata'
@@ -22,7 +22,8 @@ export type PaletteId =
   | 'christmas'
   | 'waterlight'
   | 'kinetica'
-  | 'garden';
+  | 'garden'
+  | 'neyagawa';
 
 export interface VenueSpec {
   id: VenueId;
@@ -480,10 +481,73 @@ export const TAT_TUNG_BANKS: readonly FountainBankSpec[] = [
 
 export const TAT_TUNG_TOTAL_NOZZLES = TAT_TUNG_BANKS.reduce((sum, b) => sum + b.count, 0); // 11
 
+/**
+ * 4-bank daytime circular splash-pad fountain array for Osaka Neyagawa Park (大阪の寝屋川公園),
+ * modeled from reference video x2fC9wnwchI: 24 inward-arching perimeter streams, 12 inner
+ * spray-ring jets, 1 giant frothy center geyser, and 6 center crown frothy columns.
+ */
+export const NEYAGAWA_BANKS: readonly FountainBankSpec[] = [
+  {
+    id: 'arch',
+    index: 7,
+    name: 'Outer Arches',
+    jpName: '外周アーチ噴水',
+    shortName: 'Outer Arches',
+    count: 24,
+    key: '1',
+    defaultColor: '#5cd2ff',
+    maxHeightMeters: 5.5,
+    description:
+      '24 inward-angled parabolic streams recessed in alternating square concrete plates around the circular brick splash pad forming a 360° water dome.',
+  },
+  {
+    id: 'ring',
+    index: 4,
+    name: 'Inner Ring',
+    jpName: '内側リング噴水',
+    shortName: 'Inner Ring',
+    count: 12,
+    key: '2',
+    defaultColor: '#9beeff',
+    maxHeightMeters: 3.5,
+    description:
+      '12 crisp mid-pad spray jets inside the circular slotted trench drain angled slightly inward toward the central geysers.',
+  },
+  {
+    id: 'geyser',
+    index: 5,
+    name: 'Center Geyser',
+    jpName: '中央大噴水',
+    shortName: 'Center Geyser',
+    count: 1,
+    key: '3',
+    defaultColor: '#eef9ff',
+    maxHeightMeters: 10,
+    description:
+      '1 towering thick frothy white central geyser column erupting from inside the circular galvanized safety guardrail.',
+  },
+  {
+    id: 'matrix',
+    index: 2,
+    name: 'Center Crown',
+    jpName: '中央囲み噴水',
+    shortName: 'Center Crown',
+    count: 6,
+    key: '4',
+    defaultColor: '#d4f4ff',
+    maxHeightMeters: 7.5,
+    description:
+      '6 heavy frothy aerated vertical foam columns ringing the central geyser inside the safety guardrail.',
+  },
+] as const;
+
+export const NEYAGAWA_TOTAL_NOZZLES = NEYAGAWA_BANKS.reduce((sum, b) => sum + b.count, 0); // 43
+
 export function getVenueBanks(venue: VenueId): readonly FountainBankSpec[] {
   if (venue === 'shatin-ntp') return SHATIN_BANKS;
   if (venue === 'tung-chung') return TUNG_CHUNG_BANKS;
   if (venue === 'tat-tung') return TAT_TUNG_BANKS;
+  if (venue === 'neyagawa') return NEYAGAWA_BANKS;
   return FOUNTAIN_BANKS;
 }
 
@@ -491,6 +555,7 @@ export function getVenueTotalNozzles(venue: VenueId): number {
   if (venue === 'shatin-ntp') return SHATIN_TOTAL_NOZZLES;
   if (venue === 'tung-chung') return TUNG_CHUNG_TOTAL_NOZZLES;
   if (venue === 'tat-tung') return TAT_TUNG_TOTAL_NOZZLES;
+  if (venue === 'neyagawa') return NEYAGAWA_TOTAL_NOZZLES;
   return TOTAL_NOZZLES;
 }
 
@@ -584,6 +649,14 @@ export const COLOR_PALETTES: Record<PaletteId, PaletteSpec> = {
     accent: '#f4c77b',
     beamTint: '#8be0cf',
   },
+  neyagawa: {
+    id: 'neyagawa',
+    name: 'Summer Splash',
+    jpName: '夏の噴水',
+    colors: ['#eef9ff', '#5cd2ff', '#9beeff'],
+    accent: '#3ec6f5',
+    beamTint: '#9beeff',
+  },
 };
 
 export const VENUES: readonly VenueSpec[] = [
@@ -645,6 +718,22 @@ export const VENUES: readonly VenueSpec[] = [
       'Relax beside Tat Tung Road Garden’s raised sandstone reflecting pool beneath the iconic white tensile membrane pavilion roof near Ngong Ping Cable Car Station — rear alcove goblet water veil plus slender universal single-stream jets in the curved front & side channels (ambient water sound, no music).',
     defaultShowId: 'tattung-ambient',
     defaultPalette: 'garden',
+    defaultTimeOfDay: 'day',
+    hasPanorama: false,
+    hasMusic: false,
+  },
+  {
+    id: 'neyagawa',
+    name: '大阪の寝屋川公園',
+    shortName: '寝屋川公園',
+    location: 'Neyagawa, Osaka, Japan',
+    subtitle: '噴水広場 · 43 Nozzles',
+    eyebrow: 'OSAKA · NEYAGAWA PARK FOUNTAIN PLAZA',
+    badge: 'No Music · 43 Nozzles',
+    description:
+      'Play inside Osaka Neyagawa Park’s circular brick splash pad surrounded by curved brick retaining wall, arched pergola, terraced lawn steps, stepped wading water channel & twin-pylon clock tower — 24 inward-arching perimeter streams, 12 inner ring jets, and 7 towering frothy center geysers inside the safety fence.',
+    defaultShowId: 'neyagawa-cycle',
+    defaultPalette: 'neyagawa',
     defaultTimeOfDay: 'day',
     hasPanorama: false,
     hasMusic: false,

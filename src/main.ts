@@ -41,6 +41,12 @@ const CAMERA_PRESETS_BY_VENUE: Record<
     balcony: { pos: [-8.4, 2.1, 6.4], target: [-3.4, 2.0, -6.5] },
     atrium: { pos: [5.5, 9.8, 15.8], target: [-1.8, 2.0, -3.5] },
   },
+  neyagawa: {
+    stage: { pos: [0.5, 4.2, 22.5], target: [0, 3.0, -1.0] },
+    nozzle: { pos: [-10.5, 1.8, 10.5], target: [0, 2.8, 0] },
+    balcony: { pos: [14.5, 8.2, 16.5], target: [-1.0, 2.8, -2.0] },
+    atrium: { pos: [0, 16.0, 26.5], target: [0, 2.5, -2.0] },
+  },
 };
 
 const PRESET_ORDER: CameraPreset[] = ['stage', 'nozzle', 'balcony', 'atrium', 'auto'];
@@ -330,7 +336,9 @@ function main(): void {
       hud.combo,
       hud.hype,
       totalFlow,
-      fountain.getTungChungActiveJets()
+      env.getVenue() === 'tung-chung'
+        ? fountain.getTungChungActiveJets()
+        : fountain.getNeyagawaActiveJets()
     );
 
     ui.update(dt);

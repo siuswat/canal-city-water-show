@@ -25,6 +25,11 @@ const PA_ANNOUNCEMENTS_BY_VENUE: Record<VenueId, readonly string[]> = {
     'Thank you for visiting Tat Tung Road Garden. Enjoy the tranquil bubblers and alcove water veil beneath the tensile pavilion canopy.',
     'Welcome to Tat Tung Road Garden in Tung Chung. Please keep behind the glass balustrade and enjoy the ambient garden fountain.',
   ],
+  neyagawa: [
+    'Welcome to Osaka Neyagawa Park Fountain Plaza. The 15-minute summer splash fountain cycle is about to begin. Please watch your step around the yellow boundary line and enjoy the water!',
+    'Attention please. Our Neyagawa Park circular fountain display is starting shortly. Please stay outside the central safety guardrail while the big center geysers erupt.',
+    'Welcome to Neyagawa Park in Osaka. The outer arching jets and towering center geysers are powering up now. Have fun cooling off!',
+  ],
 };
 
 export interface AudioFileStatus {
