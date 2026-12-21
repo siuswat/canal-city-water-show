@@ -132,6 +132,44 @@ export class WaterSurface {
           return vec3(dx, dz, h);
         }
 
+        // Fast dual-layer Voronoi cellular caustics with sharp luminous web lines
+        vec2 voronoiHash2(vec2 p) {
+          p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+          return fract(sin(p) * 43758.5453);
+        }
+
+        float voronoiCaustic(vec2 x, float t) {
+          vec2 n = floor(x);
+          vec2 f = fract(x);
+          float m1 = 8.0;
+          float m2 = 8.0;
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec2 g = vec2(float(i), float(j));
+              vec2 o = voronoiHash2(n + g);
+              o = 0.5 + 0.45 * sin(t + 6.2831 * o);
+              vec2 r = g + o - f;
+              float d = dot(r, r);
+              if (d < m1) { m2 = m1; m1 = d; }
+              else if (d < m2) { m2 = d; }
+            }
+          }
+          // Bright web ridge where two Voronoi cells nearly meet
+          return smoothstep(0.28, 0.0, sqrt(m2) - sqrt(m1));
+        }
+
+        vec3 evaluateChromaticCaustics(vec2 p, float t) {
+          vec2 q1 = p * 0.58 + vec2(t * 0.09, -t * 0.06);
+          vec2 q2 = p * 0.86 - vec2(t * 0.07, t * 0.08);
+          float r = voronoiCaustic(q1 + vec2(0.03, 0.01), t * 1.15) * 0.62
+                  + voronoiCaustic(q2 + vec2(0.02, -0.02), t * 1.45) * 0.52;
+          float g = voronoiCaustic(q1, t * 1.15) * 0.62
+                  + voronoiCaustic(q2, t * 1.45) * 0.52;
+          float b = voronoiCaustic(q1 - vec2(0.03, 0.01), t * 1.15) * 0.62
+                  + voronoiCaustic(q2 - vec2(0.02, -0.02), t * 1.45) * 0.52;
+          return pow(max(vec3(r, g, b), 0.0), vec3(1.7));
+        }
+
         void main() {
           vec3 wData = evaluateWaves(vWorldPos.xz, uTime);
           vec3 N = normalize(vec3(-wData.x * 1.65, 1.0, -wData.y * 1.65));
@@ -144,6 +182,10 @@ export class WaterSurface {
           vec3 deepNight = vec3(0.015, 0.052, 0.088);
           vec3 deepDay = vec3(0.055, 0.24, 0.31);
           vec3 waterBase = mix(deepNight, deepDay, uDayFactor);
+
+          // Optical chromatic Voronoi caustics projected across the shallow basin bed
+          vec3 caustics = evaluateChromaticCaustics(vWorldPos.xz + wData.xy * 1.6, uTime);
+          waterBase += caustics * mix(vec3(0.08, 0.26, 0.34), vec3(0.32, 0.52, 0.56), uDayFactor);
 
           // Reflected sky + architectural warm glow from flanking canyon
           vec3 R = reflect(-V, N);
@@ -159,15 +201,17 @@ export class WaterSurface {
 
           vec3 color = mix(waterBase, reflSky + canyonWarm + panoRefl, fresnel);
 
-          // Sun sphere / overhead stage specular glint
+          // Dual-lobe sun/overhead specular glints (sharp sparkle + silky sheen)
           vec3 L = normalize(uSunPos - vWorldPos);
           vec3 H = normalize(L + V);
           float ndh = max(dot(N, H), 0.0001);
-          float spec = pow(ndh, 96.0);
-          color += uSunColor * spec * mix(0.85, 0.65, uDayFactor);
+          float specSparkle = pow(ndh, 180.0);
+          float specSheen = pow(ndh, 36.0) * 0.22;
+          color += uSunColor * (specSparkle + specSheen) * mix(0.92, 0.78, uDayFactor);
 
-          // 10 Underwater LED Illumination Zones + caustic sparkle
-          float ledGlowFactor = mix(1.25, 0.35, uDayFactor);
+          // 10 Underwater LED Illumination Zones + crisp cellular caustic shimmer
+          float ledGlowFactor = mix(1.3, 0.38, uDayFactor);
+          float causticMask = 0.68 + 0.72 * caustics.g;
           for (int i = 0; i < 10; i++) {
             float inten = uBankIntensity[i];
             if (inten > 0.01) {
@@ -180,22 +224,20 @@ export class WaterSurface {
                 pool = max(pL, pR) * inten;
               } else {
                 vec2 diff = vWorldPos.xz - uBankPos[i].xz;
-                // Wider spread along X for fan/matrix/screen/side-arch/wiggle banks
                 float scaleX = (i == 1 || i == 2 || i == 6 || i == 7 || i == 8) ? 0.045 : 0.095;
                 float distSq = diff.x * diff.x * scaleX + diff.y * diff.y * 0.18;
                 pool = exp(-distSq * 0.72) * inten;
               }
-              float caustic = 0.72 + 0.28 * sin(wData.z * 28.0 + float(i) * 1.7 + uTime * 3.0);
-              color += uBankColor[i] * pool * caustic * ledGlowFactor;
+              color += uBankColor[i] * pool * causticMask * ledGlowFactor;
             }
           }
 
           // Subtle foam highlight on steep ripple crests
           float crest = smoothstep(0.04, 0.12, abs(wData.x) + abs(wData.y));
-          color += vec3(0.65, 0.88, 0.98) * crest * 0.14;
+          color += vec3(0.68, 0.9, 1.0) * crest * 0.18;
 
-          // Keep shallow canal clear enough to see submerged white circular nozzle rings
-          float alpha = mix(0.76, 0.56, uDayFactor) * uOpacityScale;
+          // Keep shallow canal clear enough to see submerged white circular nozzle rings & caustics
+          float alpha = mix(0.78, 0.58, uDayFactor) * uOpacityScale;
           gl_FragColor = vec4(color, alpha);
         }
       `,

@@ -74,6 +74,8 @@ export class NeyagawaFountainEngine {
   private centerCrownMeshes: THREE.Mesh[] = [];
   private centerCrownMats: THREE.ShaderMaterial[] = [];
   private foamBillowTex!: THREE.CanvasTexture;
+  private rainbowMesh!: THREE.Mesh;
+  private rainbowMat!: THREE.ShaderMaterial;
 
   // Natural white splash & foam mist droplets
   private particlePoints!: THREE.Points;
@@ -105,6 +107,7 @@ export class NeyagawaFountainEngine {
     this.buildOuterParabolicArches();
     this.buildInnerRingJets();
     this.buildCenterFrothyGeysers();
+    this.buildRainbowMistArc();
     this.buildParticleSystem();
   }
 
@@ -113,6 +116,7 @@ export class NeyagawaFountainEngine {
     for (let i = 0; i < OUTER_ARCH_COUNT; i++) {
       const geo = new THREE.BufferGeometry();
       const verts = new Float32Array((ARCH_SEGS + 1) * (ARCH_SIDES + 1) * 3);
+      const norms = new Float32Array((ARCH_SEGS + 1) * (ARCH_SIDES + 1) * 3);
       const uvs = new Float32Array((ARCH_SEGS + 1) * (ARCH_SIDES + 1) * 2);
       const indices: number[] = [];
 
@@ -132,6 +136,7 @@ export class NeyagawaFountainEngine {
         }
       }
       geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(norms, 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geo.setIndex(indices);
 
@@ -148,9 +153,14 @@ export class NeyagawaFountainEngine {
         },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
           void main() {
             vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
           }
         `,
         fragmentShader: /* glsl */ `
@@ -159,14 +169,34 @@ export class NeyagawaFountainEngine {
           uniform float uOpacity;
           uniform float uDayFactor;
           varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          varying vec3 vWorldPos;
           void main() {
             float flow = 0.72 + 0.28 * sin(vUv.x * 38.0 - uTime * 22.0);
-            float breakUp = mix(1.0, 0.52 + 0.48 * sin(vUv.x * 65.0 + vUv.y * 12.0 - uTime * 18.0), smoothstep(0.45, 0.95, vUv.x));
+            float breakUp = mix(1.0, 0.56 + 0.44 * sin(vUv.x * 65.0 + vUv.y * 12.0 - uTime * 18.0), smoothstep(0.45, 0.95, vUv.x));
             float startFade = smoothstep(0.0, 0.04, vUv.x);
             float endFade = smoothstep(1.0, 0.84, vUv.x);
-            float alpha = uOpacity * startFade * endFade * flow * breakUp;
-            vec3 dayCol = mix(vec3(0.84, 0.94, 0.99), vec3(0.99, 1.0, 1.0), flow);
-            vec3 col = mix(uColor * 1.1, dayCol, uDayFactor * 0.85);
+
+            // Physically inspired Fresnel liquid refraction rim & sunlit specular glint
+            vec3 N = normalize(vWorldNormal);
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            float fresnel = pow(max(1.0 - abs(dot(N, V)), 0.0), 2.2);
+            vec3 sunDir = normalize(vec3(16.0, 48.0, 18.0));
+            vec3 H = normalize(sunDir + V);
+            float spec = pow(max(abs(dot(N, H)), 0.0), 42.0) * 0.65 * uDayFactor;
+
+            // Core refracts pale sunlit sky blue; grazing rim flashes crisp crystalline white
+            vec3 refractCore = mix(uColor, vec3(0.72, 0.91, 0.99), uDayFactor * 0.8);
+            vec3 rimFlash = vec3(0.99, 1.0, 1.0);
+            vec3 col = mix(refractCore, rimFlash, clamp(fresnel * 0.85 + flow * 0.25, 0.0, 1.0)) + vec3(spec);
+
+            // Subtle prismatic dispersion shimmer along upper sunlit arch crest
+            float crest = sin(clamp((vUv.x - 0.24) / 0.56, 0.0, 1.0) * 3.14159);
+            float prismPhase = vUv.x * 16.0 + vUv.y * 6.283 + uTime * 2.2;
+            vec3 prism = 0.5 + 0.5 * cos(prismPhase + vec3(0.0, 2.094, 4.188));
+            col = mix(col, prism, crest * fresnel * 0.16 * uDayFactor);
+
+            float alpha = uOpacity * startFade * endFade * mix(0.62, 1.0, fresnel) * flow * breakUp;
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -183,7 +213,9 @@ export class NeyagawaFountainEngine {
   private updateArchGeometry(idx: number, height: number): void {
     const mesh = this.archMeshes[idx];
     const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+    const norm = mesh.geometry.attributes.normal as THREE.BufferAttribute;
     const arr = pos.array as Float32Array;
+    const nArr = norm.array as Float32Array;
 
     const ang = (idx / OUTER_ARCH_COUNT) * Math.PI * 2;
     const sx = Math.cos(ang) * OUTER_R;
@@ -216,13 +248,21 @@ export class NeyagawaFountainEngine {
         const theta = (k / ARCH_SIDES) * Math.PI * 2;
         const c = Math.cos(theta);
         const sn = Math.sin(theta);
+        const ox = perpX * c + nX * sn;
+        const oy = nY * sn;
+        const oz = perpZ * c + nZ * sn;
+        const oLen = Math.hypot(ox, oy, oz) || 1;
         const vi = (s * (ARCH_SIDES + 1) + k) * 3;
-        arr[vi] = cx + (perpX * c + nX * sn) * rad;
-        arr[vi + 1] = cy + nY * sn * rad;
-        arr[vi + 2] = cz + (perpZ * c + nZ * sn) * rad;
+        arr[vi] = cx + ox * rad;
+        arr[vi + 1] = cy + oy * rad;
+        arr[vi + 2] = cz + oz * rad;
+        nArr[vi] = ox / oLen;
+        nArr[vi + 1] = oy / oLen;
+        nArr[vi + 2] = oz / oLen;
       }
     }
     pos.needsUpdate = true;
+    norm.needsUpdate = true;
   }
 
   private buildInnerRingJets(): void {
@@ -282,6 +322,8 @@ export class NeyagawaFountainEngine {
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
+        varying vec3 vWorldNormal;
+        varying vec3 vWorldPos;
         uniform float uTime;
         uniform float uSpeed;
         void main() {
@@ -291,7 +333,10 @@ export class NeyagawaFountainEngine {
           float swell = 1.0 + 0.25 * sin(uv.y * 14.0 - uTime * uSpeed) * smoothstep(0.08, 0.85, uv.y);
           p.x *= swell;
           p.z *= swell;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          vec4 wp = modelMatrix * vec4(p, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -300,14 +345,23 @@ export class NeyagawaFountainEngine {
         uniform float uOpacity;
         uniform float uDayFactor;
         varying vec2 vUv;
+        varying vec3 vWorldNormal;
+        varying vec3 vWorldPos;
         void main() {
           float froth1 = 0.65 + 0.35 * sin(vUv.y * 26.0 - uTime * 15.0 + vUv.x * 12.56);
           float froth2 = 0.72 + 0.28 * cos(vUv.y * 42.0 - uTime * 21.0 - vUv.x * 18.84);
           float baseFade = smoothstep(0.0, 0.05, vUv.y);
           float tipFade = smoothstep(1.0, 0.64, vUv.y);
+
+          // Sunlit Fresnel rim-scattering & warm backlit foam depth
+          vec3 N = normalize(vWorldNormal);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(max(1.0 - abs(dot(N, V)), 0.0), 1.85);
+          vec3 sunDir = normalize(vec3(16.0, 48.0, 18.0));
+          float scatter = pow(max(0.0, dot(V, -sunDir)), 2.5) * 0.35 * uDayFactor;
+
           float alpha = uOpacity * baseFade * tipFade * froth1 * froth2;
-          // Thick opaque sunlit aerated white foam column
-          vec3 dayFoam = mix(vec3(0.86, 0.93, 0.97), vec3(1.0, 1.0, 1.0), froth1);
+          vec3 dayFoam = mix(vec3(0.84, 0.92, 0.97), vec3(1.0, 0.99, 0.97), clamp(froth1 * 0.7 + fresnel * 0.45 + scatter, 0.0, 1.0));
           vec3 col = mix(uColor * 1.12, dayFoam, uDayFactor * 0.92);
           gl_FragColor = vec4(col, alpha);
         }
@@ -338,6 +392,50 @@ export class NeyagawaFountainEngine {
       this.centerCrownMeshes.push(mesh);
       this.centerCrownMats.push(mat);
     }
+  }
+
+  private buildRainbowMistArc(): void {
+    // Soft translucent sunlit rainbow arc refracting through Neyagawa's giant 10m spray mist
+    const geo = new THREE.RingGeometry(2.2, 3.6, 40, 1, 0, Math.PI);
+    this.rainbowMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uOpacity: { value: 0 },
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vLocal;
+        void main() {
+          vLocal = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uOpacity;
+        uniform float uTime;
+        varying vec2 vLocal;
+        void main() {
+          float r = length(vLocal);
+          float t = clamp((r - 2.2) / 1.4, 0.0, 1.0);
+          float ang = atan(vLocal.y, vLocal.x);
+          float arcFade = smoothstep(0.0, 0.55, ang) * smoothstep(3.14159, 2.58, ang);
+          float bandFade = smoothstep(0.0, 0.25, t) * smoothstep(1.0, 0.72, t);
+          float shimmer = 0.85 + 0.15 * sin(uTime * 1.8 + ang * 3.0);
+          // Natural spectral arc (violet inner -> blue -> green -> yellow -> red outer)
+          vec3 spectrum = 0.5 + 0.5 * cos(6.28318 * (0.78 - t * 0.68) + vec3(0.0, 2.094, 4.188));
+          float alpha = uOpacity * arcFade * bandFade * shimmer;
+          gl_FragColor = vec4(spectrum * alpha, alpha);
+        }
+      `,
+    });
+    this.rainbowMesh = new THREE.Mesh(geo, this.rainbowMat);
+    this.rainbowMesh.position.set(1.4, 2.6, 0.4);
+    this.rainbowMesh.rotation.y = -0.2;
+    this.rainbowMesh.visible = false;
+    this.group.add(this.rainbowMesh);
   }
 
   private buildParticleSystem(): void {
@@ -689,6 +787,19 @@ export class NeyagawaFountainEngine {
       0.88 + Math.min(0.55, pGeyser * 0.55)
     );
 
+    // Subtle sunlit rainbow refracting in the center spray cloud on bright days
+    const rbTarget =
+      this.dayFactor > 0.55 && pGeyser > 0.45
+        ? ((this.dayFactor - 0.55) / 0.45) * Math.min(1, (pGeyser - 0.45) / 0.45) * 0.28
+        : 0;
+    this.rainbowMat.uniforms.uTime.value = time;
+    this.rainbowMat.uniforms.uOpacity.value = THREE.MathUtils.lerp(
+      this.rainbowMat.uniforms.uOpacity.value,
+      rbTarget,
+      Math.min(1, safeDt * 3.0)
+    );
+    this.rainbowMesh.visible = this.rainbowMat.uniforms.uOpacity.value > 0.01;
+
     // Dense billowing white foam spray around center big geyser
     if (mainH > 0.8) {
       const spawns = Math.ceil((18 + pGeyser * 55) * safeDt);
@@ -796,5 +907,7 @@ export class NeyagawaFountainEngine {
     this.particlePoints.geometry.dispose();
     this.particleMat.dispose();
     this.foamBillowTex.dispose();
+    this.rainbowMesh.geometry.dispose();
+    this.rainbowMat.dispose();
   }
 }

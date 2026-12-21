@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AudioEnergy, PaletteSpec } from '../types/fountain';
+import { FoliageSystem } from './FoliageBuilder';
 import { ActiveJetPoint, TungChungCrowd, TungChungCrowdStats } from './TungChungCrowd';
 import {
   createCitygateGlassTexture,
@@ -30,6 +31,7 @@ export class TungChungScene {
   private towerMats: { mat: THREE.MeshStandardMaterial; dayMap: THREE.Texture; nightMap: THREE.Texture }[] = [];
   private accentWashLight!: THREE.PointLight;
   private colonnadeLight!: THREE.PointLight;
+  private readonly foliage = new FoliageSystem();
   private readonly crowd = new TungChungCrowd();
   private disposables: { dispose: () => void }[] = [];
 
@@ -543,9 +545,7 @@ export class TungChungScene {
   }
 
   private buildLandscapingAndLights(): void {
-    // Royal Palm trees lining the MTR plaza edge & far-right Citygate promenade
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#7e7668', roughness: 0.88 });
-    const crownMat = new THREE.MeshStandardMaterial({ color: '#3b6d40', roughness: 0.72 });
+    // Detailed Royal Palms with curved ringed trunks & 15 arching pinnate fronds
     const benchMat = new THREE.MeshStandardMaterial({ color: '#8f9694', roughness: 0.62 });
     const poleMat = new THREE.MeshStandardMaterial({ color: '#384048', roughness: 0.4, metalness: 0.7 });
 
@@ -566,28 +566,9 @@ export class TungChungScene {
       [14.2, 11.2, 8.2],
     ];
 
-    const trunkGeo = this.trackDisposable(new THREE.CylinderGeometry(0.18, 0.28, 1, 10));
-    const frondGeo = this.trackDisposable(new THREE.ConeGeometry(0.55, 3.1, 4));
-    for (const [px, pz, h] of palmCoords) {
-      const palm = new THREE.Group();
-      palm.position.set(px, 0, pz);
-
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.scale.set(1, h, 1);
-      trunk.position.y = h * 0.5;
-      palm.add(trunk);
-
-      for (let f = 0; f < 7; f++) {
-        const ang = (f / 7) * Math.PI * 2;
-        const frond = new THREE.Mesh(frondGeo, crownMat);
-        frond.scale.set(1, 1, 0.22);
-        frond.position.set(Math.cos(ang) * 1.15, h - 0.15, Math.sin(ang) * 1.15);
-        frond.rotation.z = -Math.PI * 0.36;
-        frond.rotation.y = -ang;
-        palm.add(frond);
-      }
-      this.group.add(palm);
-    }
+    palmCoords.forEach(([px, pz, h], idx) => {
+      this.group.add(this.foliage.createRoyalPalm(px, pz, h, 3000 + idx * 97));
+    });
 
     // Low granite plaza bench ledges along perimeter
     const benches: ReadonlyArray<[number, number, number, number]> = [
@@ -674,6 +655,7 @@ export class TungChungScene {
     this.accentWashLight.color.set(palette.accent);
     this.accentWashLight.intensity =
       (0.85 + totalFlow * 2.1 + energy.bass * 1.1) * (0.18 + nightAmt * 0.82);
+    this.foliage.update(time);
     this.crowd.update(dt, time, activeJets, totalFlow);
   }
 
@@ -685,6 +667,7 @@ export class TungChungScene {
     for (const d of this.disposables) {
       d.dispose();
     }
+    this.foliage.dispose();
     this.crowd.dispose();
   }
 }

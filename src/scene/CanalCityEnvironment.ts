@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { AudioEnergy, PaletteSpec, TimeOfDay, VenueId } from '../types/fountain';
 import { buildRealisticAudience } from './AudienceBuilder';
+import {
+  enhanceSceneMaterialsAndShadows,
+  generateSkyEnvironments,
+  SkyEnvMaps,
+} from './GraphicsEnhancer';
 import { NeyagawaScene } from './NeyagawaScene';
 import { ShaTinScene } from './ShaTinScene';
 import { TatTungScene } from './TatTungScene';
@@ -60,11 +65,13 @@ export class CanalCityEnvironment {
   private readonly scene: THREE.Scene;
   private skyMat!: THREE.ShaderMaterial;
   private dirLight!: THREE.DirectionalLight;
+  private fillLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
   private stageFillLight!: THREE.PointLight;
   private basinGlowLight!: THREE.PointLight;
   private panoramaMesh!: THREE.Mesh;
   private panoramaMat!: THREE.MeshBasicMaterial;
+  private envMaps: SkyEnvMaps | null = null;
 
   private storefrontMats: THREE.MeshStandardMaterial[] = [];
   private facadeGlowMats: FacadeGlowMat[] = [];
@@ -111,7 +118,7 @@ export class CanalCityEnvironment {
     },
   };
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, renderer?: THREE.WebGLRenderer) {
     this.scene = scene;
     const edgeZ = HYATT_CZ - Math.sqrt(HYATT_R * HYATT_R - BAY_HALF * BAY_HALF);
     const sag = BAY_FRONT_Z - edgeZ;
@@ -133,11 +140,23 @@ export class CanalCityEnvironment {
     this.group.add(this.tatTungScene.group);
     this.group.add(this.neyagawaScene.group);
     this.group.add(this.waterSurface.mesh);
+
+    if (renderer) {
+      this.envMaps = generateSkyEnvironments(renderer);
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+      this.panoramaMesh.name = 'AquaPanorama';
+      enhanceSceneMaterialsAndShadows(this.canalGroup, maxAniso);
+      enhanceSceneMaterialsAndShadows(this.shatinScene.group, maxAniso);
+      enhanceSceneMaterialsAndShadows(this.tungChungScene.group, maxAniso);
+      enhanceSceneMaterialsAndShadows(this.tatTungScene.group, maxAniso);
+      enhanceSceneMaterialsAndShadows(this.neyagawaScene.group, maxAniso);
+    }
+
     this.setTimeOfDay('night', true);
   }
 
   private buildSkyAndLighting(): void {
-    // Sky dome with smooth horizon gradient & subtle twinkling stars at night
+    // Sky dome with smooth horizon gradient, drifting procedural clouds, sun glow & night stars
     const skyGeo = new THREE.SphereGeometry(140, 32, 20);
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -145,6 +164,9 @@ export class CanalCityEnvironment {
       uniforms: {
         uZenith: { value: this.skyColors.night.zenith.clone() },
         uHorizon: { value: this.skyColors.night.horizon.clone() },
+        uSunCol: { value: this.skyColors.night.sun.clone() },
+        uSunDir: { value: new THREE.Vector3(16, 42, 20).normalize() },
+        uDayFactor: { value: 0.0 },
         uStarIntensity: { value: 1.0 },
         uTime: { value: 0 },
       },
@@ -158,6 +180,9 @@ export class CanalCityEnvironment {
       fragmentShader: /* glsl */ `
         uniform vec3 uZenith;
         uniform vec3 uHorizon;
+        uniform vec3 uSunCol;
+        uniform vec3 uSunDir;
+        uniform float uDayFactor;
         uniform float uStarIntensity;
         uniform float uTime;
         varying vec3 vDir;
@@ -168,9 +193,40 @@ export class CanalCityEnvironment {
           return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
         }
 
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453);
+          float b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+          float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+          float d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
         void main() {
           float h = clamp(vDir.y * 0.9 + 0.08, 0.0, 1.0);
           vec3 col = mix(uHorizon, uZenith, pow(h, 0.68));
+
+          // Soft atmospheric sun scatter / dusk halo
+          float sunDot = max(0.0, dot(normalize(vDir), normalize(uSunDir)));
+          col += uSunCol * (pow(sunDot, 10.0) * 0.16 + pow(sunDot, 96.0) * 0.38) * (0.18 + 0.82 * uDayFactor);
+
+          // 2-octave gently drifting cumulus clouds
+          if (vDir.y > 0.05) {
+            vec2 cloudUv = vDir.xz / (vDir.y + 0.24) * 1.35;
+            cloudUv += vec2(uTime * 0.012, uTime * 0.004);
+            float n = noise2(cloudUv) * 0.64 + noise2(cloudUv * 2.35 + vec2(4.1, -2.7)) * 0.36;
+            float cloudMask = smoothstep(0.54, 0.82, n) * smoothstep(0.05, 0.28, vDir.y);
+            vec3 dayCloud = mix(vec3(0.86, 0.91, 0.96), vec3(1.0, 0.99, 0.96), smoothstep(0.55, 0.85, n));
+            vec3 duskCloud = mix(vec3(0.45, 0.32, 0.42), uSunCol * 1.1, pow(sunDot, 2.0) * 0.75 + 0.25);
+            vec3 nightCloud = vec3(0.09, 0.14, 0.23);
+            vec3 cloudCol = uDayFactor > 0.5
+              ? mix(duskCloud, dayCloud, (uDayFactor - 0.5) * 2.0)
+              : mix(nightCloud, duskCloud, uDayFactor * 2.0);
+            float cloudAlpha = cloudMask * mix(0.22, 0.58, uDayFactor);
+            col = mix(col, cloudCol, cloudAlpha);
+          }
 
           if (uStarIntensity > 0.02 && vDir.y > 0.1) {
             vec3 cell = floor(vDir * 130.0);
@@ -185,6 +241,7 @@ export class CanalCityEnvironment {
       `,
     });
     const skyDome = new THREE.Mesh(skyGeo, this.skyMat);
+    skyDome.name = 'SkyDome';
     this.group.add(skyDome);
 
     this.hemiLight = new THREE.HemisphereLight('#2d4b7a', '#2b1812', 0.85);
@@ -192,7 +249,22 @@ export class CanalCityEnvironment {
 
     this.dirLight = new THREE.DirectionalLight('#7ca8ff', 1.15);
     this.dirLight.position.set(16, 36, 22);
+    this.dirLight.castShadow = true;
+    this.dirLight.shadow.mapSize.set(2048, 2048);
+    this.dirLight.shadow.camera.near = 4;
+    this.dirLight.shadow.camera.far = 110;
+    this.dirLight.shadow.camera.left = -32;
+    this.dirLight.shadow.camera.right = 32;
+    this.dirLight.shadow.camera.top = 32;
+    this.dirLight.shadow.camera.bottom = -32;
+    this.dirLight.shadow.bias = -0.0004;
+    this.dirLight.shadow.normalBias = 0.04;
     this.group.add(this.dirLight);
+
+    // Subtle non-shadow counter-fill directional light for richer 3D sculptural shading
+    this.fillLight = new THREE.DirectionalLight('#a8c8f0', 0.35);
+    this.fillLight.position.set(-20, 18, -16);
+    this.group.add(this.fillLight);
 
     // Warm architectural fill from Sun Plaza stage & waterfront promenade
     this.stageFillLight = new THREE.PointLight('#ffd29a', 2.8, 48, 1.3);
@@ -1017,16 +1089,31 @@ export class CanalCityEnvironment {
 
     (this.skyMat.uniforms.uZenith.value as THREE.Color).copy(zenith);
     (this.skyMat.uniforms.uHorizon.value as THREE.Color).copy(horizon);
+    (this.skyMat.uniforms.uSunCol.value as THREE.Color).copy(sunCol);
+    this.skyMat.uniforms.uDayFactor.value = df;
     this.skyMat.uniforms.uStarIntensity.value = Math.max(0, 1 - df * 2.2);
 
     this.scene.fog = new THREE.FogExp2(fogCol.getHex(), THREE.MathUtils.lerp(0.0085, 0.0045, df));
     this.hemiLight.color.copy(hSky);
     this.hemiLight.groundColor.copy(hGround);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.72, 1.35, df);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.68, 1.04, df);
 
     this.dirLight.color.copy(dirCol);
-    this.dirLight.intensity = THREE.MathUtils.lerp(0.95, 1.95, df);
+    this.dirLight.intensity = THREE.MathUtils.lerp(0.95, 1.78, df);
     this.dirLight.position.set(16, THREE.MathUtils.lerp(36, 52, df), THREE.MathUtils.lerp(22, 18, df));
+    (this.skyMat.uniforms.uSunDir.value as THREE.Vector3).copy(this.dirLight.position).normalize();
+
+    this.fillLight.color.copy(hSky);
+    this.fillLight.intensity = THREE.MathUtils.lerp(0.22, 0.36, df);
+
+    if (this.envMaps) {
+      const targetEnv =
+        df > 0.68 ? this.envMaps.day : df > 0.28 ? this.envMaps.dusk : this.envMaps.night;
+      if (this.scene.environment !== targetEnv) {
+        this.scene.environment = targetEnv;
+      }
+      this.scene.environmentIntensity = THREE.MathUtils.lerp(0.45, 0.85, df);
+    }
 
     this.stageFillLight.intensity = THREE.MathUtils.lerp(2.8, 0.55, df);
 
@@ -1147,6 +1234,7 @@ export class CanalCityEnvironment {
     this.tungChungScene.dispose();
     this.tatTungScene.dispose();
     this.neyagawaScene.dispose();
+    this.envMaps?.dispose();
     this.audienceDispose?.();
   }
 }

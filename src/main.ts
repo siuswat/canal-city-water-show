@@ -70,9 +70,15 @@ function main(): void {
   renderer.setSize(width, height);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-  // Post-processing with selective UnrealBloomPass for glowing water & Aqua Panorama
-  const composer = new EffectComposer(renderer);
+  // Post-processing with MSAA WebGL2 render target + selective UnrealBloomPass
+  const composerTarget = new THREE.WebGLRenderTarget(width, height, {
+    samples: 4,
+    type: THREE.HalfFloatType,
+  });
+  const composer = new EffectComposer(renderer, composerTarget);
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
@@ -101,7 +107,7 @@ function main(): void {
   // Core Systems
   let punchShake = 0;
   const audio = new AudioEngine();
-  const env = new CanalCityEnvironment(scene);
+  const env = new CanalCityEnvironment(scene, renderer);
   const fountain = new FountainEngine(
     scene,
     env.waterSurface,
