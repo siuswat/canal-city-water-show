@@ -30,6 +30,11 @@ const PA_ANNOUNCEMENTS_BY_VENUE: Record<VenueId, readonly string[]> = {
     'Attention please. Our Neyagawa Park circular fountain display is starting shortly. Please stay outside the central safety guardrail while the big center geysers erupt.',
     'Welcome to Neyagawa Park in Osaka. The outer arching jets and towering center geysers are powering up now. Have fun cooling off!',
   ],
+  ogimachi: [
+    'Welcome to Osaka Ogimachi Park Fountain Plaza. The pop-up jets, mist emitters, and rock headwater basin cascade are starting now. Please enjoy the plaza and watch your step around the stream barrier!',
+    'Attention please. The Ogimachi Park evening LED musical fountain show is about to begin. Enjoy the lights, mist, and towering rock-basin finale jet.',
+    'Welcome to Ogimachi Park in Kita-ku, Osaka. Gather around the fountain plaza beside Botanico and Kids Plaza Osaka for our musical water performance!',
+  ],
 };
 
 export interface AudioFileStatus {

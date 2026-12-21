@@ -10,7 +10,7 @@ export type BankId =
   | 'wiggle'
   | 'circle';
 
-export type VenueId = 'canal-city' | 'shatin-ntp' | 'tung-chung' | 'tat-tung' | 'neyagawa';
+export type VenueId = 'canal-city' | 'shatin-ntp' | 'tung-chung' | 'tat-tung' | 'neyagawa' | 'ogimachi';
 
 export type PaletteId =
   | 'hakata'
@@ -23,7 +23,8 @@ export type PaletteId =
   | 'waterlight'
   | 'kinetica'
   | 'garden'
-  | 'neyagawa';
+  | 'neyagawa'
+  | 'ogimachi';
 
 export interface VenueSpec {
   id: VenueId;
@@ -543,11 +544,74 @@ export const NEYAGAWA_BANKS: readonly FountainBankSpec[] = [
 
 export const NEYAGAWA_TOTAL_NOZZLES = NEYAGAWA_BANKS.reduce((sum, b) => sum + b.count, 0); // 43
 
+/**
+ * 4-bank dry-deck & rock-basin musical fountain array for Osaka Ogimachi Park (大阪[扇町公園]),
+ * combining the 2024 renewed daytime splash pad (warm yellow permeable concrete, blue-rimmed
+ * pop-up jets, mist row) and evening LED musical fountain show (1lQhcUtgOXU).
+ */
+export const OGIMACHI_BANKS: readonly FountainBankSpec[] = [
+  {
+    id: 'matrix',
+    index: 2,
+    name: 'Pop-up Jets',
+    jpName: 'ポップアップ噴水',
+    shortName: 'Pop-up Jets',
+    count: 16,
+    key: '1',
+    defaultColor: '#2d7dff',
+    maxHeightMeters: 4.6,
+    description:
+      '16 flush blue-rimmed pop-up jet nozzles in two outer longitudinal rows across the pale-yellow permeable concrete deck, each with an integrated RGB LED ring.',
+  },
+  {
+    id: 'wiggle',
+    index: 8,
+    name: 'Plaza Mist',
+    jpName: 'ミスト噴射',
+    shortName: 'Plaza Mist',
+    count: 6,
+    key: '2',
+    defaultColor: '#b8e8ff',
+    maxHeightMeters: 1.8,
+    description:
+      '6 flush ground-hugging mist emitters down the plaza centerline illuminated from below by full-color RGB LEDs at night.',
+  },
+  {
+    id: 'ring',
+    index: 4,
+    name: 'Rock Basin Dome',
+    jpName: '岩池ドーム噴水',
+    shortName: 'Basin Dome',
+    count: 1,
+    key: '3',
+    defaultColor: '#28e0a8',
+    maxHeightMeters: 2.4,
+    description:
+      'Frothy aerated cascade dome erupting inside the boulder-rimmed headwater pool feeding the park stream (小川).',
+  },
+  {
+    id: 'geyser',
+    index: 5,
+    name: 'Basin Spire',
+    jpName: '岩池大噴水',
+    shortName: 'Basin Spire',
+    count: 1,
+    key: '4',
+    defaultColor: '#8b5cff',
+    maxHeightMeters: 8.5,
+    description:
+      'Towering 8.5m vertical finale spire rising from the rock headwater basin behind the timber/rope barrier.',
+  },
+] as const;
+
+export const OGIMACHI_TOTAL_NOZZLES = OGIMACHI_BANKS.reduce((sum, b) => sum + b.count, 0); // 24
+
 export function getVenueBanks(venue: VenueId): readonly FountainBankSpec[] {
   if (venue === 'shatin-ntp') return SHATIN_BANKS;
   if (venue === 'tung-chung') return TUNG_CHUNG_BANKS;
   if (venue === 'tat-tung') return TAT_TUNG_BANKS;
   if (venue === 'neyagawa') return NEYAGAWA_BANKS;
+  if (venue === 'ogimachi') return OGIMACHI_BANKS;
   return FOUNTAIN_BANKS;
 }
 
@@ -556,6 +620,7 @@ export function getVenueTotalNozzles(venue: VenueId): number {
   if (venue === 'tung-chung') return TUNG_CHUNG_TOTAL_NOZZLES;
   if (venue === 'tat-tung') return TAT_TUNG_TOTAL_NOZZLES;
   if (venue === 'neyagawa') return NEYAGAWA_TOTAL_NOZZLES;
+  if (venue === 'ogimachi') return OGIMACHI_TOTAL_NOZZLES;
   return TOTAL_NOZZLES;
 }
 
@@ -657,6 +722,14 @@ export const COLOR_PALETTES: Record<PaletteId, PaletteSpec> = {
     accent: '#3ec6f5',
     beamTint: '#9beeff',
   },
+  ogimachi: {
+    id: 'ogimachi',
+    name: 'Ogimachi Illumination',
+    jpName: '扇町ナイト',
+    colors: ['#2d7dff', '#28e0a8', '#8b5cff'],
+    accent: '#3ec8ff',
+    beamTint: '#6fa8ff',
+  },
 };
 
 export const VENUES: readonly VenueSpec[] = [
@@ -738,6 +811,22 @@ export const VENUES: readonly VenueSpec[] = [
     hasPanorama: false,
     hasMusic: false,
   },
+  {
+    id: 'ogimachi',
+    name: '大阪[扇町公園]',
+    shortName: '扇町公園',
+    location: 'Kita-ku, Osaka, Japan',
+    subtitle: '噴水広場 · 24 Nozzles',
+    eyebrow: 'OSAKA · OGIMACHI PARK FOUNTAIN PLAZA',
+    badge: 'Day & Night · 24 Nozzles',
+    description:
+      'Explore the 2024 renewed Ogimachi Park splash plaza beside Kids Plaza Osaka / Kansai TV, Botanico cafe & the stone stream bridge — 16 blue-rimmed RGB pop-up jets and 6 centerline mist emitters on pale-yellow permeable concrete, plus a frothy cascade dome and 8.5m finale spire inside the boulder-rimmed headwater pool.',
+    defaultShowId: 'ogimachi-daytime',
+    defaultPalette: 'ogimachi',
+    defaultTimeOfDay: 'day',
+    hasPanorama: false,
+    hasMusic: true,
+  },
 ] as const;
 
 export function getVenueById(id: VenueId): VenueSpec {
@@ -815,6 +904,13 @@ export const YOUTUBE_PRESETS: readonly YouTubePreset[] = [
     label: 'Waterlight Symphony',
     venue: 'shatin-ntp',
     startSec: 120,
+  },
+  {
+    id: '1lQhcUtgOXU',
+    title: '扇町公園 音楽噴水ショー (Ogimachi Park Musical Fountain Show)',
+    label: 'Ogimachi Night Show',
+    venue: 'ogimachi',
+    startSec: 0,
   },
 ];
 

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>Dancing Water Show — Canal City, Sha Tin, Tung Chung, Tat Tung &amp; Neyagawa Park</title>
+    <title>Dancing Water Show — Canal City, Sha Tin, Tung Chung, Tat Tung, Neyagawa &amp; Ogimachi Park</title>
     <meta
       name="description"
       content="Interactive 3D water fountain control and rhythm-director game inspired by Canal City Hakata's Sun Plaza Stage, 144 Dancing Water nozzles including 11 S-wave Wiggle Fans, twin side Circle Crowns, and 35m Side Long Arches, synced to real YouTube music."
@@ -80,6 +80,15 @@
                 title="Switch to 大阪の寝屋川公園 (Neyagawa Park, Osaka)"
               >
                 寝屋川公園
+              </button>
+              <button
+                type="button"
+                class="venue-switch-btn"
+                data-venue-switch="ogimachi"
+                aria-pressed="false"
+                title="Switch to 大阪[扇町公園] (Ogimachi Park, Osaka)"
+              >
+                扇町公園
               </button>
             </div>
 
@@ -541,6 +550,30 @@
                     <button type="button" class="pill-btn" data-chase="center-out" aria-pressed="false">Center</button>
                   </div>
                 </div>
+
+                <!-- Ogimachi Park (大阪[扇町公園]) Dedicated Controls -->
+                <div class="control-block" data-venue-only="ogimachi" hidden>
+                  <span class="block-label">Pad Mode &amp; Mist Mode</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-trigger="hold" aria-pressed="true">Hold</button>
+                    <button type="button" class="pill-btn" data-trigger="latch" aria-pressed="false">Latch</button>
+                    <button type="button" class="pill-btn" data-wiggle="wave" aria-pressed="true">Wave</button>
+                    <button type="button" class="pill-btn" data-wiggle="mirror" aria-pressed="false">Mirror</button>
+                    <button type="button" class="pill-btn" data-wiggle="twist" aria-pressed="false">Pulse</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="ogimachi" hidden>
+                  <span class="block-label">Pop-up Jet Pattern (16 Blue-Rimmed Nozzles)</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn" data-chase="wave" aria-pressed="true">Wave</button>
+                    <button type="button" class="pill-btn" data-chase="ltr" aria-pressed="false">L → R</button>
+                    <button type="button" class="pill-btn" data-chase="rtl" aria-pressed="false">R → L</button>
+                    <button type="button" class="pill-btn" data-chase="center-out" aria-pressed="false">Center</button>
+                    <button type="button" class="pill-btn" data-chase="alternate" aria-pressed="false">Alternate</button>
+                    <button type="button" class="pill-btn" data-chase="all" aria-pressed="false">All</button>
+                  </div>
+                </div>
               </div>
 
               <!-- Column 3: Lighting Palettes, Projection Wall, Formations & Recorder -->
@@ -608,6 +641,18 @@
                     <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Front Jets</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">Quiet Cascade</button>
                     <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Calm Pool</button>
+                    <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
+                  </div>
+                </div>
+
+                <div class="control-block" data-venue-only="ogimachi" hidden>
+                  <span class="block-label">Ogimachi Park Formations</span>
+                  <div class="pill-row">
+                    <button type="button" class="pill-btn formation-btn" data-formation="finale">Grand Illumination</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="side-arch">Mist &amp; Spire</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="fan-punch">Pop-up Wave</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="whip-cross">Basin Dome</button>
+                    <button type="button" class="pill-btn formation-btn" data-formation="aquatree">Calm Mist</button>
                     <button type="button" class="pill-btn danger-btn" data-formation="stop">All Stop</button>
                   </div>
                 </div>

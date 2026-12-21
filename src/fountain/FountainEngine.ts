@@ -18,6 +18,7 @@ import {
 import { WaterSurface } from '../scene/WaterSurface';
 import { createWaterDropletTexture } from '../scene/textures';
 import { NeyagawaFountainEngine } from './NeyagawaFountainEngine';
+import { OgimachiFountainEngine } from './OgimachiFountainEngine';
 import { ShaTinFountainEngine } from './ShaTinFountainEngine';
 import { TatTungFountainEngine } from './TatTungFountainEngine';
 import { TungChungFountainEngine } from './TungChungFountainEngine';
@@ -96,6 +97,7 @@ export class FountainEngine {
   private tungChungEngine!: TungChungFountainEngine;
   private tatTungEngine!: TatTungFountainEngine;
   private neyagawaEngine!: NeyagawaFountainEngine;
+  private ogimachiEngine!: OgimachiFountainEngine;
 
   // Per-bank control & smooth valve physics (10 banks)
   private targetPressure: number[] = new Array(BANK_COUNT).fill(0);
@@ -249,6 +251,8 @@ export class FountainEngine {
     scene.add(this.tatTungEngine.group);
     this.neyagawaEngine = new NeyagawaFountainEngine(this.onPunchShock);
     scene.add(this.neyagawaEngine.group);
+    this.ogimachiEngine = new OgimachiFountainEngine(this.onPunchShock);
+    scene.add(this.ogimachiEngine.group);
   }
 
   private layoutNozzles(): void {
@@ -1863,6 +1867,10 @@ export class FountainEngine {
       this.neyagawaEngine.firePunch(pattern, strength);
       return;
     }
+    if (this.venue === 'ogimachi') {
+      this.ogimachiEngine.firePunch(pattern, strength);
+      return;
+    }
     const pal = this.getPalette();
     this.bankPulseBoost[0] = 1.0;
 
@@ -1931,6 +1939,10 @@ export class FountainEngine {
       this.neyagawaEngine.setBankTarget(bank, pressure);
       return;
     }
+    if (this.venue === 'ogimachi') {
+      this.ogimachiEngine.setBankTarget(bank, pressure);
+      return;
+    }
     const idx = BANK_ORDER.indexOf(bank);
     if (idx < 0) return;
     const prev = this.targetPressure[idx];
@@ -1967,6 +1979,9 @@ export class FountainEngine {
     if (this.venue === 'neyagawa') {
       return this.neyagawaEngine.getAllCurrentPressures();
     }
+    if (this.venue === 'ogimachi') {
+      return this.ogimachiEngine.getAllCurrentPressures();
+    }
     return [...this.currentPressure];
   }
 
@@ -1975,6 +1990,7 @@ export class FountainEngine {
     if (this.venue === 'tung-chung') return this.tungChungEngine.nozzleCount;
     if (this.venue === 'tat-tung') return this.tatTungEngine.nozzleCount;
     if (this.venue === 'neyagawa') return this.neyagawaEngine.nozzleCount;
+    if (this.venue === 'ogimachi') return this.ogimachiEngine.nozzleCount;
     return this.nozzles.length;
   }
 
@@ -1984,6 +2000,7 @@ export class FountainEngine {
     this.tungChungEngine.setMasterPressure(this.masterPressure);
     this.tatTungEngine.setMasterPressure(this.masterPressure);
     this.neyagawaEngine.setMasterPressure(this.masterPressure);
+    this.ogimachiEngine.setMasterPressure(this.masterPressure);
   }
 
   getMasterPressure(): number {
@@ -2002,11 +2019,13 @@ export class FountainEngine {
     const isTungChung = venue === 'tung-chung';
     const isTatTung = venue === 'tat-tung';
     const isNeyagawa = venue === 'neyagawa';
+    const isOgimachi = venue === 'ogimachi';
     this.group.visible = isCanal;
     this.shatinEngine.group.visible = isShatin;
     this.tungChungEngine.group.visible = isTungChung;
     this.tatTungEngine.group.visible = isTatTung;
     this.neyagawaEngine.group.visible = isNeyagawa;
+    this.ogimachiEngine.group.visible = isOgimachi;
 
     // Reset active pressures on all engines when swapping locations
     this.targetPressure.fill(0);
@@ -2016,6 +2035,7 @@ export class FountainEngine {
     this.tungChungEngine.resetAll();
     this.tatTungEngine.resetAll();
     this.neyagawaEngine.resetAll();
+    this.ogimachiEngine.resetAll();
 
     // Sync shared console settings to secondary engines
     this.shatinEngine.setMasterPressure(this.masterPressure);
@@ -2041,6 +2061,12 @@ export class FountainEngine {
     this.neyagawaEngine.setChaseSpeed(this.chaseSpeed);
     this.neyagawaEngine.setStrobe(this.strobeEnabled);
     this.neyagawaEngine.setDayFactor(this.dayFactor);
+
+    this.ogimachiEngine.setMasterPressure(this.masterPressure);
+    this.ogimachiEngine.setPalette(this.paletteId);
+    this.ogimachiEngine.setChaseSpeed(this.chaseSpeed);
+    this.ogimachiEngine.setStrobe(this.strobeEnabled);
+    this.ogimachiEngine.setDayFactor(this.dayFactor);
     void this.canalNozzleRest;
     void this.manifoldPipesGroup;
   }
@@ -2051,6 +2077,7 @@ export class FountainEngine {
     this.tungChungEngine.setPalette(paletteId);
     this.tatTungEngine.setPalette(paletteId);
     this.neyagawaEngine.setPalette(paletteId);
+    this.ogimachiEngine.setPalette(paletteId);
   }
 
   getPalette(): PaletteSpec {
@@ -2090,6 +2117,7 @@ export class FountainEngine {
   setArchMode(mode: ArchMode): void {
     this.archMode = mode;
     this.neyagawaEngine.setArchMode(mode);
+    this.ogimachiEngine.setArchMode(mode);
   }
 
   getArchMode(): ArchMode {
@@ -2102,6 +2130,7 @@ export class FountainEngine {
     this.tungChungEngine.setWiggleMode(mode);
     this.tatTungEngine.setWiggleMode(mode);
     this.neyagawaEngine.setWiggleMode(mode);
+    this.ogimachiEngine.setWiggleMode(mode);
   }
 
   getWiggleMode(): WiggleMode {
@@ -2114,6 +2143,7 @@ export class FountainEngine {
     this.tungChungEngine.setCircleMode(mode);
     this.tatTungEngine.setCircleMode(mode);
     this.neyagawaEngine.setCircleMode(mode);
+    this.ogimachiEngine.setCircleMode(mode);
   }
 
   getCircleMode(): CircleMode {
@@ -2134,6 +2164,7 @@ export class FountainEngine {
     this.tungChungEngine.setChaseMode(mode);
     this.tatTungEngine.setChaseMode(mode);
     this.neyagawaEngine.setChaseMode(mode);
+    this.ogimachiEngine.setChaseMode(mode);
   }
 
   getChaseMode(): ChaseMode {
@@ -2146,6 +2177,7 @@ export class FountainEngine {
     this.tungChungEngine.setChaseSpeed(this.chaseSpeed);
     this.tatTungEngine.setChaseSpeed(this.chaseSpeed);
     this.neyagawaEngine.setChaseSpeed(this.chaseSpeed);
+    this.ogimachiEngine.setChaseSpeed(this.chaseSpeed);
   }
 
   setStrobe(enabled: boolean): void {
@@ -2154,6 +2186,7 @@ export class FountainEngine {
     this.tungChungEngine.setStrobe(enabled);
     this.tatTungEngine.setStrobe(enabled);
     this.neyagawaEngine.setStrobe(enabled);
+    this.ogimachiEngine.setStrobe(enabled);
   }
 
   getStrobe(): boolean {
@@ -2166,6 +2199,7 @@ export class FountainEngine {
     this.tungChungEngine.setDayFactor(dayFactor);
     this.tatTungEngine.setDayFactor(dayFactor);
     this.neyagawaEngine.setDayFactor(dayFactor);
+    this.ogimachiEngine.setDayFactor(dayFactor);
     const isDay = dayFactor >= 0.55;
     const targetBlend = isDay ? THREE.NormalBlending : THREE.AdditiveBlending;
     if (this.mistCurtainMat.blending !== targetBlend) {
@@ -2189,6 +2223,10 @@ export class FountainEngine {
     }
     if (this.venue === 'neyagawa') {
       this.neyagawaEngine.triggerClimaxSurge();
+      return;
+    }
+    if (this.venue === 'ogimachi') {
+      this.ogimachiEngine.triggerClimaxSurge();
       return;
     }
     this.climaxTimer = 1.65;
@@ -2221,6 +2259,10 @@ export class FountainEngine {
     }
     if (this.venue === 'neyagawa') {
       return this.neyagawaEngine.triggerWaterPoint(worldX, worldZ);
+    }
+    if (this.venue === 'ogimachi') {
+      const hit = this.ogimachiEngine.triggerWaterPoint(worldX, worldZ);
+      return (hit[0] as BankId) ?? null;
     }
     let punchHit = false;
     let closestBank: BankId | null = null;
@@ -2312,6 +2354,13 @@ export class FountainEngine {
       else if (formation === 'finale') this.chaseMode = 'all';
       return;
     }
+    if (this.venue === 'ogimachi') {
+      this.ogimachiEngine.applyFormation(formation);
+      if (formation === 'finale') this.chaseMode = 'all';
+      else if (formation === 'fan-punch') this.chaseMode = 'ltr';
+      else if (formation === 'side-arch') this.wiggleMode = 'wave';
+      return;
+    }
     if (formation === 'stop') {
       for (let i = 0; i < BANK_COUNT; i++) this.targetPressure[i] = 0;
       return;
@@ -2365,6 +2414,9 @@ export class FountainEngine {
     if (this.venue === 'neyagawa') {
       return this.neyagawaEngine.getTotalFlow();
     }
+    if (this.venue === 'ogimachi') {
+      return this.ogimachiEngine.getTotalFlow();
+    }
     let sum = 0;
     for (let i = 0; i < BANK_COUNT; i++) sum += this.currentPressure[i];
     return Math.min(1, sum / 5.4);
@@ -2376,6 +2428,10 @@ export class FountainEngine {
 
   getNeyagawaActiveJets(): ReadonlyArray<{ x: number; z: number; height: number }> {
     return this.venue === 'neyagawa' ? this.neyagawaEngine.getActiveJetPoints() : [];
+  }
+
+  getOgimachiActiveJets(): ReadonlyArray<{ x: number; z: number; height: number }> {
+    return this.venue === 'ogimachi' ? this.ogimachiEngine.getActiveJetPoints() : [];
   }
 
   private evalWiggleTilt(index: number, t: number): number {
@@ -2568,6 +2624,10 @@ export class FountainEngine {
     }
     if (this.venue === 'neyagawa') {
       this.neyagawaEngine.update(dt, time, _beatPhase);
+      return;
+    }
+    if (this.venue === 'ogimachi') {
+      this.ogimachiEngine.update(dt, time, _beatPhase);
       return;
     }
     const safeDt = Math.min(0.05, dt);
@@ -3611,5 +3671,6 @@ export class FountainEngine {
     this.tungChungEngine.dispose();
     this.tatTungEngine.dispose();
     this.neyagawaEngine.dispose();
+    this.ogimachiEngine.dispose();
   }
 }

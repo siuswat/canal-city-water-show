@@ -7,6 +7,7 @@ import {
   SkyEnvMaps,
 } from './GraphicsEnhancer';
 import { NeyagawaScene } from './NeyagawaScene';
+import { OgimachiScene } from './OgimachiScene';
 import { ShaTinScene } from './ShaTinScene';
 import { TatTungScene } from './TatTungScene';
 import { TungChungScene } from './TungChungScene';
@@ -58,6 +59,7 @@ export class CanalCityEnvironment {
   private readonly tungChungScene = new TungChungScene();
   private readonly tatTungScene = new TatTungScene();
   private readonly neyagawaScene = new NeyagawaScene();
+  private readonly ogimachiScene = new OgimachiScene();
   private venue: VenueId = 'canal-city';
   readonly waterSurface = new WaterSurface();
   readonly panorama = new AquaPanoramaRenderer();
@@ -139,6 +141,7 @@ export class CanalCityEnvironment {
     this.group.add(this.tungChungScene.group);
     this.group.add(this.tatTungScene.group);
     this.group.add(this.neyagawaScene.group);
+    this.group.add(this.ogimachiScene.group);
     this.group.add(this.waterSurface.mesh);
 
     if (renderer) {
@@ -150,6 +153,7 @@ export class CanalCityEnvironment {
       enhanceSceneMaterialsAndShadows(this.tungChungScene.group, maxAniso);
       enhanceSceneMaterialsAndShadows(this.tatTungScene.group, maxAniso);
       enhanceSceneMaterialsAndShadows(this.neyagawaScene.group, maxAniso);
+      enhanceSceneMaterialsAndShadows(this.ogimachiScene.group, maxAniso);
     }
 
     this.setTimeOfDay('night', true);
@@ -1007,12 +1011,14 @@ export class CanalCityEnvironment {
     const isTungChung = venue === 'tung-chung';
     const isTatTung = venue === 'tat-tung';
     const isNeyagawa = venue === 'neyagawa';
+    const isOgimachi = venue === 'ogimachi';
     this.canalGroup.visible = isCanal;
     this.shatinScene.group.visible = isShatin;
     this.tungChungScene.group.visible = isTungChung;
     this.tatTungScene.group.visible = isTatTung;
     this.neyagawaScene.group.visible = isNeyagawa;
-    this.waterSurface.mesh.visible = !isTatTung && !isNeyagawa;
+    this.ogimachiScene.group.visible = isOgimachi;
+    this.waterSurface.mesh.visible = !isTatTung && !isNeyagawa && !isOgimachi;
 
     if (isCanal) {
       this.waterSurface.mesh.position.set(0, 0, 0);
@@ -1134,6 +1140,7 @@ export class CanalCityEnvironment {
     this.tungChungScene.applyDayFactor(df);
     this.tatTungScene.applyDayFactor(df);
     this.neyagawaScene.applyDayFactor(df);
+    this.ogimachiScene.applyDayFactor(df);
     this.waterSurface.setEnvironment(df, horizon, zenith, sunCol);
   }
 
@@ -1195,6 +1202,14 @@ export class CanalCityEnvironment {
       return;
     }
 
+    if (this.venue === 'ogimachi') {
+      this.panoramaMesh.visible = false;
+      this.basinGlowLight.color.set(palette.accent);
+      this.basinGlowLight.intensity = (0.85 + totalFlow * 1.9) * (1 - this.dayFactor * 0.82);
+      this.ogimachiScene.update(dt, time, energy, palette, totalFlow, activeJets);
+      return;
+    }
+
     const panoOn = this.panorama.getTheme() !== 'off';
     this.panoramaMesh.visible = panoOn;
     if (panoOn) {
@@ -1234,6 +1249,7 @@ export class CanalCityEnvironment {
     this.tungChungScene.dispose();
     this.tatTungScene.dispose();
     this.neyagawaScene.dispose();
+    this.ogimachiScene.dispose();
     this.envMaps?.dispose();
     this.audienceDispose?.();
   }

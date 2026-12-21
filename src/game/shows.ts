@@ -2411,6 +2411,209 @@ function buildNeyagawaMaxShow(): ShowDefinition {
   };
 }
 
+function buildOgimachiDaytimeShow(): ShowDefinition {
+  return {
+    id: 'ogimachi-daytime',
+    venue: 'ogimachi',
+    title: 'DAYTIME SPLASH PLAZA',
+    subtitle: 'Pop-up Jets, Plaza Mist & Rock Basin Cascade',
+    jpTitle: '扇町公園 · デイスプラッシュ',
+    youtubeId: '',
+    youtubeStartSec: 0,
+    timeOfDay: 'day',
+    bpm: 108,
+    totalBeats: 128,
+    timeSignature: 4,
+    difficulty: 'Standard',
+    palette: 'ogimachi',
+    projection: 'off',
+    description:
+      'Sunny daytime splash sequence on Ogimachi Park’s pale-yellow permeable concrete deck — playful blue-rimmed pop-up jet chases, cooling centerline mist bursts, and rock-basin dome & spire surges.',
+    cues: [],
+    choreography: [
+      {
+        beat: 0,
+        durationBeats: 28,
+        banks: { matrix: 0.68, ring: 0.72 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'wave',
+        wiggleMode: 'wave',
+        bannerTitle: 'DAYTIME SPLASH PLAZA',
+        bannerSubtitle: '大阪[扇町公園] · 噴水広場',
+      },
+      {
+        beat: 28,
+        durationBeats: 28,
+        banks: { matrix: 0.82, wiggle: 0.85, ring: 0.85 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'ltr',
+        wiggleMode: 'mirror',
+      },
+      {
+        beat: 56,
+        durationBeats: 28,
+        banks: { matrix: 0.78, wiggle: 0.72, ring: 0.9, geyser: 0.85 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'center-out',
+        wiggleMode: 'twist',
+      },
+      {
+        beat: 84,
+        durationBeats: 32,
+        banks: { matrix: 0.96, wiggle: 0.92, ring: 0.95, geyser: 1.0 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'all',
+        climax: true,
+        bannerTitle: 'ROCK BASIN SURGE',
+        bannerSubtitle: 'Full 24-Nozzle Splash',
+      },
+      {
+        beat: 116,
+        durationBeats: 12,
+        banks: { wiggle: 0.55, ring: 0.45 },
+        palette: 'ogimachi',
+        projection: 'off',
+      },
+    ],
+    notes: [],
+    drums: [],
+  };
+}
+
+function buildOgimachiNightShow(): ShowDefinition {
+  const notes: SynthNote[] = [];
+  const drums: DrumHit[] = [];
+  const totalBeats = 192;
+  const chords = [
+    [57, 60, 64, 69], // Am
+    [53, 57, 60, 64], // F
+    [48, 55, 60, 64], // C
+    [55, 59, 62, 67], // G
+  ];
+  const roots = [45, 41, 36, 43];
+
+  for (let bar = 0; bar < totalBeats / 4; bar++) {
+    const b0 = bar * 4;
+    const ch = chords[bar % 4];
+    const root = roots[bar % 4];
+    const isPeak = (bar >= 16 && bar < 28) || bar >= 36;
+    for (const m of ch) {
+      notes.push({
+        beat: b0,
+        durationBeats: 3.8,
+        midi: m,
+        voice: 'pad',
+        velocity: isPeak ? 0.62 : 0.42,
+      });
+    }
+    for (let s = 0; s < 4; s++) {
+      notes.push({
+        beat: b0 + s,
+        durationBeats: 0.8,
+        midi: root + (s === 3 ? 12 : 0),
+        voice: 'bass',
+        velocity: isPeak ? 0.72 : 0.48,
+      });
+    }
+    for (let s = 0; s < 8; s++) {
+      notes.push({
+        beat: b0 + s * 0.5,
+        durationBeats: 0.36,
+        midi: ch[s % ch.length] + 12,
+        voice: 'arp',
+        velocity: isPeak ? 0.58 : 0.38,
+      });
+    }
+    for (let beat = 0; beat < 4; beat++) {
+      drums.push({ beat: b0 + beat, type: 'kick', velocity: isPeak ? 0.86 : 0.64 });
+      if (beat === 1 || beat === 3) {
+        drums.push({ beat: b0 + beat, type: 'snare', velocity: isPeak ? 0.72 : 0.48 });
+      }
+      drums.push({ beat: b0 + beat + 0.5, type: 'hat', velocity: isPeak ? 0.56 : 0.34 });
+    }
+  }
+
+  return {
+    id: 'ogimachi-night',
+    venue: 'ogimachi',
+    title: 'MUSICAL FOUNTAIN SHOW',
+    subtitle: '18:00+ Full-Color LED Mist, Pop-up Jets & 8.5m Spire',
+    jpTitle: '扇町公園 · 音楽噴水ショー',
+    youtubeId: '1lQhcUtgOXU',
+    youtubeStartSec: 0,
+    timeOfDay: 'night',
+    bpm: 120,
+    totalBeats,
+    timeSignature: 4,
+    difficulty: 'Energetic',
+    palette: 'ogimachi',
+    projection: 'off',
+    description:
+      'Evening full-color LED illumination musical fountain show at Ogimachi Park — royal blue, emerald, and violet mist clouds, synchronized pop-up jet chases, and an 8.5m rock-basin finale spire (YouTube track 1lQhcUtgOXU + offline synth fallback).',
+    cues: [],
+    choreography: [
+      {
+        beat: 0,
+        durationBeats: 32,
+        banks: { wiggle: 0.9, ring: 0.7, matrix: 0.45 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'center-out',
+        wiggleMode: 'wave',
+        bannerTitle: 'OGIMACHI NIGHT SHOW',
+        bannerSubtitle: '大阪[扇町公園] · 音楽噴水ショー',
+      },
+      {
+        beat: 32,
+        durationBeats: 32,
+        banks: { matrix: 0.88, wiggle: 0.85, ring: 0.8 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'ltr',
+        wiggleMode: 'mirror',
+      },
+      {
+        beat: 64,
+        durationBeats: 48,
+        banks: { matrix: 0.95, wiggle: 0.92, ring: 0.85, geyser: 0.92 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'alternate',
+        wiggleMode: 'twist',
+        bannerTitle: 'ILLUMINATION CRESCENDO',
+        bannerSubtitle: 'Blue · Emerald · Violet LEDs',
+      },
+      {
+        beat: 112,
+        durationBeats: 32,
+        banks: { wiggle: 0.95, ring: 0.9, matrix: 0.55 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'wave',
+        wiggleMode: 'wave',
+      },
+      {
+        beat: 144,
+        durationBeats: 48,
+        banks: { matrix: 1.0, wiggle: 1.0, ring: 0.96, geyser: 1.0 },
+        palette: 'ogimachi',
+        projection: 'off',
+        chaseMode: 'all',
+        wiggleMode: 'wave',
+        climax: true,
+        bannerTitle: '8.5M BASIN FINALE',
+        bannerSubtitle: 'Ogimachi Park Grand Finale',
+      },
+    ],
+    notes,
+    drums,
+  };
+}
+
 export const SHOWS: readonly ShowDefinition[] = [
   buildNewGenesisShow(),
   buildValkyrieShow(),
@@ -2428,6 +2631,8 @@ export const SHOWS: readonly ShowDefinition[] = [
   buildTatTungEveningShow(),
   buildNeyagawaCycleShow(),
   buildNeyagawaMaxShow(),
+  buildOgimachiDaytimeShow(),
+  buildOgimachiNightShow(),
 ];
 
 export function getShowsByVenue(venue: VenueId): ShowDefinition[] {

@@ -47,6 +47,12 @@ const CAMERA_PRESETS_BY_VENUE: Record<
     balcony: { pos: [14.5, 8.2, 16.5], target: [-1.0, 2.8, -2.0] },
     atrium: { pos: [0, 16.0, 26.5], target: [0, 2.5, -2.0] },
   },
+  ogimachi: {
+    stage: { pos: [3.0, 4.4, 21.0], target: [-1.5, 4.0, -3.5] },
+    nozzle: { pos: [5.5, 1.6, 5.8], target: [-1.5, 1.6, 0.0] },
+    balcony: { pos: [-15.5, 6.5, 12.0], target: [-2.5, 2.8, -1.0] },
+    atrium: { pos: [0.0, 15.5, 23.0], target: [-1.5, 2.2, -2.5] },
+  },
 };
 
 const PRESET_ORDER: CameraPreset[] = ['stage', 'nozzle', 'balcony', 'atrium', 'auto'];
@@ -344,6 +350,8 @@ function main(): void {
       totalFlow,
       env.getVenue() === 'tung-chung'
         ? fountain.getTungChungActiveJets()
+        : env.getVenue() === 'ogimachi'
+        ? fountain.getOgimachiActiveJets()
         : fountain.getNeyagawaActiveJets()
     );
 
