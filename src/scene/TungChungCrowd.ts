@@ -11,12 +11,14 @@ export interface TungChungCrowdStats {
   kids: number;
   kidsInside: number;
   crossingAdults: number;
+  eatingAdults: number;
 }
 
 type ArmPose = 'relaxed' | 'forward' | 'filming' | 'couple-lean';
 type HairStyle = 'short' | 'medium' | 'bob';
 type KidState = 'waiting' | 'running-in' | 'playing' | 'returning';
-type CrosserState = 'waiting' | 'crossing';
+type CrosserState = 'waiting' | 'sizing-up' | 'running';
+type FoodType = 'burger' | 'fries' | 'icecream';
 
 interface AdultSpec {
   x: number;
@@ -116,7 +118,36 @@ interface AdultCrosser {
   stride: number;
   shieldAmt: number;
   dodgeTimer: number;
+  sizeUpTimer: number;
   phase: number;
+}
+
+interface AdultEaterConfig {
+  x: number;
+  z: number;
+  yaw?: number;
+  seated?: boolean;
+  food: FoodType;
+  hasDrink: boolean;
+  topColor: string;
+  pantsColor: string;
+  skinColor: string;
+  hairColor: string;
+  shoeColor: string;
+  bagColor?: string;
+  scaleY: number;
+  scaleXZ: number;
+  bitePeriod: number;
+  phase: number;
+}
+
+interface AdultEater {
+  rightArmPivot: THREE.Group;
+  leftArmPivot: THREE.Group;
+  headPivot: THREE.Group;
+  bitePeriod: number;
+  phase: number;
+  hasDrink: boolean;
 }
 
 const DRY_Y = -0.025;
@@ -224,20 +255,41 @@ const KID_ANCHORS: readonly KidAnchor[] = [
 ];
 
 /**
- * 5 perimeter-to-perimeter adult commuters/shoppers who attempt to pass across the
- * Kinetica splash square when nozzles keep firing continuously.
+ * 5 perimeter-to-perimeter adult commuters/shoppers who test their luck trying
+ * not to get wet by timing gaps and sprinting across the firing splash square.
  */
 const ADULT_CROSSER_CONFIGS: readonly AdultCrosserConfig[] = [
   // 1. Left colonnade <-> Right promenade
-  { startX: -11.1, startZ: -4.4, destX: 11.1, destZ: -2.6, topColor: '#2e5c78', pantsColor: '#232c3a', skinColor: '#ecc09e', hairColor: '#1b1817', shoeColor: '#1f2228', bagColor: '#46382e', scaleY: 1.02, scaleXZ: 1.0, baseSpeed: 1.9, triggerThreshold: 1.0 },
+  { startX: -11.1, startZ: -4.4, destX: 11.1, destZ: -2.6, topColor: '#2e5c78', pantsColor: '#232c3a', skinColor: '#ecc09e', hairColor: '#1b1817', shoeColor: '#1f2228', bagColor: '#46382e', scaleY: 1.02, scaleXZ: 1.0, baseSpeed: 3.65, triggerThreshold: 1.0 },
   // 2. Right promenade <-> Left colonnade
-  { startX: 11.2, startZ: 3.8, destX: -11.0, destZ: 2.2, topColor: '#d9d0c2', pantsColor: '#384659', skinColor: '#f2cba8', hairColor: '#2a1f1a', shoeColor: '#352f29', bagColor: '#252d38', scaleY: 0.96, scaleXZ: 0.95, baseSpeed: 1.75, triggerThreshold: 1.5 },
+  { startX: 11.2, startZ: 3.8, destX: -11.0, destZ: 2.2, topColor: '#d9d0c2', pantsColor: '#384659', skinColor: '#f2cba8', hairColor: '#2a1f1a', shoeColor: '#352f29', bagColor: '#252d38', scaleY: 0.96, scaleXZ: 0.95, baseSpeed: 3.35, triggerThreshold: 1.45 },
   // 3. North MTR <-> South-left
-  { startX: -5.2, startZ: -8.8, destX: -4.0, destZ: 8.9, topColor: '#5c725e', pantsColor: '#202226', skinColor: '#e2b18d', hairColor: '#181515', shoeColor: '#c9c6be', bagColor: '#695342', scaleY: 1.04, scaleXZ: 1.02, baseSpeed: 2.05, triggerThreshold: 2.0 },
+  { startX: -5.2, startZ: -8.8, destX: -4.0, destZ: 8.9, topColor: '#5c725e', pantsColor: '#202226', skinColor: '#e2b18d', hairColor: '#181515', shoeColor: '#c9c6be', bagColor: '#695342', scaleY: 1.04, scaleXZ: 1.02, baseSpeed: 3.85, triggerThreshold: 1.9 },
   // 4. South-right <-> North MTR
-  { startX: 4.6, startZ: 8.7, destX: 2.8, destZ: -8.8, topColor: '#c7685b', pantsColor: '#29374a', skinColor: '#f0c8a8', hairColor: '#3a291f', shoeColor: '#2c2926', scaleY: 0.98, scaleXZ: 0.96, baseSpeed: 1.85, triggerThreshold: 2.6 },
+  { startX: 4.6, startZ: 8.7, destX: 2.8, destZ: -8.8, topColor: '#c7685b', pantsColor: '#29374a', skinColor: '#f0c8a8', hairColor: '#3a291f', shoeColor: '#2c2926', scaleY: 0.98, scaleXZ: 0.96, baseSpeed: 3.5, triggerThreshold: 2.4 },
   // 5. Left colonnade <-> North-right MTR
-  { startX: -11.1, startZ: -0.8, destX: 6.2, destZ: -8.7, topColor: '#3c4556', pantsColor: '#52493f', skinColor: '#d9a47e', hairColor: '#201c1c', shoeColor: '#1d1f24', bagColor: '#343b42', scaleY: 1.0, scaleXZ: 0.99, baseSpeed: 2.15, triggerThreshold: 3.1 },
+  { startX: -11.1, startZ: -0.8, destX: 6.2, destZ: -8.7, topColor: '#3c4556', pantsColor: '#52493f', skinColor: '#d9a47e', hairColor: '#201c1c', shoeColor: '#1d1f24', bagColor: '#343b42', scaleY: 1.0, scaleXZ: 0.99, baseSpeed: 4.05, triggerThreshold: 2.9 },
+];
+
+/**
+ * 8 adults enjoying takeaway food & drinks around the Tung Chung plaza
+ * (6 standing on the dry perimeter + 2 seated on the south granite benches).
+ */
+const ADULT_EATER_CONFIGS: readonly AdultEaterConfig[] = [
+  // Standing along left Citygate colonnade
+  { x: -10.85, z: -1.65, food: 'burger', hasDrink: true, topColor: '#e8a87c', pantsColor: '#2c3a4f', skinColor: '#f0c8a8', hairColor: '#1c1817', shoeColor: '#2e2925', bagColor: '#3a424d', scaleY: 0.99, scaleXZ: 0.98, bitePeriod: 3.6, phase: 0.2 },
+  { x: -10.9, z: 1.95, food: 'fries', hasDrink: true, topColor: '#5e88a6', pantsColor: '#22262e', skinColor: '#e4b592', hairColor: '#2a1f19', shoeColor: '#d2cfc8', scaleY: 1.02, scaleXZ: 1.0, bitePeriod: 4.2, phase: 1.4 },
+  // Standing along right promenade
+  { x: 10.75, z: -0.85, food: 'burger', hasDrink: true, topColor: '#f2eadc', pantsColor: '#3d5169', skinColor: '#f4d3b6', hairColor: '#3b2b20', shoeColor: '#262422', bagColor: '#5a4332', scaleY: 0.97, scaleXZ: 0.96, bitePeriod: 3.9, phase: 2.5 },
+  { x: 10.85, z: 4.95, food: 'icecream', hasDrink: false, topColor: '#d97e96', pantsColor: '#2b3342', skinColor: '#ecc09e', hairColor: '#181616', shoeColor: '#f0f0f0', scaleY: 0.94, scaleXZ: 0.93, bitePeriod: 3.3, phase: 0.9 },
+  // Standing on north MTR side
+  { x: -0.2, z: -8.85, food: 'fries', hasDrink: true, topColor: '#4f6e5c', pantsColor: '#4a4138', skinColor: '#d8a37c', hairColor: '#1d1918', shoeColor: '#22252b', bagColor: '#2d333b', scaleY: 1.03, scaleXZ: 1.01, bitePeriod: 4.5, phase: 1.9 },
+  // Standing on south front-left (clear of stage camera)
+  { x: -6.85, z: 8.75, food: 'icecream', hasDrink: true, topColor: '#f5d27a', pantsColor: '#29384d', skinColor: '#f1c9a8', hairColor: '#2b2019', shoeColor: '#33363e', scaleY: 0.96, scaleXZ: 0.95, bitePeriod: 3.5, phase: 3.1 },
+  // Seated on front-left granite bench (bench centered at z = 10.6, top y = 0.60, front face z = 10.21)
+  { x: -11.4, z: 10.5, yaw: Math.atan2(11.4, -10.5), seated: true, food: 'fries', hasDrink: true, topColor: '#6f8ea8', pantsColor: '#232e3f', skinColor: '#e6b896', hairColor: '#191616', shoeColor: '#242222', bagColor: '#4a3c30', scaleY: 1.0, scaleXZ: 0.98, bitePeriod: 3.8, phase: 0.7 },
+  // Seated on front-right granite bench (bench centered at z = 10.6, top y = 0.60, front face z = 10.21)
+  { x: 11.3, z: 10.5, yaw: Math.atan2(-11.3, -10.5), seated: true, food: 'burger', hasDrink: true, topColor: '#c96b59', pantsColor: '#2f343f', skinColor: '#f0c8a8', hairColor: '#32231b', shoeColor: '#d0ccc4', scaleY: 0.98, scaleXZ: 0.97, bitePeriod: 4.1, phase: 2.2 },
 ];
 
 function generateAdultSpecs(): AdultSpec[] {
@@ -373,7 +425,8 @@ function generateAdultSpecs(): AdultSpec[] {
 /**
  * Crowd controller for Tung Chung Citygate Outlets:
  *   - 42 realistic static instanced adults standing around all 4 dry perimeter walkways
- *   - 5 articulated crossing adults who attempt to walk/hurry through the fountain when nozzles keep firing
+ *   - 8 animated adults eating takeaway food & drinks around the plaza (including 2 seated on south benches)
+ *   - 5 articulated crossing adults who time the jets and sprint across trying not to get wet
  *   - 9 articulated animated kids who excitedly run into the splash zone when water jets fire,
  *     hop & play near active jets, and jog back to their parents when the water stops.
  */
@@ -383,6 +436,7 @@ export class TungChungCrowd {
   private readonly staticAdultCount: number;
   private readonly kids: KidActor[] = [];
   private readonly crossers: AdultCrosser[] = [];
+  private readonly eaters: AdultEater[] = [];
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private sustainedFireTime = 0;
@@ -392,6 +446,7 @@ export class TungChungCrowd {
     const adults = generateAdultSpecs();
     this.staticAdultCount = adults.length;
     this.buildAdults(adults);
+    this.buildEaters();
     this.buildCrossers();
     this.buildKids();
   }
@@ -776,9 +831,217 @@ export class TungChungCrowd {
         stride: idx * 1.1,
         shieldAmt: 0,
         dodgeTimer: 0,
+        sizeUpTimer: 0,
         phase: idx * 1.43,
       });
     });
+  }
+
+  private buildEaters(): void {
+    // Shared adult geometries
+    const shoeGeo = this.trackGeo(new THREE.BoxGeometry(0.1, 0.065, 0.21));
+    const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.066, 0.052, 0.78, 8));
+    legGeo.translate(0, -0.39, 0);
+    const thighGeo = this.trackGeo(new THREE.CylinderGeometry(0.068, 0.058, 0.42, 8));
+    thighGeo.rotateX(Math.PI / 2);
+    thighGeo.translate(0, 0, 0.21);
+    const shinGeo = this.trackGeo(new THREE.CylinderGeometry(0.056, 0.048, 0.56, 8));
+    shinGeo.translate(0, -0.28, 0);
+    const torsoGeo = this.trackGeo(new THREE.CylinderGeometry(0.185, 0.145, 0.56, 10));
+    const shouldersGeo = this.trackGeo(new THREE.SphereGeometry(0.188, 10, 8));
+    const armGeo = this.trackGeo(new THREE.CylinderGeometry(0.045, 0.035, 0.48, 8));
+    armGeo.translate(0, -0.24, 0);
+    const handGeo = this.trackGeo(new THREE.SphereGeometry(0.036, 6, 6));
+    const neckGeo = this.trackGeo(new THREE.CylinderGeometry(0.048, 0.054, 0.11, 8));
+    const headGeo = this.trackGeo(new THREE.SphereGeometry(0.11, 10, 8));
+    const hairGeo = this.trackGeo(new THREE.SphereGeometry(0.118, 10, 8));
+    const bagGeo = this.trackGeo(new THREE.BoxGeometry(0.22, 0.28, 0.1));
+
+    // Stylized takeaway food & beverage geometries & materials
+    const bunGeo = this.trackGeo(new THREE.CylinderGeometry(0.082, 0.078, 0.042, 10));
+    const pattyGeo = this.trackGeo(new THREE.CylinderGeometry(0.076, 0.076, 0.024, 10));
+    const lettuceGeo = this.trackGeo(new THREE.CylinderGeometry(0.084, 0.084, 0.012, 10));
+    const fryBoxGeo = this.trackGeo(new THREE.BoxGeometry(0.11, 0.13, 0.065));
+    const fryStickGeo = this.trackGeo(new THREE.BoxGeometry(0.02, 0.085, 0.02));
+    const coneGeo = this.trackGeo(new THREE.ConeGeometry(0.052, 0.14, 10));
+    coneGeo.rotateX(Math.PI);
+    const scoopGeo = this.trackGeo(new THREE.SphereGeometry(0.064, 10, 8));
+    const cupGeo = this.trackGeo(new THREE.CylinderGeometry(0.05, 0.038, 0.15, 10));
+    const lidGeo = this.trackGeo(new THREE.CylinderGeometry(0.054, 0.054, 0.018, 10));
+    const strawGeo = this.trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 6));
+
+    const bunMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#d89b4d', roughness: 0.78 }));
+    const pattyMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#563120', roughness: 0.85 }));
+    const lettuceMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#5ea844', roughness: 0.75 }));
+    const fryBoxMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#d9382c', roughness: 0.65 }));
+    const fryMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#f4c542', roughness: 0.7 }));
+    const coneMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#cf9e64', roughness: 0.82 }));
+    const scoopMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#fff3e0', roughness: 0.58 }));
+    const cupMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#f2f4f7', roughness: 0.45 }));
+    const lidMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#dce4eb', roughness: 0.38 }));
+    const strawMat = this.trackMat(new THREE.MeshStandardMaterial({ color: '#e6423a', roughness: 0.4 }));
+
+    for (const cfg of ADULT_EATER_CONFIGS) {
+      const topMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: cfg.topColor, roughness: 0.82, metalness: 0.05 })
+      );
+      const pantsMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: cfg.pantsColor, roughness: 0.88, metalness: 0.04 })
+      );
+      const skinMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: cfg.skinColor, roughness: 0.72, metalness: 0.03 })
+      );
+      const hairMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: cfg.hairColor, roughness: 0.82, metalness: 0.06 })
+      );
+      const shoeMat = this.trackMat(
+        new THREE.MeshStandardMaterial({ color: cfg.shoeColor, roughness: 0.78, metalness: 0.08 })
+      );
+
+      const root = new THREE.Group();
+      root.scale.set(cfg.scaleXZ, cfg.scaleY, cfg.scaleXZ);
+      root.position.set(cfg.x, DRY_Y, cfg.z);
+      root.rotation.y = cfg.yaw ?? Math.atan2(-cfg.x, -cfg.z);
+
+      const bodyGroup = new THREE.Group();
+      if (cfg.seated) {
+        // Drop hips onto top of the 0.60m granite bench (0.83 - 0.20 = 0.63)
+        bodyGroup.position.y = -0.2;
+      }
+      root.add(bodyGroup);
+
+      if (cfg.seated) {
+        for (const sx of [-0.095, 0.095]) {
+          const thigh = new THREE.Mesh(thighGeo, pantsMat);
+          thigh.position.set(sx, 0.83, 0);
+          bodyGroup.add(thigh);
+
+          const shin = new THREE.Mesh(shinGeo, pantsMat);
+          shin.position.set(sx, 0.83, 0.42);
+          bodyGroup.add(shin);
+
+          const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+          shoe.position.set(sx, 0.255, 0.455);
+          bodyGroup.add(shoe);
+        }
+      } else {
+        for (const sx of [-0.092, 0.092]) {
+          const leg = new THREE.Mesh(legGeo, pantsMat);
+          leg.position.set(sx, 0.83, 0);
+          bodyGroup.add(leg);
+
+          const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+          shoe.position.set(sx, 0.032, 0.035);
+          bodyGroup.add(shoe);
+        }
+      }
+
+      const torso = new THREE.Mesh(torsoGeo, topMat);
+      torso.position.set(0, 1.09, 0);
+      torso.scale.set(1.02, 1.0, 0.61);
+      bodyGroup.add(torso);
+
+      const shoulders = new THREE.Mesh(shouldersGeo, topMat);
+      shoulders.position.set(0, 1.33, 0);
+      shoulders.scale.set(1.12, 0.44, 0.62);
+      bodyGroup.add(shoulders);
+
+      // Left arm (optionally holding takeaway cup + straw)
+      const leftArmPivot = new THREE.Group();
+      leftArmPivot.position.set(-0.215, 1.29, 0.01);
+      leftArmPivot.add(new THREE.Mesh(armGeo, topMat));
+      const leftHand = new THREE.Mesh(handGeo, skinMat);
+      leftHand.position.set(0, -0.49, 0);
+      leftArmPivot.add(leftHand);
+      if (cfg.hasDrink) {
+        const drink = new THREE.Group();
+        drink.position.set(0.02, -0.5, 0.055);
+        drink.rotation.x = 0.72; // keeps cup upright when left arm is bent forward
+        drink.add(new THREE.Mesh(cupGeo, cupMat));
+        const lid = new THREE.Mesh(lidGeo, lidMat);
+        lid.position.y = 0.08;
+        drink.add(lid);
+        const straw = new THREE.Mesh(strawGeo, strawMat);
+        straw.position.set(0.01, 0.125, 0);
+        drink.add(straw);
+        leftArmPivot.add(drink);
+      }
+      bodyGroup.add(leftArmPivot);
+
+      // Right arm holding food prop
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(0.215, 1.29, 0.01);
+      rightArmPivot.add(new THREE.Mesh(armGeo, topMat));
+      const rightHand = new THREE.Mesh(handGeo, skinMat);
+      rightHand.position.set(0, -0.49, 0);
+      rightArmPivot.add(rightHand);
+
+      const foodProp = new THREE.Group();
+      foodProp.position.set(-0.02, -0.52, 0.06);
+      foodProp.rotation.x = 1.1; // orient upright when arm is raised toward mouth
+      if (cfg.food === 'burger') {
+        const bBot = new THREE.Mesh(bunGeo, bunMat);
+        bBot.position.y = -0.028;
+        const patty = new THREE.Mesh(pattyGeo, pattyMat);
+        const lettuce = new THREE.Mesh(lettuceGeo, lettuceMat);
+        lettuce.position.y = 0.018;
+        const bTop = new THREE.Mesh(bunGeo, bunMat);
+        bTop.position.y = 0.04;
+        bTop.scale.set(0.98, 1.15, 0.98);
+        foodProp.add(bBot, patty, lettuce, bTop);
+      } else if (cfg.food === 'fries') {
+        const box = new THREE.Mesh(fryBoxGeo, fryBoxMat);
+        foodProp.add(box);
+        for (let f = 0; f < 5; f++) {
+          const stick = new THREE.Mesh(fryStickGeo, fryMat);
+          stick.position.set((f - 2) * 0.019, 0.085 + (f % 2) * 0.018, ((f % 3) - 1) * 0.012);
+          stick.rotation.z = (f - 2) * 0.09;
+          foodProp.add(stick);
+        }
+      } else {
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.y = -0.03;
+        const scoop = new THREE.Mesh(scoopGeo, scoopMat);
+        scoop.position.y = 0.065;
+        foodProp.add(cone, scoop);
+      }
+      rightArmPivot.add(foodProp);
+      bodyGroup.add(rightArmPivot);
+
+      const neck = new THREE.Mesh(neckGeo, skinMat);
+      neck.position.set(0, 1.41, 0);
+      bodyGroup.add(neck);
+
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, 1.43, 0);
+      const head = new THREE.Mesh(headGeo, skinMat);
+      head.position.set(0, 0.125, 0.01);
+      head.scale.set(0.92, 1.08, 0.98);
+      const hair = new THREE.Mesh(hairGeo, hairMat);
+      hair.position.set(0, 0.16, -0.018);
+      hair.scale.set(1.02, 0.96, 1.02);
+      headPivot.add(head, hair);
+      bodyGroup.add(headPivot);
+
+      if (cfg.bagColor) {
+        const bagMat = this.trackMat(
+          new THREE.MeshStandardMaterial({ color: cfg.bagColor, roughness: 0.8, metalness: 0.06 })
+        );
+        const bag = new THREE.Mesh(bagGeo, bagMat);
+        bag.position.set(0, 1.08, -0.14);
+        bodyGroup.add(bag);
+      }
+
+      this.group.add(root);
+      this.eaters.push({
+        rightArmPivot,
+        leftArmPivot,
+        headPivot,
+        bitePeriod: cfg.bitePeriod,
+        phase: cfg.phase,
+        hasDrink: cfg.hasDrink,
+      });
+    }
   }
 
   private buildKids(): void {
@@ -968,7 +1231,7 @@ export class TungChungCrowd {
       this.sustainedFireTime = Math.max(0, this.sustainedFireTime - safeDt * 1.5);
     }
 
-    // Update crossing adults who try to pass through the fountain when nozzles keep firing
+    // Update crossing adults who time the jets and sprint across trying not to get wet
     for (let i = 0; i < this.crossers.length; i++) {
       const a = this.crossers[i];
       if (a.cooldown > 0) a.cooldown = Math.max(0, a.cooldown - safeDt);
@@ -976,14 +1239,20 @@ export class TungChungCrowd {
 
       if (a.state === 'waiting') {
         if (this.sustainedFireTime >= a.triggerThreshold && a.cooldown <= 0) {
-          a.state = 'crossing';
+          a.state = 'sizing-up';
+          a.sizeUpTimer = 0.4 + Math.random() * 0.35;
+        }
+      } else if (a.state === 'sizing-up') {
+        a.sizeUpTimer -= safeDt;
+        if (a.sizeUpTimer <= 0) {
+          a.state = 'running';
         }
       } else {
         const toDx = a.destX - a.x;
         const toDz = a.destZ - a.z;
         const dist = Math.hypot(toDx, toDz);
-        if (dist < 0.5) {
-          // Swap start <-> destination so next crossing goes back across the plaza
+        if (dist < 0.55) {
+          // Swap start <-> destination so next sprint goes back across the plaza
           const prevSX = a.startX;
           const prevSZ = a.startZ;
           a.startX = a.destX;
@@ -991,67 +1260,67 @@ export class TungChungCrowd {
           a.destX = prevSX;
           a.destZ = prevSZ;
           a.state = 'waiting';
-          a.cooldown = 4.0 + Math.random() * 4.5;
+          a.cooldown = 3.2 + Math.random() * 3.8;
         } else {
           let dirX = toDx / dist;
           let dirZ = toDz / dist;
           let nearTallJet = false;
 
-          // Weave around active water jets & react to close splashes
+          // Actively weave around active water jets trying to stay dry
+          const avoidRadius = 2.2;
           for (let j = 0; j < activeJets.length; j++) {
             const jet = activeJets[j];
-            if (jet.height <= 0.4) continue;
+            if (jet.height <= 0.35) continue;
             const ox = a.x - jet.x;
             const oz = a.z - jet.z;
             const jd = Math.hypot(ox, oz);
-            if (jd > 0.001 && jd < 1.8) {
-              const weight = (1.8 - jd) / 1.8;
-              // Lateral steer perpendicular to travel direction, biased away from jet
+            if (jd > 0.001 && jd < avoidRadius) {
+              const weight = (avoidRadius - jd) / avoidRadius;
               const side = dirX * oz - dirZ * ox >= 0 ? 1 : -1;
               const latX = -dirZ * side;
               const latZ = dirX * side;
-              dirX += (ox / jd * 0.45 + latX * 0.95) * weight * 1.15;
-              dirZ += (oz / jd * 0.45 + latZ * 0.95) * weight * 1.15;
-              if (jet.height > 0.9 && jd < 1.05) {
+              dirX += (ox / jd * 0.55 + latX * 1.25) * weight * 1.45;
+              dirZ += (oz / jd * 0.55 + latZ * 1.25) * weight * 1.45;
+              if (jet.height > 0.8 && jd < 1.35) {
                 nearTallJet = true;
               }
             }
           }
 
           if (nearTallJet) {
-            a.dodgeTimer = 0.65;
+            a.dodgeTimer = 0.7;
           }
 
           const dirLen = Math.hypot(dirX, dirZ) || 1;
           dirX /= dirLen;
           dirZ /= dirLen;
 
-          const moveSpeed = a.baseSpeed * (a.dodgeTimer > 0 ? 1.35 : 1.0);
+          const moveSpeed = a.baseSpeed * (a.dodgeTimer > 0 ? 1.25 : 1.0);
           const step = Math.min(dist, moveSpeed * safeDt);
           a.x += dirX * step;
           a.z += dirZ * step;
 
           const desiredYaw = Math.atan2(dirX, dirZ);
-          a.yaw = lerpAngle(a.yaw, desiredYaw, Math.min(1, safeDt * 6.5));
-          a.stride += safeDt * moveSpeed * 3.6;
+          a.yaw = lerpAngle(a.yaw, desiredYaw, Math.min(1, safeDt * 8.5));
+          a.stride += safeDt * moveSpeed * 4.4;
         }
       }
 
       a.shieldAmt = THREE.MathUtils.lerp(
         a.shieldAmt,
-        a.state === 'crossing' && a.dodgeTimer > 0 ? 1.0 : 0.0,
-        Math.min(1, safeDt * 7.0)
+        a.state === 'running' && a.dodgeTimer > 0 ? 1.0 : 0.0,
+        Math.min(1, safeDt * 8.0)
       );
     }
 
-    // Gentle separation among active crossing adults
+    // Gentle separation among active running adults
     const crosserMinSep = 0.9;
     for (let i = 0; i < this.crossers.length; i++) {
       const a = this.crossers[i];
-      if (a.state !== 'crossing') continue;
+      if (a.state !== 'running') continue;
       for (let j = i + 1; j < this.crossers.length; j++) {
         const b = this.crossers[j];
-        if (b.state !== 'crossing') continue;
+        if (b.state !== 'running') continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
@@ -1190,7 +1459,7 @@ export class TungChungCrowd {
       }
       for (let j = 0; j < this.crossers.length; j++) {
         const c = this.crossers[j];
-        if (c.state !== 'crossing') continue;
+        if (c.state !== 'running') continue;
         const dx = c.x - a.x;
         const dz = c.z - a.z;
         const d = Math.hypot(dx, dz);
@@ -1206,7 +1475,38 @@ export class TungChungCrowd {
       }
     }
 
-    // Apply transforms & walking/shielding animations for crossing adults
+    // Animate eating adults around the plaza (cyclic raise-to-mouth bite + head nod + drink hold)
+    for (let i = 0; i < this.eaters.length; i++) {
+      const e = this.eaters[i];
+      const u = ((time + e.phase) % e.bitePeriod) / e.bitePeriod;
+      let biteAmt = 0;
+      if (u < 0.16) {
+        biteAmt = u / 0.16;
+      } else if (u < 0.3) {
+        biteAmt = 1.0;
+      } else if (u < 0.46) {
+        biteAmt = 1.0 - (u - 0.3) / 0.16;
+      }
+      const ease = biteAmt * biteAmt * (3 - 2 * biteAmt);
+      e.rightArmPivot.rotation.set(
+        THREE.MathUtils.lerp(-0.78, -1.82, ease),
+        THREE.MathUtils.lerp(0.18, 0.38, ease),
+        THREE.MathUtils.lerp(-0.08, -0.22, ease)
+      );
+      if (e.hasDrink) {
+        e.leftArmPivot.rotation.set(
+          -0.72 + Math.sin(time * 1.4 + e.phase) * 0.04,
+          -0.12,
+          0.08
+        );
+      } else {
+        e.leftArmPivot.rotation.set(-0.08, 0, -0.06);
+      }
+      const chew = ease > 0.7 ? Math.sin(time * 14.0 + e.phase) * 0.04 : 0;
+      e.headPivot.rotation.set(ease * 0.12 + chew, Math.sin(time * 0.9 + e.phase) * 0.1, 0);
+    }
+
+    // Apply transforms & energetic sprint/shield animations for crossing adults
     for (let i = 0; i < this.crossers.length; i++) {
       const a = this.crossers[i];
       a.y = groundHeightAt(a.x, a.z);
@@ -1220,17 +1520,26 @@ export class TungChungCrowd {
       let armLZ = -0.07;
       let armRZ = 0.07;
 
-      if (a.state === 'crossing') {
+      if (a.state === 'running') {
         const s = Math.sin(a.stride);
-        bobY = Math.abs(s) * 0.04;
-        leanX = 0.08 + a.shieldAmt * 0.1;
-        legL = s * 0.56;
-        legR = -s * 0.56;
-        armLX = -s * 0.48;
-        const swingR = s * 0.48;
-        // Blend right arm upward to shield face/brow when hurrying past close tall jets
-        armRX = THREE.MathUtils.lerp(swingR, -2.38, a.shieldAmt);
-        armRZ = THREE.MathUtils.lerp(0.08, -0.26, a.shieldAmt);
+        bobY = Math.abs(s) * 0.085;
+        leanX = 0.24 + a.shieldAmt * 0.1;
+        legL = s * 0.88;
+        legR = -s * 0.88;
+        armLX = -s * 0.78 - 0.35;
+        const swingR = s * 0.78 - 0.35;
+        armLZ = -0.18;
+        // Blend right arm overhead to shield face/brow from nearby plumes while running
+        armRX = THREE.MathUtils.lerp(swingR, -2.45, a.shieldAmt);
+        armRZ = THREE.MathUtils.lerp(0.18, -0.28, a.shieldAmt);
+      } else if (a.state === 'sizing-up') {
+        const faceYaw = Math.atan2(a.destX - a.x, a.destZ - a.z);
+        const glance = Math.sin(time * 7.5 + a.phase) * 0.24;
+        a.yaw = lerpAngle(a.yaw, faceYaw + glance, Math.min(1, safeDt * 6.5));
+        leanX = 0.14;
+        bobY = Math.abs(Math.sin(time * 5.0 + a.phase)) * 0.02;
+        armLX = -0.45;
+        armRX = -0.45;
       } else {
         const faceYaw = Math.atan2(a.destX - a.x, a.destZ - a.z);
         a.yaw = lerpAngle(a.yaw, faceYaw, Math.min(1, safeDt * 3.0));
@@ -1319,10 +1628,11 @@ export class TungChungCrowd {
       }
     }
     return {
-      adults: this.staticAdultCount + this.crossers.length,
+      adults: this.staticAdultCount + this.crossers.length + this.eaters.length,
       kids: this.kids.length,
       kidsInside,
       crossingAdults,
+      eatingAdults: this.eaters.length,
     };
   }
 
